@@ -749,7 +749,7 @@ try {
                 [void](Read-New $s)
             }
             $nowS = [int64]((Get-Date).ToUniversalTime() - $epoch).TotalSeconds
-            $show = @($sessions.Values | Where-Object { ($_.usesVault -or $ShowAll) -and -not $_.skip -and $_.last -gt 0 -and ($nowS - $_.last) -lt $ShowSeconds } | Sort-Object { $_.last } -Descending | Select-Object -First 4)
+            $show = @($sessions.Values | Where-Object { ($_.usesVault -or $ShowAll) -and -not $_.skip -and $_.last -gt 0 -and ($nowS - $_.last) -lt $ShowSeconds } | Sort-Object { $_.last } -Descending | Select-Object -First 10)      # every open chat, each with its own work
             $list = @($show | ForEach-Object {
                 $title = $_.title
                 if (-not $title -and $_.cwd) { $title = Split-Path -Leaf $_.cwd }

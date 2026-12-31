@@ -279,8 +279,7 @@
   var TINT = { top: [182, 178, 168], Systems: [164, 176, 175], Decisions: [180, 168, 166], Inbox: [173, 168, 181], Reference: [163, 171, 183], Sources: [160, 162, 167], Playbooks: [170, 176, 163], Sessions: [192, 194, 198],
               Claude: [188, 168, 236], Codex: [140, 206, 180], Handoff: [226, 226, 232] };   // the two assistants' folders in their tools' colours
   var HOVER = [138, 92, 245];
-  var SHADES = [[150, 110, 248], [118, 126, 250], [184, 108, 236], [136, 150, 252]];   // one purple per active Claude chat
-  var CODEX_SHADES = [[64, 200, 160], [52, 178, 150], [96, 214, 170], [40, 190, 130]];   // one green per active Codex chat
+  var SHADES = [[150, 110, 248], [118, 126, 250], [184, 108, 236], [136, 150, 252]];   // for what is no chat on this PC; those have CARD_HUES
   // Something new (a note that has just appeared, or a chat that has just started) comes in white and passes through pink
   // and purple to its own colour over about five seconds (BORN_MS).
   var BORN_MS = 5000, BORN_STOPS = [[0, [246, 246, 250]], [0.3, [236, 150, 220]], [0.62, [150, 104, 245]]];
@@ -537,6 +536,7 @@
       return;
     }
     var LH = liveHere();
+    LH.sessions.forEach(function (ls) { if (!/^online:/.test(ls.id)) chatHue(ls.id, ls.tool); });
     LH.sessions.forEach(function (ls) {
       // A chat that has gone quiet is not cut off: from its last activity its core, strings and glow dim steadily
       // and are gone after FADE_SECONDS. Anything it does brings it back to full strength at once.
@@ -544,7 +544,7 @@
       if (online) str = Math.max(0.35, str);      // an online assistant dims but stays
       if (str <= 0) return;
       var tool = ls.tool === "codex" || ls.own !== undefined ? ls.tool : "claude";
-      var c = { kind: "live", key: ls.id, tool: tool, name: ls.title, short: ls.short || ls.title, shade: ls.own ? hexRgb(ls.own) : (tool === "codex" ? CODEX_SHADES : SHADES)[chats.length % SHADES.length], own: !!ls.own, online: online, rest: resting, str: str, items: [], cur: null, prev: null, phase: "", spark: true, tok: ls.tok || null };
+      var c = { kind: "live", key: ls.id, tool: tool, name: ls.title, short: online ? ls.short || ls.title : chatName(ls, LH.sessions), shade: hexRgb(ls.own || (online ? "#a78bfa" : chatHue(ls.id, tool))), own: !!ls.own, online: online, rest: resting, str: str, items: [], cur: null, prev: null, phase: "", spark: true, tok: ls.tok || null };
       var notes = (ls.notes || []).slice(), evs = ls.events || [];
       evs.forEach(function (ev) { var sn = !ev.n && ev.f ? scriptNote(ev.f) : null; if (sn) notes.push({ id: sn, k: ev.k === "edit" ? "changed" : "read", t: ev.t }); });
       notes.sort(function (p, q) { return p.t - q.t; });
@@ -760,11 +760,24 @@
   var chatSel = null, openKey = "";
   // Several chats: a box for each, in the order they came, so that they do not change places. A click shows that chat alone,
   // and "all" brings the boxes back.
-  var cards = {}, cardSeen = [], CARD_MAX = 6, CARD_HUES = { claude: ["#a78bfa", "#e39ac4", "#7fa8ff", "#d9a7ff"], codex: ["#4ec994", "#63bfe0", "#b5d36b"] };
+  var cards = {}, cardSeen = [], CARD_MAX = 6, CARD_HUES = { claude: ["#a78bfa", "#e39ac4", "#7fa8ff", "#f0a58f", "#d9a7ff"], codex: ["#4ec994", "#63bfe0", "#b5d36b", "#3fb8a8"] };
+  // Each chat keeps one colour, the same for its box and for its work on the graph, that no other chat listed now has.
+  function chatHue(id, tool) {
+    var c = cardSeen.filter(function (q) { return q.id === id; })[0]; if (c) return c.hue;
+    var here = {}, hues = CARD_HUES[tool] || CARD_HUES.claude; ((liveData && liveData.sessions) || []).forEach(function (q) { here[q.id] = 1; });
+    var used = cardSeen.filter(function (q) { return here[q.id]; }).map(function (q) { return q.hue; }), free = hues.filter(function (h) { return used.indexOf(h) < 0; });
+    cardSeen.push({ id: id, hue: free[0] || hues[cardSeen.length % hues.length] }); return cardSeen[cardSeen.length - 1].hue;
+  }
+  // Two chats with the same name are told apart by a number, in the order they came.
+  function chatName(ls, all) {
+    var s = ls.short || ls.title, same = all.filter(function (q) { return (q.short || q.title) === s; }); if (same.length < 2) return s;
+    var ids = cardSeen.map(function (c) { return c.id; }), k = same.map(function (q) { return ids.indexOf(q.id); }).sort(function (a, b) { return a - b; }).indexOf(ids.indexOf(ls.id));
+    return k > 0 ? s + " " + (k + 1) : s;
+  }
   function setCards(all, now, pics) {
     var lines = $("chatLines"), show = all.slice().sort(function (a, b) { return b.last - a.last; }).slice(0, CARD_MAX);
     if (!lines.classList.contains("cards")) { lines.textContent = ""; lines.className = "cards"; cards = {}; $("chatTabs").textContent = ""; $("feed").style.display = "block"; }
-    show.forEach(function (q) { if (!cardSeen.some(function (c) { return c.id === q.id; })) cardSeen.push({ id: q.id, tool: q.tool, n: cardSeen.filter(function (c) { return c.tool === q.tool; }).length }); });
+    show.forEach(function (q) { chatHue(q.id, q.tool); });
     function order(q) { return cardSeen.map(function (c) { return c.id; }).indexOf(q.id); }
     show.sort(function (a, b) { return order(a) - order(b); });
     var want = {}, live = 0;
@@ -772,7 +785,7 @@
     function box(head) { var el = document.createElement("div"), top = document.createElement("div"), b = document.createElement("b"), i = document.createElement("i"); el.className = "card"; top.className = "top"; b.textContent = head; top.appendChild(b); top.appendChild(i); el.appendChild(top); return { el: el, b: b, i: i, key: "" }; }
     show.forEach(function (q) {
       var c = put(q.id, function () {
-        var c = box(""), hues = CARD_HUES[q.tool] || CARD_HUES.claude; c.el.style.setProperty("--c", hues[cardSeen[order(q)].n % hues.length]);
+        var c = box(""); c.el.style.setProperty("--c", chatHue(q.id, q.tool));
         c.say = document.createElement("div"); c.say.className = "say1"; c.el.appendChild(c.say); c.el.title = "click to see only this chat";
         c.el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); chatSel = q.id; chatKey = "x"; }); return c;
       });
