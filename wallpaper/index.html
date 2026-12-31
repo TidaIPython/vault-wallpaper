@@ -1845,7 +1845,9 @@
       var h = H[n]; if (!h) return;
       (h.active || []).forEach(function (r) { var d = document.createElement("div"); d.className = "a"; var b = document.createElement("b"); b.className = who(r[0]); b.textContent = r[0]; d.appendChild(b); d.appendChild(document.createTextNode([r[1], r[2], r[3]].filter(Boolean).join(" \u00B7 ") + (names.length > 1 ? " (" + n + ")" : ""))); lines.appendChild(d); count++; });
     });
-    var msgs = []; names.forEach(function (n) { var h = H[n]; if (h) (h.messages || []).forEach(function (m) { msgs.push(m + (names.length > 1 ? " (" + n + ")" : "")); }); });
+    var msgs = []; names.forEach(function (n) { var h = H[n]; var last = ""; (h ? h.messages || [] : []).forEach(function (m) { var t = /^\s*(\d{4}-\d\d-\d\d \d\d:\d\d)/.exec(m); if (t) last = t[1]; msgs.push([last, msgs.length, m + (names.length > 1 ? " (" + n + ")" : "")]); }); });
+    if (names.length > 1) msgs.sort(function (x, y) { return x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] - y[1]; });   // all vaults: by time, not vault after vault
+    msgs = msgs.map(function (x) { return x[2]; });
     msgs.reverse().forEach(function (m) { 
       // The sender decides the colour. Claude Code's and Codex's lines are coloured whole; an assistant with a colour of its
       // own has only its name in it and grey words (owner, 2026-12-31: whole lines in red look like errors).
