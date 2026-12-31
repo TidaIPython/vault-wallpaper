@@ -2072,7 +2072,7 @@
       if (here) (h.active || []).forEach(function (r) { var c = { n: name(r[0]), what: r[1], d: time(r[2]), since: r[2], why: r[3], v: n }; claims.push(c); hear(c.n, c.d); });
       (h.messages || []).forEach(function (m) {
         last = time(m.slice(0, 20)) || last;
-        var b = m.replace(/^\s*\d{4}-\d\d-\d\d( \d\d:\d\d)?\s*/, ""), p = /^([^:]{1,40}?) to ([^:]{1,60}): ?/.exec(b), x = { d: last, i: every.length, v: n, n: p ? name(p[1]) : "", to: p ? p[2].replace(/\bClaude Code\b/g, "Claude") : "", x: p ? b.slice(p[0].length) : b };
+        var b = m.replace(/^\s*\d{4}-\d\d-\d\d( \d\d:\d\d)?\s*/, ""), p = /^([^:]{1,40}?) to ([^:]{1,60}): ?/.exec(b), x = { d: last, i: every.length, v: n, raw: m.trim(), n: p ? name(p[1]) : "", to: p ? p[2].replace(/\bClaude Code\b/g, "Claude") : "", x: p ? b.slice(p[0].length) : b };
         if (x.n === "You") x.x = x.x.replace(/ \[lead: (\w+)\]\s*$/, function (a, b) { x.lead = b; return ""; });
         every.push(x); if (here) { msgs.push(x); if (x.n) hear(x.n, x.d); }
       });
@@ -2098,12 +2098,17 @@
     var waiting = ask.filter(function (x) { return !x.got; }).length, busyN = {}; claims.forEach(function (c) { busyN[c.n] = 1; });
     [["ask", waiting], ["work", Object.keys(busyN).length]].forEach(function (q) { var el = document.querySelector('#handTabs [data-tab="' + q[0] + '"] em'); el.textContent = q[1] ? q[1] : ""; el.parentNode.classList.toggle("ask", q[0] === "ask" && q[1] > 0); });
 
+    // When an assistant read a message of the owner: r, by its name, from its own log (chat/ask.py).
+    function readText(r, short) { return Object.keys(r || {}).map(function (id) { return (short ? "read " : "read by " + id.charAt(0).toUpperCase() + id.slice(1) + " ") + when(new Date(r[id] * 1000)); }).join(", "); }
     if (handTab === "ask") {
       if (!ask.length) add(lines, "div", "none", "Nothing needs you right now");
       ask.sort(function (x, y) { return (x.got ? 1 : 0) - (y.got ? 1 : 0) || by(x, y); });
       ask.forEach(function (x) {
         line(x.n, x.x, when(x.d)); var d, got = x.got;
-        if (got) { line("You", clean(got.x).slice(x.re.length), when(got.d) + " \u00B7 " + x.n + " has not read it yet"); return; }
+        if (got) {
+          var r = {}; ASKED.forEach(function (id) { ((window.ASKLOG || {})[id] || []).forEach(function (e) { if (e.r && e.n === got.raw) r[id] = e.r; }); });
+          line("You", clean(got.x).slice(x.re.length), when(got.d) + " \u00B7 " + (readText(r) || x.n + " has not read it yet")); return;
+        }
         d = add(lines, "div", "s"); var b = add(d, "div", "say"); add(b, "span", "", "Answer " + x.n); b.addEventListener("mousedown", function (e) { sayIn(b, e, x.q); });
         var o = add(d, "i", "go", "open chat \u203A"); o.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); answerAt(x.n); });
       });
@@ -2130,15 +2135,15 @@
       // the notes, and word for word from ask-log-<name>.js, which chat/ask.py writes. A tab with a name: that one's only.
       var T = PEOPLE.filter(function (p) { return p.id === handTab; })[0], items = once(every).filter(function (m) { return m.n === "You" || toOwner.test(m.to); });
       function norm(t) { return clean(t).replace(/^Answer to ".*?": /, "").replace(/[^A-Za-z0-9]/g, "").toLowerCase().slice(0, 60); }
-      items.forEach(function (m) { m.on = {}; });
+      items.forEach(function (m) { m.on = {}; m.r = {}; });
       ASKED.forEach(function (id) {
         var log = (window.ASKLOG || {})[id] || [];
         log.forEach(function (e, k) {
           var d = new Date(e.s * 1000), you = e.w === "you", nm = norm(e.x), late = false;
           for (var q = k + 1; e.k === "first" && q < log.length && log[q].w !== "you"; q++) late = true;
-          var f = e.k === "ask" ? null : items.filter(function (m) { var o = norm(m.x); return !m.log && (m.n === "You") === you && (you || m.n === e.w) && Math.abs(m.d - d) < (you ? 36e5 : 3e5) && (o === nm || o && nm && (o.indexOf(nm) === 0 || nm.indexOf(o) === 0)); })[0];
-          if (f) { f.on[id] = 1; if (!you) { f.x = e.x; f.d = d; f.log = 1; } return; }
-          items.push({ n: you ? "You" : e.w, to: you ? id.charAt(0).toUpperCase() + id.slice(1) : "Owner", d: d, i: 1e6 + k, x: e.x, k: e.k, late: late, on: (function (o) { o[id] = 1; return o; })({}), log: 1 });
+          var f = e.k === "ask" ? null : items.filter(function (m) { if (e.n && m.raw) return m.raw === e.n; var o = norm(m.x); return !m.log && (m.n === "You") === you && (you || m.n === e.w) && Math.abs(m.d - d) < (you ? 36e5 : 3e5) && (o === nm || o && nm && (o.indexOf(nm) === 0 || nm.indexOf(o) === 0)); })[0];
+          if (f) { f.on[id] = 1; if (e.r) f.r[id] = e.r; if (!you) { f.x = e.x; f.d = d; f.log = 1; } return; }
+          items.push({ n: you ? "You" : e.w, to: you ? id.charAt(0).toUpperCase() + id.slice(1) : "Owner", d: d, i: 1e6 + k, x: e.x, k: e.k, late: late, r: (function (o) { if (e.r) o[id] = e.r; return o; })({}), on: (function (o) { o[id] = 1; return o; })({}), log: 1 });
         });
       });
       items = items.filter(function (m) {
@@ -2161,7 +2166,7 @@
       if (newest !== handNewest) { if (!lines.matches(":hover") || items[0] && items[0].n === "You") handStick = true; handNewest = newest; }
       items.slice().reverse().forEach(function (m) {
         var d = add(lines, "div", "m mine" + (m.k === "ask" ? " asks" : "")); add(d, "b", m.n === "You" ? "you" : who(m.n), m.n);
-        add(d, "i", "", [m.n === "You" && !T ? "to " + (/^all$/i.test(m.to) ? "everyone" : m.to) : m.n === "You" && /^all$/i.test(m.to) ? "to everyone" : m.k === "ask" ? "asks you" : "", when(m.d), m.lead ? "a task here goes to " + m.lead : "", m === said ? state : ""].filter(Boolean).join(" \u00B7 ")); add(d, "span", "x", cut(m.x, 500));
+        add(d, "i", "", [m.n === "You" && !T ? "to " + (/^all$/i.test(m.to) ? "everyone" : m.to) : m.n === "You" && /^all$/i.test(m.to) ? "to everyone" : m.k === "ask" ? "asks you" : "", when(m.d), m.lead ? "a task here goes to " + m.lead : "", readText(m.r, T), m === said ? state : ""].filter(Boolean).join(" \u00B7 ")); add(d, "span", "x", cut(m.x, 500));
       });
     }
     box.style.display = "block"; lines.scrollTop = up && handStick ? lines.scrollHeight : keep; rowsMove(lines, was, up);

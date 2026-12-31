@@ -9,6 +9,7 @@
 # chat\cmd-host.ps1), in the vault the wallpaper shows. "@claude /new ..." starts that chat afresh, "@claude /stop" ends its
 # work. An assistant that works online is not on this PC: for it the line in the note is all this PC can do. Only what is typed here opens a
 # chat, never a line in a note, because every assistant can write there. A message to one of them goes to this vault's note only.
+# An answer to a question goes to the chat of the assistant that signed it, whichever of its chats wrote the line; ask.py sorts out the rest. An assistant that works online finds the line in the note.
 # The tab picked in the Handoff panel (handTab in page-data.js) says who gets it: an assistant's own tab
 # sends to that one, every other tab to everybody. A message to everybody names one lead, who does any work it asks for, so
 # that they do not all do it: the one named with an @, else the next in turn who is not out of usage and not at work. The
@@ -52,7 +53,7 @@ if ($Q) {
         $p = Join-Path (Split-Path -Parent $m) 'In plain words.md'; if (-not (Test-Path -LiteralPath $p)) { continue }
         foreach ($l in [System.IO.File]::ReadAllLines($p, $utf8)) {
             $hit = [regex]::Match($l, '^- (\d{4}-\d\d-\d\d \d\d:\d\d) ([^:,]{1,40}), needs you: ?(.+?)\s*$', 'IgnoreCase')
-            if ($hit.Success -and (Get-Mark $hit.Groups[1].Value ($hit.Groups[2].Value + $hit.Groups[3].Value)) -eq $Q) { $in += $m; $script:asks = @($hit.Groups[2].Value.Trim(), $hit.Groups[3].Value) }
+            if ($hit.Success -and (Get-Mark $hit.Groups[1].Value ($hit.Groups[2].Value + $hit.Groups[3].Value)) -eq $Q) { $in += $m; $script:asks = @($hit.Groups[2].Value.Trim(), $hit.Groups[3].Value, $l, $p) }
         }
     }
     if (-not $script:asks) { exit 1 }      # answered or taken back meanwhile
@@ -104,11 +105,6 @@ function Open-Ask([string]$name, [hashtable]$item) {      # into that chat's inb
     if ($env:VAULT_ASK_DIR) { return }      # testing: no window
     Start-Process -FilePath "$PSHOME\powershell.exe" -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$(Join-Path $here 'chat\cmd-host.ps1')`"", '-Tool', "ask$id", '-Quiet', '-VaultIndex', $at.n
 }
-# Did one of these chats ask this question? Then the answer goes back into it.
-function Test-Asked([string]$name, [string]$q) {
-    if ($chats -notcontains $name) { return $false }
-    try { $st = [System.IO.File]::ReadAllText((Join-Path $askRoot ($name.ToLower() + '\state.json')), $utf8) | ConvertFrom-Json; return @($st.asks | Where-Object { $_.q -ceq $q }).Count -gt 0 } catch { return $false }
-}
 if (-not (Get-Shown).dots) { $chats = 'Claude', 'Codex'; $people.Remove('dots') }      # no such vault here
 $script:warn = ''
 function Send([string]$t) {
@@ -125,8 +121,8 @@ function Send([string]$t) {
     }
     $line = '- ' + (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) + $(if ($script:asks) { ' Owner to ' + $script:asks[0] + ': Answer to "' + $script:asks[1] + '": ' + $t } else { ' Owner to ' + ($m.to -join ', ') + ': ' + $say })
     $files = $(if ($script:asks) { @($script:askFiles) } elseif ($m.to -contains 'All') { @(Get-Files) } else { @(@(Get-Files)[0]) }); $ok = 0; foreach ($f in $files) { if (Add-Line $f $line) { $ok++ } }
-    if ($script:asks) { if (Test-Asked $script:asks[0] $script:asks[1]) { Open-Ask $script:asks[0] @{ text = $t; kind = 'answer'; q = $script:asks[1] } } }
-    else { foreach ($w in $who) { $it = @{ text = $m.text; kind = 'message' }; if ($group.Count) { $it.group = @($group | ForEach-Object { $_.ToLower() }); $it.lead = $group[0].ToLower() }; Open-Ask $w $it } }
+    if ($script:asks) { $w = $script:asks[0] -replace '\s*\(.*$', '' -replace ' Code$', ''; if ($chats -contains $w) { Open-Ask $w @{ text = $t; kind = 'answer'; q = $script:asks[1]; from = $script:asks[0]; ask = $script:asks[2]; file = $script:asks[3]; line = $line.Substring(2) } } }
+    else { foreach ($w in $who) { $it = @{ text = $m.text; kind = 'message'; line = $line.Substring(2) }; if ($group.Count) { $it.group = @($group | ForEach-Object { $_.ToLower() }); $it.lead = $group[0].ToLower() }; Open-Ask $w $it } }
     return @($ok, $files.Count)
 }
 if ($Text) { $r = Send $Text; if ($script:warn) { $script:warn; exit 1 }; "written to $($r[0]) of $($r[1])"; exit 0 }

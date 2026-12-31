@@ -13,6 +13,11 @@
 # - Messages sent while it works are not kept waiting: Claude Code gets each at once and reads it between
 #   two steps. Codex cannot be spoken to while it works: it gets all that came meanwhile together, right after. What waits is
 #   kept in state.json, so a closed window loses nothing.
+# - An answer to a "needs you" line that no chat of this box wrote comes here too, to the assistant that
+#   signed it: it passes the answer on to its other chat, or acts on it. When an assistant has read a message, the log says
+#   when ("r"), and the page shows it beside the owner's words.
+# - A chat that is cut off at work (window closed, PC restarted) keeps what it was doing in state.json ("doing"). The next
+#   message carries that chat on and tells it what it had not finished. /stop and /new drop it.
 # - A newer version of this file is taken over by itself as soon as the chat is at rest; the chat goes on.
 # Everything is kept in %LOCALAPPDATA%\VaultWallpaper\ask\<name>. It opens no port. Use: python ask.py claude
 import datetime, json, os, queue, re, shutil, subprocess, sys, textwrap, threading, time
@@ -31,6 +36,7 @@ RULES = ('The owner wrote this in the message box on the wallpaper. They see onl
          'It is copied into the Handoff messages for you, so do not add a line to Owner yourself. '
          'The owner may send more messages while you work; they reach you between two steps. Say in one sentence that you have it, go on, '
          'and let your final answer cover every message. A later message can correct an earlier one. '
+         'When a message is an answer to a question, your first sentence says that you have read it. '
          'If you cannot go on without the owner, for an approval or an answer, make the very last line of your final message start with NEEDS YOU: '
          'followed by one short question, under 110 characters, that can be answered in a few words. It rings the bell on the wallpaper, '
          'and the answer comes back to you in this same chat.')
@@ -43,6 +49,14 @@ def project_note(item):
     if not re.match(r'\s*Show this project on the wallpaper\b', item.get('text') or ''): return ''
     return (f'\n\n(Added by the message box, not by the owner: to show a project, find its folder on this PC and run: powershell -NoProfile -ExecutionPolicy Bypass -File "{WALL / "add-project.ps1"}" -Path "<folder>" -Name "<short name>" -Purpose "<what it is, in a line>". '
             'It only looks at the folder and adds it to the wallpaper\'s own list. If the project is only online, or several folders could be meant, ask which folder with NEEDS YOU. Change nothing in the project.)')
+
+
+def answer_note(who, item):
+    """An answer to a question that no chat of this box has open."""
+    return (f'\n\n(Added by the message box, not by the owner: {item["from"]} wrote this question as a needs-you line, not this chat. What it is about stands in Handoff/Messages.md and Handoff/Active work.md. '
+            'If another open chat wrote it and you can reach it (ListAgents, SendMessage), pass the answer on so that it goes on, and leave its work to it. Otherwise do yourself what the answer asks for, by the rules of the vault. '
+            'Where those rules want a yes in the other chat itself, as for publishing, passing it on is not that yes: tell the owner. The line under Needs you is taken away for you. '
+            'Your final message says that the answer was read and what happens now. Ask again only if something is still open.)')
 
 
 def group_note(who, item):
@@ -66,6 +80,7 @@ class Parser:
     """Turns the tool's event lines into: the chat's id, what the assistant said, an error."""
     def __init__(self, tool):
         self.tool, self.session, self.said, self.error, self.done = tool, None, [], None, False
+        self.alive = False      # it has begun to work, so what we sent has been read
         self.read, self.ended = 0, False      # how many of our messages it has taken in; the turn has just ended
 
     def feed(self, line):
@@ -80,6 +95,7 @@ class Parser:
                 self.done = self.ended = True
                 self.error = str(o.get('result') or o.get('subtype') or 'It stopped with an error.') if o.get('is_error') else None
             if o.get('type') != 'assistant' or o.get('parent_tool_use_id'): return None      # a helper's words are not its own
+            if (o.get('message') or {}).get('model') != '<synthetic>': self.alive = True      # that one is a notice, as when the usage is gone
             c = (o.get('message') or {}).get('content')
             text = '\n'.join(x.get('text', '') for x in c if isinstance(x, dict) and x.get('type') == 'text').strip() if isinstance(c, list) else ''
         else:
@@ -88,6 +104,7 @@ class Parser:
             if o.get('type') in ('turn.failed', 'error'):
                 e = o.get('error'); self.error = str((e.get('message') if isinstance(e, dict) else e) or o.get('message') or 'It stopped with an error.')
             i = o.get('item') or {}
+            if i.get('type') not in (None, 'error'): self.alive = True
             text = (i.get('text') or '').strip() if o.get('type') == 'item.completed' and i.get('type') == 'agent_message' else ''
         if text: self.said.append(text)
         return text or None
@@ -138,12 +155,22 @@ class Ask:
         except (OSError, ValueError): self.log = []
         self.item, self.entry = {}, None
         self.todo = [i for i in self.state.pop('todo', []) if isinstance(i, dict) and i.get('text')]; self.sent, self.answered = [], False
-        self.live = bool(self.state.pop('carry', False) or self.todo) and bool(self.state.get('session'))
+        self.old, self.marked, self.fin = [], 0, 0      # cut-off work that went along; how many messages are marked as read, and answered
+        self.cut = self.state.get('doing') if isinstance(self.state.get('doing'), dict) else None
+        if self.cut and self.cut.get('session'): self.state['session'], self.state['dir'] = self.cut['session'], self.cut.get('dir') or str(HOME)
+        self.live = bool(self.state.pop('carry', False) or self.todo or self.cut) and bool(self.state.get('session'))
         # live False: nothing said in this window yet: the next message starts a fresh chat
 
     # ---- what is kept
+    def had(self):
+        """How many of the messages handed over it has taken in."""
+        return len(self.sent) if self.tool == 'codex' else max(1, self.parse.read if self.parse else 1)
     def save(self):
-        self.state['todo'] = self.todo + self.sent[max(1, self.parse.read if self.parse else 1):]      # also what was handed over but not read yet
+        texts = self.old + [i['text'] for i in self.sent[self.fin:self.had()]] if self.proc else []
+        self.state.pop('doing', None)
+        if self.cut: self.state['doing'] = self.cut
+        elif texts: self.state['doing'] = {'session': self.parse.session or self.state.get('session'), 'dir': self.state.get('dir'), 'texts': texts}
+        self.state['todo'] = self.todo + self.sent[self.had():]      # also what was handed over but not read yet
         t = self.dir / 'state.tmp'; t.write_text(json.dumps(self.state, ensure_ascii=False, indent=1), encoding='utf-8'); os.replace(t, self.dir / 'state.json')
         flag = {'on': bool(self.proc), 'asking': bool(self.state['asks'])}
         try: (PAGE / f'ask-{self.who}.js').write_text(f'window.ASKING = window.ASKING || {{}}; window.ASKING.{self.who} = {json.dumps(flag)};', encoding='utf-8')
@@ -153,7 +180,15 @@ class Ask:
         """The owner's words, on the screen and in the log, once, as soon as they are here."""
         if item.get('id'): return
         self.say('You', item['text'], BOLD, datetime.datetime.now().strftime('%H:%M')); item['id'] = time.time_ns()
-        self.note('you', item['text'], 'all' if item.get('lead') else '')['id'] = item['id']; self.keep()
+        e = self.note('you', item['text'], 'all' if item.get('lead') else ''); e['id'] = item['id']
+        if item.get('line'): e['n'] = item['line']      # the same words in Handoff/Messages.md
+        self.keep()
+    def seen(self):
+        """The page shows when the assistant read a message."""
+        n = self.had(); ids = [i.get('id') for i in self.sent[self.marked:n]]; self.marked = n
+        for e in self.log:
+            if e.get('id') and e['id'] in ids: e['r'] = int(time.time())
+        self.keep()
     def note(self, who, text, kind=''):
         """One line of the conversation for the page: who said it, when, word for word."""
         e = {'s': int(time.time()), 'w': who, 'x': text[:12000], 'k': kind}; self.log.append(e); self.keep(); return e
@@ -213,16 +248,21 @@ class Ask:
         if kind == 'answer':
             a = next((x for x in self.state['asks'] if x['q'] == item.get('q')), None)
             if a: self.state['session'], folder = a['session'], a['dir']
+            elif not self.live or folder != self.state.get('dir'): self.state['session'] = None
         else:
             if kind == 'typed': folder = self.state.get('dir') or folder
             elif item.get('new') or not self.live or folder != self.state.get('dir'): self.state['session'] = None
         if not os.path.isdir(folder): folder = str(HOME)
         self.live = True; self.state['dir'] = folder
         self.heard(item); self.entry = next((e for e in self.log if e.get('id') == item['id']), None); self.sent, self.answered = [item], False
-        text = self.words(item)
+        text = self.words(item); self.old, self.marked, self.fin = [], 0, 0
+        if item.get('new'): self.cut = None
+        if self.cut and item.get('lead') in (None, self.who):      # it was cut off: what it had not finished goes along
+            self.old = [t for t in self.cut.get('texts') or [] if isinstance(t, str)]; self.cut = None
+            if self.old: text += '\n\n(Added by the message box, not by the owner: you were cut off while you worked on what follows. Look at what is already done, finish it too unless the message above says otherwise, and let your final answer cover it: ' + ' / '.join(self.old)[-3000:] + ')'
         if self.tool == 'codex':      # all that waits and belongs to this chat goes along
             more = []
-            while self.todo and self.fits(self.todo[0]): more.append(self.words(self.todo.pop(0)))
+            while self.todo and self.fits(self.todo[0]): self.sent.append(self.todo[0]); more.append(self.words(self.todo.pop(0)))
             if more: text = 'The owner sent these messages one after the other. A later one can correct an earlier one; answer them all.\n\n' + '\n\n'.join(f'{k + 1}. {t}' for k, t in enumerate([text] + more))
         cmd = self.command(self.state.get('session'))
         if not cmd: self.save(); return self.say(self.name, f'The {self.tool} command is not installed on this PC.', RED)
@@ -238,15 +278,20 @@ class Ask:
 
     def words(self, item):
         """What the assistant gets for a message; a question it answers is settled."""
-        text = item['text']; kind = item.get('kind', 'message')
+        text = item['text']; kind = item.get('kind', 'message'); other = self.foreign(item)
         for a in [x for x in self.state['asks'] if (x['q'] == item.get('q') if kind == 'answer' else kind == 'typed' and x['session'] == self.state.get('session'))]: self.settle(a)
-        if kind == 'answer': text = f'Answer to your question "{item.get("q")}": {text}'
+        if kind == 'answer': text = f'Answer to {"the" if other else "your"} question "{item.get("q")}": {text}'
+        if other:
+            text += answer_note(self.who, item)
+            if item.get('ask') and item.get('file'): self.drops.append([item['file'], item['ask']])
         return text + project_note(item) + group_note(self.who, item)
+
+    def foreign(self, item): return item.get('kind') == 'answer' and bool(item.get('from')) and not any(x['q'] == item.get('q') for x in self.state['asks'])
 
     def fits(self, item):
         """Does it belong to the chat that is at work now?"""
         if item.get('new') or any(i.get('lead') not in (None, self.who) for i in (item, self.item)): return False
-        if item.get('kind') == 'answer': return any(x['q'] == item.get('q') and x['session'] == (self.parse and self.parse.session or self.state.get('session')) for x in self.state['asks'])
+        if item.get('kind') == 'answer' and not self.foreign(item): return any(x['q'] == item.get('q') and x['session'] == (self.parse and self.parse.session or self.state.get('session')) for x in self.state['asks'])
         return item.get('kind') == 'typed' or not item.get('dir') or item['dir'] == self.state.get('dir') or not os.path.isdir(item['dir'])
 
     def hand(self, text): self.out.put(text if self.tool == 'codex' else json.dumps({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'text', 'text': text}]}}) + '\n')
@@ -270,7 +315,7 @@ class Ask:
 
     def finish(self, err):
         P, code = self.parse, self.proc.returncode; self.proc = None; self.close()
-        left, self.sent = self.sent[max(1, P.read):], []
+        left, self.sent = self.sent[self.had():], []
         if not self.stopped: self.todo = left + self.todo      # handed over, but it ended before reading them
         took = int(time.time() - self.began); side = f'{took // 60}:{took % 60:02d}'
         if P.session: self.state['session'] = P.session
@@ -287,7 +332,7 @@ class Ask:
 
     def reply(self, side):
         """The last thing said goes to the owner."""
-        P = self.parse; text, q = split_ask(P.said[-1]); self.answered = True
+        P = self.parse; text, q = split_ask(P.said[-1]); self.answered = True; self.old, self.fin = [], self.had()
         if P.session: self.state['session'] = P.session
         same = bool(self.early) and self.early['x'] == text      # shown already as the first thing said
         if text and not same: self.say(self.name, text, TINT[self.who], 'done \u00b7 ' + side)
@@ -307,11 +352,11 @@ class Ask:
     # ---- the loop
     def take(self, item):
         t = item['text'].strip()
-        if t == '/stop': self.todo.clear(); self.stop(); self.save(); return
+        if t == '/stop': self.cut = None; self.todo.clear(); self.stop(); self.save(); return
         if t == '/new' or t.startswith('/new '): item['new'] = True; item['kind'] = 'message'; item['dir'] = item.get('dir') or self.state.get('dir'); t = t[4:].strip()
         item['text'] = t
         if t: self.heard(item); self.todo.append(item); self.save()
-        elif item.get('new'): self.live = False; self.say('New chat', 'The next message starts afresh.', GREY)
+        elif item.get('new'): self.live = False; self.cut = None; self.save(); self.say('New chat', 'The next message starts afresh.', GREY)
 
     def poll(self):
         for f in sorted(self.inbox.glob('*.json')):
@@ -336,7 +381,9 @@ class Ask:
             try: kind, x = self.events.get_nowait()
             except queue.Empty: break
             if kind == 'end': self.finish(x); break
-            P = self.parse; was = P.read; t = P.feed(x)
+            P = self.parse; was, ses = P.read, P.session; t = P.feed(x)
+            if P.session != ses: self.save()      # now it can be carried on if it is cut off
+            if P.alive and self.marked < self.had(): self.seen()
             if P.read > max(was, 1): self.first = self.early = None; self.save()      # it has read another message: what it says next is shown too
             if t and self.first is None and not self.passed(t):
                 self.first = t; s = split_ask(t)[0]
@@ -348,7 +395,7 @@ class Ask:
         while self.proc and self.tool == 'claude' and self.out and self.todo and self.fits(self.todo[0]):
             i = self.todo.pop(0); self.sent.append(i); self.hand(self.words(i)); self.save()
         if not self.proc and self.todo: self.start(self.todo.pop(0))
-        if self.drops: self.drops = [l for l in self.drops if not self.notes.drop('In plain words.md', l)]
+        if self.drops: self.drops = [l for l in self.drops if not self.notes.drop(*(l if isinstance(l, list) else ('In plain words.md', l)))]
         return bool(self.proc or self.todo or self.drops)
 
 
@@ -373,6 +420,7 @@ def main():
         a.live = bool(a.state.get('session'))
         for x in a.state['asks']: a.say('Needs you', x['q'], GOLD, 'type your answer')
         if a.state['asks']: a.state['session'], a.state['dir'] = a.state['asks'][-1]['session'], a.state['asks'][-1]['dir']
+    if a.cut and not a.todo: a.say('Cut off', 'I was stopped in the middle of: ' + textwrap.shorten(' / '.join(a.cut.get('texts') or []), 200, placeholder=' ...') + ' Write anything and I go on.', GOLD)
     while True:
         a.step()
         while msvcrt.kbhit():
