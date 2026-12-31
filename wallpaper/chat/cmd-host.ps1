@@ -16,6 +16,7 @@
 # from the everyday browser, so its owner signs in there once; this script reads nothing from the page or the profile.
 param([string]$Session = '', [string]$Tool = 'claude',   # Tool: claude (Claude Code), codex (OpenAI's Codex) or an assistant's id
       [int]$VaultIndex = 0,                                # which vault the wallpaper shows: 0 = this one, then vaults.json
+      [switch]$Quiet,                                      # start minimized, and leave an open window as it is (the message box)
       [switch]$DryRun)                                     # testing only: say what would be opened, open nothing
 $ErrorActionPreference = 'Stop'
 $LargeTokens = 100000     # a chat whose context was at least this many tokens counts as large and gets a fresh one
@@ -105,7 +106,7 @@ $showName = 'Local\VaultWallpaperCmdShow-' + $Who; $closeName = 'Local\VaultWall
 if (-not $DryRun) { $evt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', $showName, [ref]$mine) }
 $closeEvt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', $closeName)
 if (-not $mine) {
-    if ($ask) { [void]$evt.Set(); exit 0 }      # ask.py in the open window finds the message by itself
+    if ($ask) { if (-not $Quiet) { [void]$evt.Set() }; exit 0 }      # ask.py in the open window finds the message by itself
     $openChat = ''
     try { $fl = Get-Content -LiteralPath $flag -Raw; if ($fl -match 'chat:\s*"([0-9a-f-]+)"') { $openChat = $Matches[1] } } catch { }
     $other = $openChat -and $Session -match '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' -and $Session -ne $openChat
@@ -386,7 +387,9 @@ function Find-Console {
 # tell it is a different one.
 $script:chatId = ''
 function Set-Flag { $open = 'true'; if ($script:folded) { $open = 'false' }; try { [System.IO.File]::WriteAllText($flag, "window.CMDWIN = window.CMDWIN || {}; window.CMDWIN.$Who = { open: $open, chat: `"$($script:chatId)`", paired: $($script:paired.ToString().ToLower()), vault: $inVault, w: $([int]($script:w / $scale)), hid: $($script:folded.ToString().ToLower()) };") } catch { } }
-$script:folded = $false
+$script:folded = [bool]$Quiet      # from the message box: minimized, its answers show in the Handoff panel (owner, 2026-12-31)
+if ($Quiet) { $form.SetBounds(-30000, -30000, $form.Width, $form.Height) }
+$AwaySeconds = 60; $script:away = Get-Date      # a window left alone this long minimizes itself; its chat runs on
 # Folded, it is out of sight: the page's Live chat list says "hidden, click to show" beside its name, and a click there
 # brings it back (owner, 2026-12-31: the tabs it used to leave at the right edge covered that list). The console is never
 # really hidden (a hidden console came back broken): the window only waits far outside the screen, and on opening the
@@ -491,10 +494,12 @@ $timer.add_Tick({
     # use, the keyboard goes to the console whenever it has landed on the heading instead
     $fg = [CmdForm]::GetForegroundWindow(); $mine = ($fg -eq $form.Handle) -or ($fg -eq $script:hwnd) -or ([CmdForm]::GetAncestor($fg, 2) -eq $form.Handle)
     if ($mine) { $script:back = $false }
+    if ($mine -or $script:folded -or $form.Bounds.Contains([System.Windows.Forms.Cursor]::Position)) { $script:away = Get-Date }
+    elseif (((Get-Date) - $script:away).TotalSeconds -ge $AwaySeconds) { Set-Fold $true $true; return }
     if (-not $mine) { if (-not $script:back) { $script:back = $true; [void][CmdForm]::SetWindowPos($form.Handle, [IntPtr]1, 0, 0, 0, 0, 0x0013) } }
     elseif (-not $script:folded) { $f = [CmdForm]::GetFocus(); if ($f -ne [IntPtr]::Zero -and $f -ne $script:hwnd -and (-not $web -or $f -eq $form.Handle -or $f -eq $body.Handle)) { [CmdForm]::FocusChild($script:hwnd) } }
 })
-$form.add_Shown({ if (Test-Layout) { Set-Width }; Set-Flag; $timer.Start(); [void][CmdForm]::SetForegroundWindow($form.Handle) })
+$form.add_Shown({ if (Test-Layout) { Set-Width }; if ($Quiet) { Set-Fold $true $true }; Set-Flag; $timer.Start(); if (-not $Quiet) { [void][CmdForm]::SetForegroundWindow($form.Handle) } })
 # A web page's browser is asked to close and given a moment out of sight, so that it keeps its sign-in; only then is the
 # host gone. Asked for again meanwhile, the window starts anew once the browser has ended.
 $script:again = $false

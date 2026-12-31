@@ -78,7 +78,7 @@ function Open-Ask([string]$name, [hashtable]$item) {      # into that chat's inb
     $f = Join-Path $in ('{0:D20}' -f [DateTime]::UtcNow.Ticks)
     [System.IO.File]::WriteAllText("$f.tmp", ($item | ConvertTo-Json -Compress), $utf8); [System.IO.File]::Move("$f.tmp", "$f.json")
     if ($env:VAULT_ASK_DIR) { return }      # testing: no window
-    Start-Process -FilePath "$PSHOME\powershell.exe" -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$(Join-Path $here 'chat\cmd-host.ps1')`"", '-Tool', "ask$id", '-VaultIndex', $at.n
+    Start-Process -FilePath "$PSHOME\powershell.exe" -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$(Join-Path $here 'chat\cmd-host.ps1')`"", '-Tool', "ask$id", '-Quiet', '-VaultIndex', $at.n
 }
 # Did one of these chats ask this question? Then the answer goes back into it.
 function Test-Asked([string]$name, [string]$q) {

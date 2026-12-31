@@ -28,7 +28,7 @@ Neither can see the other's chat. They talk only through the `Handoff/` folder, 
 
 ## Tell the owner in plain words
 
-The wallpaper's Handoff panel has a Summary and a Full version. The Summary shows the lines of `Handoff/In plain words.md`; the Full version shows [[Messages]] and [[Active work]].
+The wallpaper's Handoff panel has a Summary and a Full version. The tabs Needs you, Working now and Finished show the lines of `Handoff/In plain words.md`; the tab Chat shows [[Messages]].
 
 - When you claim something, add a `now` line there. When you finish, add a `done` line. When only the owner can answer or approve, add a `needs you` line, and delete it as soon as it is answered.
 - One sentence in everyday words, under 120 characters: no file names, commit ids, branch names or task numbers. The note shows the form.

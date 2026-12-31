@@ -74,11 +74,13 @@ Click **Browsers** above the token rings to switch between **Claude** and **Code
 
 With `"in":"browser"` as well, a click opens the page in your default browser and no window is made here.
 
-**The Handoff panel: Summary and Full.** Click the words above it to switch; it remembers the last one. **Summary** is for you: what needs you, who works on what, what was finished lately, in the short lines the assistants write in `Handoff/In plain words.md`. **Full** has every claim and message, newest first.
+**The Handoff panel: four tabs.** **Chat** has every message, newest first. **Needs you** has the questions only you can answer, with their number in gold. **Working now** shows who has claimed what, **Finished** what was done in the last two days, in the short lines the assistants write in `Handoff/In plain words.md`. **Short** and **Full** at the right set how much of each text shows. The panel fills the right side under the live feed.
 
-**One message to all the assistants.** Click the small bubble under the Handoff panel, type, press Enter (Esc leaves it). The message is written to `Handoff/Messages.md` in every vault; the Summary shows it with the answers. An assistant sees it when it next reads that note, so one that is not running answers later.
+**Windows minimize themselves.** A window opened by the message box starts minimized, and any chat window left alone for a minute minimizes (`$AwaySeconds` in `chat/cmd-host.ps1`). The chat runs on. Click its name under Live chat to bring it back.
 
-**Ask one of them.** Start with `@claude` or `@codex` (or both; no @ means everybody). Each opens a small command window beside the panels that shows only its first reply and its last one. Type there to go on; `/new` starts afresh, `/stop` ends the work. A question for you rings the bell, and your answer goes back into the same chat. Needs Python. Claude Code runs in its auto mode, Codex with the settings in its own config.
+**One message to all the assistants.** Click the small bubble under the Handoff panel, type, press Enter (Esc leaves it). The message is written to `Handoff/Messages.md` in every vault; the Chat tab shows it with the answers. An assistant sees it when it next reads that note, so one that is not running answers later.
+
+**Ask one of them.** Start with `@claude` or `@codex` (or both; no @ means everybody). Each gets a small command window, minimized at first, that shows only its first reply and its last one; the last one also stands in the Chat tab. Type in the window to go on; `/new` starts afresh, `/stop` ends the work. A question for you rings the bell, and your answer goes back into the same chat. Needs Python. Claude Code runs in its auto mode, Codex with the settings in its own config.
 
 **Who read a note today (needs Python).** The label under a note names the assistant that last read or changed it today, and when. `reads.py` works it out every minute from the chats on this PC and keeps names and times only.
 
