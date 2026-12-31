@@ -30,6 +30,8 @@
   #handLines { overflow-y: auto; box-sizing: border-box; pointer-events: auto; padding-right: 6px; }
   #handLines .a { color: #8a9099; margin-bottom: 4px; } #handLines .a b { font-weight: 600; margin-right: 6px; }
   #handLines .m { margin-bottom: 5px; overflow-wrap: anywhere; } #handLines .none { color: #4c5159; } #handLines .grey { color: #8a9099; }
+  /* a chat reads like any other: the newest at the bottom, beside the box you type in (owner, 2026-12-31) */
+  #handLines.up { display: flex; flex-direction: column; } #handLines.up > * { flex: none; } #handLines.up > :first-child { margin-top: auto; }
   #handLines::-webkit-scrollbar { width: 6px; } #handLines::-webkit-scrollbar-thumb { background: #24272c; border-radius: 3px; }
   #handLines .claude { color: #b9a6f5; } #handLines .codex { color: #6fd3b0; }
   /* one message to all the assistants: a tiny speech bubble under their lines */
@@ -673,14 +675,14 @@
   }
 
   // ---------- panels ----------
-  // A list that is drawn anew: the rows that stay slide from where they were to where they are now, a new one comes in from above.
+  // A list that is drawn anew: the rows that stay slide from where they were to where they are now, a new one comes in from above, in a chat (up) from below.
   function rowKey(el) { var x = el.querySelector(".x"), b = el.querySelector("b"); return (b ? b.textContent : "") + (x || el).textContent.slice(0, 80); }
   function rowsWere(list) { var m = {}, k; Array.prototype.forEach.call(list.children, function (el) { k = rowKey(el); if (m[k] === undefined) m[k] = el.offsetTop - list.scrollTop; }); return m; }
-  function rowsMove(list, was) {
+  function rowsMove(list, was, up) {
     var had = {}, rows = Array.prototype.map.call(list.children, function (el) { var k = rowKey(el), o = had[k] ? undefined : was[k]; had[k] = 1; return { el: el, from: o, to: el.offsetTop - list.scrollTop }; });
     if (!rows.some(function (r) { return r.from !== undefined; })) return;      // another tab: nothing to slide
     rows.forEach(function (r) {
-      if (r.to > list.offsetTop + innerHeight) return; var d = r.from === undefined ? -14 : r.from - r.to; if (Math.abs(d) < 1) return;
+      if (Math.abs(r.to - list.offsetTop) > innerHeight) return; var d = r.from === undefined ? (up ? 14 : -14) : r.from - r.to; if (Math.abs(d) < 1) return;
       r.el.animate([{ transform: "translateY(" + d + "px)" }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.7,.2,1)" });
     });
   }
@@ -1926,7 +1928,7 @@
   // Working now, Finished. Short or Full, at the right, is how much of each text is shown. Both choices are kept.
   // The everyday words come from Handoff/In plain words.md ("- 2026-12-31 11:50 Codex, done: ..."; also "now" and "needs
   // you"), claims from Active work.md, messages from Messages.md: all through handoff-data.js, which watch-live.ps1 rewrites.
-  var handNewest = "", handKey = "", handFull = store("handFull") === "1", handTab = store("handTab") || "chat";
+  var handStick = true, handAt = 0, handNewest = "", handKey = "", handFull = store("handFull") === "1", handTab = store("handTab") || "chat";
   // A tab for each assistant, beside Short and Full: only the owner's chats with that one, and the box below writes to it
   // (owner-message.ps1 reads the picked tab from page-data.js). From every other tab the box writes to everybody.
   var PEOPLE = [{ id: "claude", name: "Claude", re: /^claude\b/i, col: "#b9a6f5" }, { id: "codex", name: "Codex", re: /^(codex|chatgpt)\b/i, col: "#6fd3b0" }].concat(ASSISTANTS.map(function (a) {
@@ -1938,7 +1940,7 @@
     el.addEventListener("mousedown", function (e) {
       e.stopPropagation(); e.preventDefault(); var t = el.getAttribute("data-tab");
       if (t) { handTab = t; store("handTab", t); } else { handFull = el.getAttribute("data-v") === "1"; store("handFull", handFull ? "1" : "0"); }
-      setHand(); $("handLines").scrollTop = 0;
+      handStick = true; setHand(); var hl = $("handLines"); hl.scrollTop = hl.classList.contains("up") ? hl.scrollHeight : 0;
     });
   });
   // One message to every assistant. The wallpaper gets no keys from Lively, so the wheel helper lays a
@@ -1980,9 +1982,9 @@
     var out = Array.isArray(window.USAGE) ? window.USAGE : [], now = new Date();
     var T0 = /^(ask|work|done)$/.test(handTab); $("handSay").firstChild.textContent = "Message " + (PEOPLE.filter(function (p) { return p.id === handTab; }).map(function (p) { return p.name; })[0] || "everyone");
     var key = JSON.stringify(names.map(function (n) { return H[n] || null; })) + names.join("|") + JSON.stringify(out) + JSON.stringify(window.ASKING || {}) + JSON.stringify(window.ASKLOG || {}) + (T0 ? "" : JSON.stringify(H)) + handFull + handTab + Math.floor(now / 600000); if (key === handKey) return; handKey = key;
-    var box = $("hand"), lines = $("handLines"), keep = lines.scrollTop;
+    var box = $("hand"), lines = $("handLines"), wasUp = lines.classList.contains("up"), up = !T0, keep = up === wasUp ? lines.scrollTop : 0;
     if (!names.some(function (n) { return H[n]; })) { box.style.display = "none"; return; }
-    var was = rowsWere(lines); lines.textContent = ""; lines.className = handFull ? "full" : ""; $("handHead").textContent = "Handoff" + (many ? " \u00B7 all vaults" : " \u00B7 " + names[0]);
+    var was = rowsWere(lines); lines.textContent = ""; lines.className = (handFull ? "full" : "") + (up ? " up" : ""); $("handHead").textContent = "Handoff" + (many ? " \u00B7 all vaults" : " \u00B7 " + names[0]);
     Array.prototype.forEach.call(document.querySelectorAll("#handTabs span"), function (el) { el.className = (el.hasAttribute("data-tab") ? el.getAttribute("data-tab") === handTab : (el.getAttribute("data-v") === "1") === handFull) ? "on" : ""; });
     // whose line it is, for the colour of the name: the first of the names in it. Only names are coloured, the words stay
     // grey.
@@ -2092,15 +2094,18 @@
         state = [ans.length && !T ? "answered by " + ans.join(", ") : "", busy.length ? busy.join(", ") + " working on it" : ""].filter(Boolean).join(" \u00B7 ") || (ans.length ? "" : T && ASKED.indexOf(T.id) < 0 ? "answers when it next reads the notes" : "no answer yet");
       }
       // A new message: the list goes back to it, unless the pointer is on the list (somebody is reading further down).
-      var newest = handTab + (items[0] ? +items[0].d + items[0].n + norm(items[0].x) : "");
-      if (newest !== handNewest) { if (!lines.matches(":hover") || items[0] && items[0].n === "You") keep = 0; handNewest = newest; }
-      items.forEach(function (m) {
+      var newest = handTab + "|" + (items[0] ? +items[0].d + items[0].n + norm(items[0].x) : "");
+      if (!wasUp || newest.indexOf(handNewest.split("|")[0] + "|") !== 0) handStick = true;
+      if (newest !== handNewest) { if (!lines.matches(":hover") || items[0] && items[0].n === "You") handStick = true; handNewest = newest; }
+      items.slice().reverse().forEach(function (m) {
         var d = add(lines, "div", "m mine" + (m.k === "ask" ? " asks" : "")); add(d, "b", m.n === "You" ? "you" : who(m.n), m.n);
         add(d, "i", "", [m.n === "You" && !T ? "to " + (/^all$/i.test(m.to) ? "everyone" : m.to) : m.n === "You" && /^all$/i.test(m.to) ? "to everyone" : m.k === "ask" ? "asks you" : "", when(m.d), m.lead ? "a task here goes to " + m.lead : "", m === said ? state : ""].filter(Boolean).join(" \u00B7 ")); add(d, "span", "x", cut(m.x, 500));
       });
     }
-    box.style.display = "block"; lines.scrollTop = keep; rowsMove(lines, was);
+    box.style.display = "block"; lines.scrollTop = up && handStick ? lines.scrollHeight : keep; rowsMove(lines, was, up);
   }
+  // Scrolled up to read, the chat stays there; at its lower end it keeps showing the newest, also while its height changes.
+  $("handLines").addEventListener("scroll", function () { var y = this.scrollTop; if (this.scrollHeight - y - this.clientHeight < 12) handStick = true; else if (y < handAt - 2) handStick = false; handAt = y; });
   function loadHand() {
     ASKED.forEach(function (n) { var s = document.createElement("script"); s.src = "ask-log-" + n + ".js?t=" + Date.now(); s.onload = s.onerror = function () { s.remove(); }; document.head.appendChild(s); });
     var us = document.createElement("script"); us.src = "usage-data.js?t=" + Date.now(); us.onload = us.onerror = function () { us.remove(); }; document.head.appendChild(us);
@@ -2168,7 +2173,7 @@
     var a = cl.firstElementChild, z = cl.lastElementChild, text = a ? z.offsetTop + z.offsetHeight - a.offsetTop + 6 : 0;
     var want = set ? Math.min(feedSet / 1000 * innerHeight, Math.max(0, free - 90)) : open ? Math.min(text, innerHeight * 0.22, free * 0.4) : Math.min(text, innerHeight * 0.42, free);
     var feedH = Math.max(0, glide("feed", seen ? want : 0, dt, drag));
-    px(cl, "height", feedH); px(cl, "maxHeight", feedH); px(hl, "height", Math.max(30, free - feedH));
+    px(cl, "height", feedH); px(cl, "maxHeight", feedH); var hh = hl.style.height; px(hl, "height", Math.max(30, free - feedH)); if (hh !== hl.style.height && handStick && hl.classList.contains("up")) hl.scrollTop = hl.scrollHeight;
     // the feed folded, rested or came back: the Handoff panel slides to its new place
     var top = hand.offsetTop; if (hadFeed !== null && seen !== hadFeed && open) G.top = { to: 0, off: ((G.top || {}).off || 0) + handTop - top }; hadFeed = seen; handTop = top;
     var off = G.top ? glide("top", 0, dt) : 0, tf = off ? "translateY(" + off.toFixed(1) + "px)" : ""; if (hand.style.transform !== tf) hand.style.transform = tf;
