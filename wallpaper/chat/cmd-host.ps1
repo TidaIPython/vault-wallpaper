@@ -394,11 +394,18 @@ $AwaySeconds = 60; $script:away = Get-Date      # a window left alone this long 
 # brings it back. The console is never
 # really hidden (a hidden console came back broken): the window only waits far outside the screen, and on opening the
 # console is nudged in size so it redraws everything.
+# On the screen already, the window glides to its new place and size in about a fifth of a second ($follow does the steps).
+$script:goal = $null
+function Set-Place([int]$x, [int]$y, [int]$pw, [int]$ph) {
+    $b = $form.Bounds; $script:goal = $null
+    if ($b.X -lt -25000 -or -not $form.Visible -or ($b.X -eq $x -and $b.Y -eq $y -and $b.Width -eq $pw -and $b.Height -eq $ph)) { $form.SetBounds($x, $y, $pw, $ph); return }
+    $script:goal = @($x, $y, $pw, $ph); $script:goFrom = @($b.X, $b.Y, $b.Width, $b.Height); $script:goClock = [System.Diagnostics.Stopwatch]::StartNew()
+}
 function Set-Fold([bool]$f, [bool]$quiet) {      # quiet: another window opened or closed, so the keyboard stays where it is
-    $script:folded = $f
+    $script:folded = $f; if ($f) { $script:goal = $null }
     $right = $screen.Right - [int](24 * $scale); $bottom = $screen.Bottom - [int](72 * $scale)
     if (-not $f) { $right -= $script:rightOf }        # the open windows to the right of this one
-    if ($f) { $form.SetBounds(-30000, -30000, $w, $h) } else { $form.SetBounds($right - $w, $bottom - $h, $w, $h) }
+    if ($f) { $form.SetBounds(-30000, -30000, $w, $h) } else { Set-Place ($right - $w) ($bottom - $h) $w $h }
     Set-Flag
     if (-not $f -and $script:hwnd -ne [IntPtr]::Zero) {
         $bar = [CmdForm]::GetSystemMetrics(2)
@@ -488,7 +495,7 @@ $timer.add_Tick({
     if ($web) { if (-not [CmdForm]::IsWindow($script:hwnd)) { $form.Close(); return }      # the page closed itself
         # a pixel either way is only rounding
         if ($script:tTick % 3 -eq 0 -and -not $script:folded) { $a = [CmdForm]::Around($script:hwnd); if ($a) { $d = 0; for ($i = 0; $i -lt 4; $i++) { $d = [Math]::Max($d, [Math]::Abs($a[$i] - $script:around[$i])) }; if ($d -gt 2) { Set-Inside } } } }
-    if ($script:tTick % 5 -eq 0) { if (Test-Layout) { Set-Width $true } }
+    if ($script:tTick % 2 -eq 0) { if (Test-Layout) { Set-Width $true } }
     if ($closeEvt.WaitOne(0)) { $form.Close(); return }      # the other tool's window is taking this place
     if ($evt.WaitOne(0)) { Set-Fold $false; [void][CmdForm]::SetForegroundWindow($form.Handle); [CmdForm]::FocusChild($script:hwnd); return }
     # behind every other window as soon as it is not the one in use (the console counts as part of it): once each time,
@@ -508,14 +515,24 @@ $pageFile = Join-Path $wall 'page-data.js'; $script:pageAt = [DateTime]::MinValu
 $follow = New-Object System.Windows.Forms.Timer; $follow.Interval = 15
 $follow.add_Tick({
     if ($script:folded -or $script:hwnd -eq [IntPtr]::Zero) { return }
+    if ($script:goal) {
+        $u = [Math]::Min(1.0, $script:goClock.ElapsedMilliseconds / 200.0); $e = 1 - [Math]::Pow(1 - $u, 3); $g = $script:goal; $s = $script:goFrom
+        # the edges are rounded, not the sizes, so that the right and lower edge stand still when they should
+        $x = [int]($s[0] + ($g[0] - $s[0]) * $e); $y = [int]($s[1] + ($g[1] - $s[1]) * $e)
+        $r = [int]($s[0] + $s[2] + ($g[0] + $g[2] - $s[0] - $s[2]) * $e); $b = [int]($s[1] + $s[3] + ($g[1] + $g[3] - $s[1] - $s[3]) * $e)
+        if ($u -ge 1) { $script:goal = $null }
+        $form.SetBounds($x, $y, $r - $x, $b - $y); if ($own) { $form.Invalidate() }; $form.Update()
+    }
     $at = [System.IO.File]::GetLastWriteTimeUtc($pageFile)
     if ($at -ne $script:pageAt) {
         try { $fs = [System.IO.File]::Open($pageFile, 'Open', 'Read', 'ReadWrite'); try { $txt = (New-Object System.IO.StreamReader $fs).ReadToEnd() } finally { $fs.Close() } } catch { return }
         if ($txt -notmatch '"winH":"(\d{3,4})"') { return }      # caught half written: the next look has it
         $script:pageAt = $at; $new = [int]([Math]::Max(200, [Math]::Min([int]$Matches[1], $screen.Height / $scale - 300)) * $scale)
         if ($new -eq $script:h) { return }
-        $script:h = $new; $script:layout = $script:layout -replace '\d+$', $new
-        $form.SetBounds($form.Left, $screen.Bottom - [int](72 * $scale) - $new, $form.Width, $new); $body.Height = $new - $head - $gap - $rim; if ($own) { $form.Invalidate() }
+        $far = [Math]::Abs($new - $script:h) -gt 60 * $scale; $script:h = $new; $script:layout = $script:layout -replace '\d+$', $new
+        $left = $form.Left; $wide = $form.Width; if ($script:goal) { $left = $script:goal[0]; $wide = $script:goal[2] }; $top = $screen.Bottom - [int](72 * $scale) - $new
+        if ($far) { Set-Place $left $top $wide $new } else { $script:goal = $null; $form.SetBounds($left, $top, $wide, $new) }      # a leap glides, a drag follows exactly
+        $body.Height = $new - $head - $gap - $rim; if ($own) { $form.Invalidate() }
         $form.Update(); $script:stepAt = $script:away = Get-Date; $script:refit = $true
     }
     elseif ($script:refit -and ((Get-Date) - $script:stepAt).TotalMilliseconds -ge 120) { $script:refit = $false; Set-Inside; Set-Flag }

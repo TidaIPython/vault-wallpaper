@@ -673,6 +673,17 @@
   }
 
   // ---------- panels ----------
+  // A list that is drawn anew: the rows that stay slide from where they were to where they are now, a new one comes in from above.
+  function rowKey(el) { var x = el.querySelector(".x"), b = el.querySelector("b"); return (b ? b.textContent : "") + (x || el).textContent.slice(0, 80); }
+  function rowsWere(list) { var m = {}, k; Array.prototype.forEach.call(list.children, function (el) { k = rowKey(el); if (m[k] === undefined) m[k] = el.offsetTop - list.scrollTop; }); return m; }
+  function rowsMove(list, was) {
+    var had = {}, rows = Array.prototype.map.call(list.children, function (el) { var k = rowKey(el), o = had[k] ? undefined : was[k]; had[k] = 1; return { el: el, from: o, to: el.offsetTop - list.scrollTop }; });
+    if (!rows.some(function (r) { return r.from !== undefined; })) return;      // another tab: nothing to slide
+    rows.forEach(function (r) {
+      if (r.to > list.offsetTop + innerHeight) return; var d = r.from === undefined ? -14 : r.from - r.to; if (Math.abs(d) < 1) return;
+      r.el.animate([{ transform: "translateY(" + d + "px)" }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.7,.2,1)" });
+    });
+  }
   function fold(panelId, btnId, key) {
     var min = store(key) === "1";
     function show() { $(panelId).className = "panel" + (min ? " min" : "") + (panelId === "chat" && docked ? " docked" : ""); $(btnId).textContent = min ? "+" : "\u2212"; chatKey = "x"; openKey = "x"; }
@@ -719,12 +730,15 @@
       s.onload = s.onerror = function () { s.remove(); };
       document.head.appendChild(s);
     });
+  }, 500);
+  // apart from the reading, so that what was read is shown at once and not at the next reading
+  setInterval(function () {
     var w = window.CMDWIN || {}, d = !!((w.claude && w.claude.open) || (w.codex && w.codex.open) || (window.CLAUDEWIN && window.CLAUDEWIN.open) || ASSISTANTS.some(function (a) { return w[a.id] && w[a.id].open; }) || ASKED.some(function (n) { return w["ask" + n] && w["ask" + n].open; }));
     Array.prototype.forEach.call(document.querySelectorAll(".asked"), function (el) { el.classList.toggle("waiting", !!foldedWin(el.getAttribute("data-tool"))); });
     if (d !== docked) { docked = d; $("chat").classList.toggle("docked", d); chatKey = "x"; openKey = "x"; }
-    Array.prototype.forEach.call(document.querySelectorAll("#chat .open"), function (el) { var f = foldedWin(el.getAttribute("data-tool")), h = el.querySelector(".h"), x = f ? "hidden" : ""; if (h && h.textContent !== x) h.textContent = x; el.title = f ? "click to show" : "click to open"; });
+    Array.prototype.forEach.call(document.querySelectorAll("#chat .open"), function (el) { var f = foldedWin(el.getAttribute("data-tool")), h = el.querySelector(".h"), x = f ? "hidden" : "", tt = f ? "click to show" : "click to open"; if (h && h.textContent !== x) h.textContent = x; if (el.title !== tt) el.title = tt; });
     Array.prototype.forEach.call(document.querySelectorAll("#chatAdd span"), function (el) { var q = el.getAttribute("data-tool"); el.classList.toggle("isopen", !!((w[q] && w[q].open) || (q === "claude" && window.CLAUDEWIN && window.CLAUDEWIN.open))); });
-  }, 1500);
+  }, 100);
   var chatMin = fold("chat", "chatBtn", "chatMin"), feedMin = fold("feed", "feedBtn", "feedMin"), handMin = fold("hand", "handBtn", "handMin"), outMin = fold("outs", "outBtn", "outMin");
 
   // Bottom right: one line per chat tool on this PC (claude, codex) that opens a new chat of it in a command window in
@@ -761,7 +775,7 @@
       sp.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); chatSel = q.id; chatKey = "x"; });
       tabs.appendChild(sp);
     });
-    var lines = $("chatLines"); lines.textContent = "";
+    var lines = $("chatLines"), was = rowsWere(lines); lines.textContent = "";
     var items = fresh.map(function (c) { return { t: c.t, c: c }; }).concat(pics.map(function (o) { return { t: o.t, o: o }; }));
     items.sort(function (a, b) { return b.t - a.t; });
     // clear for FEED_SECONDS from when it was said or made, then gone over FEED_FADE; started part-way when already old
@@ -784,7 +798,7 @@
       row.appendChild(w); row.appendChild(document.createTextNode(c.text)); lines.appendChild(row);
       if (chat.indexOf(c) < chat.length - FEED_KEEP) vanish(row, c.t);      // the newest FEED_KEEP stay
     });
-    feed.style.display = "block";
+    feed.style.display = "block"; rowsMove(lines, was);
   }
 
   var TOK = [["in", "input", "#9a9fa8"], ["out", "output", "#c3c5ca"], ["cw", "cache write", "#7f8b99"]], tokKey = "";
@@ -1968,7 +1982,7 @@
     var key = JSON.stringify(names.map(function (n) { return H[n] || null; })) + names.join("|") + JSON.stringify(out) + JSON.stringify(window.ASKING || {}) + JSON.stringify(window.ASKLOG || {}) + (T0 ? "" : JSON.stringify(H)) + handFull + handTab + Math.floor(now / 600000); if (key === handKey) return; handKey = key;
     var box = $("hand"), lines = $("handLines"), keep = lines.scrollTop;
     if (!names.some(function (n) { return H[n]; })) { box.style.display = "none"; return; }
-    lines.textContent = ""; lines.className = handFull ? "full" : ""; $("handHead").textContent = "Handoff" + (many ? " \u00B7 all vaults" : " \u00B7 " + names[0]);
+    var was = rowsWere(lines); lines.textContent = ""; lines.className = handFull ? "full" : ""; $("handHead").textContent = "Handoff" + (many ? " \u00B7 all vaults" : " \u00B7 " + names[0]);
     Array.prototype.forEach.call(document.querySelectorAll("#handTabs span"), function (el) { el.className = (el.hasAttribute("data-tab") ? el.getAttribute("data-tab") === handTab : (el.getAttribute("data-v") === "1") === handFull) ? "on" : ""; });
     // whose line it is, for the colour of the name: the first of the names in it. Only names are coloured, the words stay
     // grey.
@@ -2085,7 +2099,7 @@
         add(d, "i", "", [m.n === "You" && !T ? "to " + (/^all$/i.test(m.to) ? "everyone" : m.to) : m.n === "You" && /^all$/i.test(m.to) ? "to everyone" : m.k === "ask" ? "asks you" : "", when(m.d), m.lead ? "a task here goes to " + m.lead : "", m === said ? state : ""].filter(Boolean).join(" \u00B7 ")); add(d, "span", "x", cut(m.x, 500));
       });
     }
-    box.style.display = "block"; lines.scrollTop = keep;
+    box.style.display = "block"; lines.scrollTop = keep; rowsMove(lines, was);
   }
   function loadHand() {
     ASKED.forEach(function (n) { var s = document.createElement("script"); s.src = "ask-log-" + n + ".js?t=" + Date.now(); s.onload = s.onerror = function () { s.remove(); }; document.head.appendChild(s); });
@@ -2094,7 +2108,7 @@
     s.onload = function () { s.remove(); setHand(); }; s.onerror = function () { s.remove(); };
     document.head.appendChild(s);
   }
-  loadHand(); setInterval(loadHand, 2000);   // at once too: Lively pauses the page soon after a start when a window covers the desktop
+  loadHand(); setInterval(loadHand, 1000);   // at once too: Lively pauses the page soon after a start when a window covers the desktop
 
   // The live feed keeps a strip at the top right; the Handoff panel fills the rest of the right side,
   // down to the Live chat line, or to a command window while one is open.
@@ -2129,17 +2143,37 @@
     if (z.k === "feed") { feedSet = Math.max(1, Math.round($("chatLines").offsetHeight / innerHeight * 1000)); store("feedH", String(feedSet)); } else { winHold = Date.now() + 5000; store("winH", String(winSet)); }
   }
   window.addEventListener("mouseup", gripEnd); window.addEventListener("blur", gripEnd);
-  function sizeRight() {
-    var cb = document.querySelector("#chat .body"); cb.style.height = docked ? (sizing && sizing.k === "win" && sizing.moved || Date.now() < winHold ? winSet : openH()) + 6 + "px" : "";
-    var room = $("right").getBoundingClientRect().top - 18 - 22, fb = $("feedBox"), hand = $("hand"), hl = $("handLines"), cl = $("chatLines");
+  // Nothing on the right jumps (owner, 2026-12-31: "its not fluid"): when a target changes, what is shown starts from where it
+  // was and glides over in about a fifth of a second. Looked at in every frame, so a change is never waited for. While the
+  // owner drags a line, it follows the mouse exactly.
+  var G = {}, wasDocked = false, hadFeed = null, handTop = 0;
+  function glide(k, to, dt, snap) {
+    var g = G[k] || (G[k] = { to: to, off: 0 }); g.off = snap ? 0 : (g.off + g.to - to) * Math.exp(-dt / 70); g.to = to;
+    if (Math.abs(g.off) < 0.5) g.off = 0; return to + g.off;
+  }
+  function px(el, k, v) { v = v === "" ? "" : Math.round(v) + "px"; if (el.style[k] !== v) el.style[k] = v; }
+  function sizeRight(dt) {
+    dt = dt || 0; var drag = sizing && sizing.moved ? sizing.k : "", cb = document.querySelector("#chat .body");
+    if (docked) px(cb, "height", glide("win", (drag === "win" || Date.now() < winHold ? winSet : openH()) + 6, dt, drag === "win"));
+    else if (wasDocked) { cb.style.height = ""; px(cb, "height", glide("win", cb.offsetHeight, dt)); cb.style.overflow = "hidden"; }
+    else if (G.win && G.win.off) px(cb, "height", glide("win", G.win.to, dt));
+    else { if (cb.style.height) { cb.style.height = ""; cb.style.overflow = ""; } G.win = { to: cb.offsetHeight, off: 0 }; }
+    if (docked && cb.style.overflow) cb.style.overflow = "";
+    wasDocked = docked;
+    var room = glide("room", $("right").getBoundingClientRect().top - 18 - 22, dt, drag || G.win.off), fb = $("feedBox"), hand = $("hand"), hl = $("handLines"), cl = $("chatLines"), fd = $("feed");
     var fixed = fb.getBoundingClientRect().height - (cl.offsetHeight || 0) - (hl.offsetHeight || 0), free = Math.max(40, room - fixed);
     var open = hand.style.display === "block" && !hand.classList.contains("min");
-    var showFeed = $("feed").style.display !== "none" && !$("feed").classList.contains("min"), set = open && feedSet && showFeed;
-    $("grip-feed").style.display = open && showFeed ? "" : "none";
-    var feedH = set ? Math.min(feedSet / 1000 * innerHeight, Math.max(0, free - 90)) : open ? Math.min(cl.scrollHeight, innerHeight * 0.22, free * 0.4) : Math.min(innerHeight * 0.42, free);
-    cl.style.height = set ? Math.round(feedH) + "px" : ""; cl.style.maxHeight = Math.round(feedH) + "px"; hl.style.height = Math.round(Math.max(30, free - (set || cl.offsetHeight ? feedH : 0))) + "px";
+    var showFeed = fd.style.display !== "none" && !fd.classList.contains("min"), seen = showFeed && !fd.hasAttribute("data-rest"), set = open && feedSet && showFeed;
+    var grip = $("grip-feed"), gd = open && showFeed ? "" : "none"; if (grip.style.display !== gd) grip.style.display = gd;
+    var a = cl.firstElementChild, z = cl.lastElementChild, text = a ? z.offsetTop + z.offsetHeight - a.offsetTop + 6 : 0;
+    var want = set ? Math.min(feedSet / 1000 * innerHeight, Math.max(0, free - 90)) : open ? Math.min(text, innerHeight * 0.22, free * 0.4) : Math.min(text, innerHeight * 0.42, free);
+    var feedH = Math.max(0, glide("feed", seen ? want : 0, dt, drag));
+    px(cl, "height", feedH); px(cl, "maxHeight", feedH); px(hl, "height", Math.max(30, free - feedH));
+    // the feed folded, rested or came back: the Handoff panel slides to its new place
+    var top = hand.offsetTop; if (hadFeed !== null && seen !== hadFeed && open) G.top = { to: 0, off: ((G.top || {}).off || 0) + handTop - top }; hadFeed = seen; handTop = top;
+    var off = G.top ? glide("top", 0, dt) : 0, tf = off ? "translateY(" + off.toFixed(1) + "px)" : ""; if (hand.style.transform !== tf) hand.style.transform = tf;
   }
-  setInterval(sizeRight, 1000);
+  (function () { var last = 0; requestAnimationFrame(function f(t) { requestAnimationFrame(f); var dt = Math.min(100, Math.max(0, t - last)); last = t; sizeRight(dt); }); })();
 
   if (window.makeOrbit) orbit = window.makeOrbit({
     list: vaultList, vault: function () { return vaultSel; },
@@ -2204,7 +2238,7 @@
   requestAnimationFrame(frame);
   setInterval(reload, 30000);
   reloadLive();
-  setInterval(reloadLive, 1500);
+  setInterval(reloadLive, 750);
 })();
 </script>
 </body>
