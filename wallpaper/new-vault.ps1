@@ -49,7 +49,7 @@ foreach ($f in (Get-ChildItem -LiteralPath $template -Recurse -Force -File)) {
     [System.IO.File]::WriteAllText($to, $t, (New-Object System.Text.UTF8Encoding $false))
 }
 
-$list = @(); if (Test-Path -LiteralPath $vaultsFile) { try { $list = @(Get-Content -LiteralPath $vaultsFile -Raw | ConvertFrom-Json) } catch { $list = @() } }
+$list = @(); if (Test-Path -LiteralPath $vaultsFile) { try { $list = @(Get-Content -LiteralPath $vaultsFile -Raw | ConvertFrom-Json | ForEach-Object { $_ }) } catch { $list = @() } }
 $list += [pscustomobject]@{ name = $Name; path = $dest; made = $date }
 [System.IO.File]::WriteAllText($vaultsFile, (ConvertTo-Json -InputObject @($list) -Depth 3), (New-Object System.Text.UTF8Encoding $false))
 

@@ -568,7 +568,7 @@ $handoffOut = Join-Path $here 'handoff-data.js'; $handoffSig = ''
 function Get-Vaults {
     $list = @(@{ name = $vaultName; path = $vault })
     $vf = Join-Path $here 'vaults.json'
-    if (Test-Path -LiteralPath $vf) { try { foreach ($v in @(Get-Content -LiteralPath $vf -Raw | ConvertFrom-Json)) { if ($v.path -and (Test-Path -LiteralPath $v.path)) { $list += @{ name = [string]$v.name; path = [string]$v.path } } } } catch { } }
+    if (Test-Path -LiteralPath $vf) { try { foreach ($v in @(Get-Content -LiteralPath $vf -Raw | ConvertFrom-Json | ForEach-Object { $_ })) { if ($v.path -and (Test-Path -LiteralPath $v.path)) { $list += @{ name = [string]$v.name; path = [string]$v.path } } } } catch { } }
     return $list
 }
 function Update-Handoff {

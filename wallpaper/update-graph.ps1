@@ -123,7 +123,7 @@ Move-Item -LiteralPath ($out + '.tmp') -Destination $out -Force
 $vaultsFile = Join-Path $here 'vaults.json'; $vaultsOut = Join-Path $here 'vaults-data.js'
 $others = New-Object System.Collections.ArrayList
 if (Test-Path -LiteralPath $vaultsFile) {
-    try { $listed = @(Get-Content -LiteralPath $vaultsFile -Raw | ConvertFrom-Json) } catch { $listed = @() }
+    try { $listed = @(Get-Content -LiteralPath $vaultsFile -Raw | ConvertFrom-Json | ForEach-Object { $_ }) } catch { $listed = @() }
     foreach ($v in $listed) {
         $vp = [string]$v.path; if (-not $vp -or -not (Test-Path -LiteralPath $vp)) { continue }
         $vf = Get-ChildItem -LiteralPath $vp -Recurse -Filter *.md -File -ErrorAction SilentlyContinue |

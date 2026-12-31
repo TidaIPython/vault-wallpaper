@@ -21,7 +21,7 @@ $wall = Split-Path -Parent $here
 $vault = Split-Path -Parent $wall
 # A chat started from the wallpaper opens in the vault it is showing. Only folders listed in vaults.json can be named.
 if ($VaultIndex -gt 0) {
-    try { $vl = @(Get-Content -LiteralPath (Join-Path $wall 'vaults.json') -Raw | ConvertFrom-Json); $vp = [string]$vl[$VaultIndex - 1].path; if ($vp -and (Test-Path -LiteralPath $vp -PathType Container)) { $vault = $vp.TrimEnd('\') } } catch { }
+    try { $vl = @(Get-Content -LiteralPath (Join-Path $wall 'vaults.json') -Raw | ConvertFrom-Json | ForEach-Object { $_ }); $vp = [string]$vl[$VaultIndex - 1].path; if ($vp -and (Test-Path -LiteralPath $vp -PathType Container)) { $vault = $vp.TrimEnd('\') } } catch { }
 }
 $flag = Join-Path $wall ('window-' + $Tool + '.js')        # one status file per tool, so both can be open at once
 $otherTool = $(if ($Tool -eq 'codex') { 'claude' } else { 'codex' })
