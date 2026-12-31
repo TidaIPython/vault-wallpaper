@@ -31,6 +31,8 @@
   #handLines .m { margin-bottom: 5px; overflow-wrap: anywhere; } #handLines .none { color: #4c5159; } #handLines .grey { color: #8a9099; }
   #handLines::-webkit-scrollbar { width: 6px; } #handLines::-webkit-scrollbar-thumb { background: #24272c; border-radius: 3px; }
   #handLines .claude { color: #b9a6f5; } #handLines .codex { color: #6fd3b0; }
+  #handSay { pointer-events: auto; cursor: text; border: 1px solid #2a2d34; border-radius: 5px; padding: 5px 9px; margin: 2px 6px 8px 0; color: #7d838c; font-size: 12px; } #handSay:hover { color: #c9cdd4; border-color: #4a4f59; }
+  #handLines b.you { color: #e6e8ec; }
   /* its two versions: Summary (everyday words) and Full (every claim and message) */
   #handTabs { pointer-events: auto; margin-bottom: 6px; } #handTabs span { display: inline-block; cursor: pointer; padding: 2px 0; margin-right: 14px; color: #6f757e; font-size: 11px; border-bottom: 1px solid transparent; }
   #handTabs span:hover { color: #b9bec6; } #handTabs span.on { color: #c9cdd4; border-bottom-color: #6f757e; cursor: default; }
@@ -190,7 +192,7 @@
 <canvas id="c"></canvas>
 <div class="hud" id="clock"></div>
 <div class="hud" id="usage"></div>
-<div class="hud" id="feedBox"><div class="panel" id="feed"><div class="btn" id="feedBtn">&#8722;</div><div class="cap" id="feedHead"></div><div class="body"><div id="chatTabs"></div><div id="chatLines"></div></div></div><div class="panel" id="hand"><div class="btn" id="handBtn">&#8722;</div><div class="cap" id="handHead">Handoff</div><div class="body"><div id="handTabs"><span data-v="0">Summary</span><span data-v="1">Full</span></div><div id="handLines"></div></div></div></div>
+<div class="hud" id="feedBox"><div class="panel" id="feed"><div class="btn" id="feedBtn">&#8722;</div><div class="cap" id="feedHead"></div><div class="body"><div id="chatTabs"></div><div id="chatLines"></div></div></div><div class="panel" id="hand"><div class="btn" id="handBtn">&#8722;</div><div class="cap" id="handHead">Handoff</div><div class="body"><div id="handSay">Message all the AIs&#8230;</div><div id="handTabs"><span data-v="0">Summary</span><span data-v="1">Full</span></div><div id="handLines"></div></div></div></div>
 <div class="hud" id="left">
   <section id="browsers" aria-label="Assistant browsers">
     <button id="browserToggle" aria-expanded="false" aria-controls="browserPanel" title="Recent browser activity">
@@ -1066,7 +1068,7 @@
     if (e.target.className === "b" || e.target.id === "winOpen") return;
     var r = $("win").getBoundingClientRect(); winDrag = [e.clientX - r.left, e.clientY - r.top]; e.preventDefault();
   });
-  function inUI(e) { return !!(e.target && e.target.closest && e.target.closest("#browsers,#win,#outs,#chatLines,#chatTabs,#chat .open,#chatAdd,#zoomBtns,#corner,.btn,.panel.min,#vaultBar,#handTabs,#handLines")); }
+  function inUI(e) { return !!(e.target && e.target.closest && e.target.closest("#browsers,#win,#outs,#chatLines,#chatTabs,#chat .open,#chatAdd,#zoomBtns,#corner,.btn,.panel.min,#vaultBar,#handSay,#handTabs,#handLines")); }
 
   // ---------- physics ----------
   // A d3-force style simulation in x, y and z, the kind Obsidian's graph uses: every note repels the
@@ -1836,6 +1838,12 @@
   Array.prototype.forEach.call(document.querySelectorAll("#handTabs span"), function (el) {
     el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); handFull = el.getAttribute("data-v") === "1"; store("handFull", handFull ? "1" : "0"); setHand(); $("handLines").scrollTop = 0; });
   });
+  // One message to every assistant (owner, 2026-12-31). The wallpaper gets no keys from Lively, so the wheel helper opens
+  // a small box over this line (owner-message.ps1), which writes the message to Handoff/Messages.md in every vault.
+  $("handSay").addEventListener("mousedown", function (e) {
+    e.stopPropagation(); e.preventDefault(); var r = this.getBoundingClientRect(), th = function (v, of) { return Math.max(0, Math.min(1000, Math.round(v / of * 1000))); };
+    var img = new Image(); img.src = "http://127.0.0.1:47613/say?x=" + th(r.left, innerWidth) + "&y=" + th(r.top, innerHeight) + "&w=" + th(r.width, innerWidth) + "&t=" + Date.now();
+  });
   function setHand() {
     var H = window.HANDOFF || {}, L = vaultList(), names = vaultSel === "all" ? L.map(function (v) { return v.name; }) : [(L[+vaultSel] || L[0]).name], many = names.length > 1;
     var out = Array.isArray(window.USAGE) ? window.USAGE : [], now = new Date();
@@ -1852,7 +1860,7 @@
       return best;
     }
     function add(p, tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; p.appendChild(e); return e; }
-    function name(n) { return String(n).replace(/\bClaude Code\b/, "Claude").trim(); }
+    function name(n) { n = String(n).replace(/\bClaude Code\b/, "Claude").trim(); return /^owner$/i.test(n) ? "You" : n; }
     function time(s) { var m = /(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)/.exec(s || ""); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) : null; }
     function when(d) {   // "11:50 AM", "yesterday 9:10 PM", "Dec 28"
       if (!d) return ""; var h = d.getHours(), c = (h + 11) % 12 + 1 + ":" + ("0" + d.getMinutes()).slice(-2) + (h < 12 ? " AM" : " PM");
@@ -1876,14 +1884,23 @@
         var x = { d: time(p[1]), i: plain.length, n: name(p[2]), k: p[3].toLowerCase(), x: clean(p[4]) }; plain.push(x); hear(x.n, x.d);
       });
     });
+    // the owner's own message stands in every vault's note: shown once
+    var once = {}; msgs = msgs.filter(function (m) { if (m.n !== "You") return true; var q = +m.d + m.x; if (once[q]) return false; once[q] = 1; m.v = "every vault"; return true; });
     plain.sort(by); msgs.sort(by);
     function outText(u) { var t = time("2000-01-01 " + ((/\d\d:\d\d$/.exec(u.back || "") || [""])[0])); return "out of usage" + (t ? ", back at " + when(new Date(now.getFullYear(), now.getMonth(), now.getDate(), t.getHours(), t.getMinutes())) : ""); }
-    function line(n, text, side) { var d = add(lines, "div", "s"); add(d, "b", who(n), n); d.appendChild(document.createTextNode(text)); if (side) add(d, "i", "", side); }
+    function line(n, text, side) { var d = add(lines, "div", "s"); add(d, "b", n === "You" ? "you" : who(n), n); d.appendChild(document.createTextNode(text)); if (side) add(d, "i", "", side); }
 
     if (!handFull) {
       var ask = plain.filter(function (x) { return x.k === "needs you"; }), done = plain.filter(function (x) { return x.k === "done" && now - x.d < 2 * 864e5; }).slice(0, 4);
       add(lines, "div", ask.length ? "t ask" : "t", ask.length ? "Needs you" : "Nothing needs you right now");
       ask.forEach(function (x) { line(x.n, x.x, when(x.d)); });
+      // the owner's last message, and who has answered it ("... to Owner: ...") since
+      var said = msgs.filter(function (m) { return m.n === "You" && now - m.d < 864e5; })[0];
+      if (said) {
+        var ans = []; msgs.forEach(function (m) { if (/\bowner\b/i.test(m.to) && m.n && m.d >= said.d && ans.indexOf(m.n) < 0) ans.push(m.n); });
+        add(lines, "div", "t", "Your last message"); line("You", said.x.length > 200 ? said.x.slice(0, 197) + "\u2026" : said.x, when(said.d) + " \u00B7 " + (ans.length ? "answered by " + ans.join(", ") : "no answer yet"));
+        msgs.filter(function (m) { return /\bowner\b/i.test(m.to) && m.d >= said.d; }).slice(0, 4).forEach(function (m) { var x = clean(m.x); line(m.n, x.length > 200 ? x.slice(0, 197) + "\u2026" : x, when(m.d)); });
+      }
       add(lines, "div", "t", claims.length || out.length ? "Working now" : "Nobody is working right now");
       out.forEach(function (u) { line(name(u.name), outText(u)); });
       // One line for each assistant with a claim: its newest "now" line, else what its newest claim says it is for.
@@ -1902,7 +1919,7 @@
       claims.forEach(function (c) { var d = add(lines, "div", "m"); add(d, "b", who(c.n), c.n); add(d, "i", "", [c.d ? "since " + when(c.d) : c.since, many ? c.v : ""].filter(Boolean).join(" \u00B7 ")); add(d, "span", "x", clean([c.why, c.what].filter(Boolean).join(" \u00B7 "))); });
       add(lines, "div", "t", msgs.length ? "Messages, newest first" : "No messages yet");
       msgs.forEach(function (m) {
-        var d = add(lines, "div", "m"); if (m.n) { add(d, "b", who(m.n), m.n); }
+        var d = add(lines, "div", "m"); if (m.n) add(d, "b", m.n === "You" ? "you" : who(m.n), m.n);
         add(d, "i", "", [m.to ? "to " + m.to : "", when(m.d), many ? m.v : ""].filter(Boolean).join(" \u00B7 ")); add(d, "span", "x", clean(m.x));
       });
     }

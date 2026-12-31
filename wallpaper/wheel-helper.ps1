@@ -8,6 +8,7 @@
 # /visit accepts only a random key for a recent HTTPS link in live-data.js.
 # The page also asks it to keep what was chosen there (/save?k=<name>&v=<value>: the vault, folded panels, light or dark),
 # in page-data.js, because Lively starts the page with an empty browser profile every time.
+# /say opens owner-message.ps1, the box for one message to all the assistants; only the place for it (three numbers) is read.
 # It never swallows or delays the wheel for any program: every event is handed on unchanged,
 # and a copy goes to the wallpaper only when the pointer is over the bare desktop. No administrator rights, no port.
 # It stops when Lively stops. To switch it off: create an empty file "wheel-off.txt" beside this script.
@@ -125,10 +126,20 @@ public static class Wheel {
           if (sv.Success && !web) Save(sv.Groups[1].Value, sv.Groups[2].Value);
           // the vault menu's +: new-vault.ps1 asks for a name and makes the vault
           if (!web && Regex.IsMatch(req, @"^GET /newvault(\?t=\d+)? HTTP")) vaultAsked = true;
+          // the Handoff panel's "Message all the AIs": the box is a window of its own, because the wallpaper gets no keys
+          var say = Regex.Match(req, @"^GET /say\?x=(\d{1,4})&y=(\d{1,4})&w=(\d{1,4})(&t=\d+)? HTTP");
+          if (say.Success && !web) { sayAt = " -X " + say.Groups[1].Value + " -Y " + say.Groups[2].Value + " -W " + say.Groups[3].Value; sayAsked = true; }
           var r = Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"); st.Write(r, 0, r.Length);
         }
       } catch { }
     }
+  }
+  static volatile bool sayAsked = false; static string sayAt = ""; static DateTime lastSay = DateTime.MinValue;
+  static void Say() {
+    if (!sayAsked) return; sayAsked = false;
+    if ((DateTime.UtcNow - lastSay).TotalSeconds < 1) return; lastSay = DateTime.UtcNow;
+    string script = Path.Combine(Path.GetDirectoryName(outFile), "owner-message.ps1"); if (!File.Exists(script)) return;
+    try { var si = new ProcessStartInfo("powershell.exe", "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + script + "\"" + sayAt); si.UseShellExecute = false; si.CreateNoWindow = true; Process.Start(si); } catch { }
   }
   static DateTime lastVault = DateTime.MinValue;
   static void NewVault() {
@@ -213,7 +224,7 @@ public static class Wheel {
     // Without this the pointer position Windows reports and the window lookup disagree on a scaled screen.
     if (!SetProcessDpiAwarenessContext((IntPtr)(-4))) SetProcessDPIAware();
     offFile = off; outFile = outp; hostScript = Path.Combine(Path.GetDirectoryName(outp), "chat", "cmd-host.ps1"); total = written = DateTime.UtcNow.Ticks / 10000000 % 100000 * 1000;   // a fresh starting number, so the page sees no jump
-    var fast = new Timer(); fast.Interval = 15; fast.Tick += (s, e) => { Flush(); OpenChat(); }; fast.Start();
+    var fast = new Timer(); fast.Interval = 15; fast.Tick += (s, e) => { Flush(); OpenChat(); Say(); }; fast.Start();
     hook = SetWindowsHookEx(14, proc, GetModuleHandle(null), 0);
     var lt = new System.Threading.Thread(Listen); lt.IsBackground = true; lt.Start();
     var timer = new Timer(); timer.Interval = 5000;
