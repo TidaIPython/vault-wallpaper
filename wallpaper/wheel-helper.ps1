@@ -1,0 +1,145 @@
+﻿# Passes the mouse WHEEL, and a drag with the MIDDLE button, on to the wallpaper, because Lively does not and the wallpaper's window ignores wheel
+# messages posted to it. So the turned amount is written as one number to wheel-data.js, which the page reads. No keys,
+# no clicks and no positions are kept (a middle-button drag over the bare desktop is kept only as how far it moved).
+# One thing besides the wheel: when the chat panel's "claude" or "codex" line or a chat's core is clicked, the page asks
+# for a chat at http://127.0.0.1:47613/open?s=<chat id, or new>&tool=<claude or codex>, and this starts chat\cmd-host.ps1
+# (that chat in a command window in the panel's place). Only this PC can reach that address, only the wallpaper's own
+# page (no web site) is listened to, and nothing but a chat id and the tool's name is read from the request.
+# It never swallows or delays the wheel for any program: every event is handed on unchanged,
+# and a copy goes to the wallpaper only when the pointer is over the bare desktop. No administrator rights, no port.
+# It stops when Lively stops. To switch it off: create an empty file "wheel-off.txt" beside this script.
+param([int]$TestSteps = 0)    # a number posts that many wheel steps to the wallpaper once and exits (for testing)
+$ErrorActionPreference = 'Stop'
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$off = Join-Path $here 'wheel-off.txt'
+if ((Test-Path -LiteralPath $off) -and -not $TestSteps) { exit 0 }
+$created = $false
+$mutex = New-Object System.Threading.Mutex($true, 'Local\VaultWallpaperWheel', [ref]$created)
+if (-not $created -and -not $TestSteps) { exit 0 }
+Add-Type -ReferencedAssemblies System.Windows.Forms @"
+using System; using System.Text; using System.IO; using System.Diagnostics; using System.Net; using System.Net.Sockets; using System.Text.RegularExpressions; using System.Runtime.InteropServices; using System.Windows.Forms;
+public static class Wheel {
+  delegate IntPtr HookProc(int code, IntPtr w, IntPtr l);
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] struct MSLL { public POINT pt; public uint mouseData, flags, time; public IntPtr extra; }
+  [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int id, HookProc f, IntPtr mod, uint thread);
+  [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll")] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+  [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string n);
+  [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr v);
+  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern uint GetDpiForSystem();
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+  [DllImport("kernel32.dll")] static extern bool SetHandleInformation(IntPtr h, uint mask, uint flags);
+  static volatile bool openAsked = false; static volatile string openSession = "", openTool = "claude"; static DateTime lastOpen = DateTime.MinValue; static string hostScript;
+  // The page's request when a chat's core is clicked. A request carrying a web site's address (Origin or Referer with
+  // http or https) is refused, so no page on the internet can open a chat here.
+  static void Listen() {
+    // The port can still be held by an earlier copy that is shutting down, or by the one this replaced; a single try
+    // that gave up left the helper running with a dead port, and the page's clicks went nowhere until it was restarted
+    // (2026-12-30), so keep trying every few seconds instead.
+    TcpListener l = null;
+    while (l == null) { try { l = new TcpListener(IPAddress.Loopback, 47613); l.Start(); } catch { l = null; System.Threading.Thread.Sleep(3000); } }
+    // The chat window this starts must not inherit the listening socket: when it did, the port stayed taken by the
+    // window's processes after the helper itself had ended, and no new helper could listen until the window closed.
+    SetHandleInformation(l.Server.Handle, 1, 0);
+    while (true) {
+      try {
+        using (var c = l.AcceptTcpClient()) {
+          c.ReceiveTimeout = 2000; var st = c.GetStream(); var buf = new byte[4096]; int n = st.Read(buf, 0, buf.Length);
+          string req = Encoding.ASCII.GetString(buf, 0, Math.Max(0, n));
+          var m = Regex.Match(req, @"^GET /open\?s=([0-9a-f-]{36}|cloud|new)(&tool=(claude|codex))?(&t=\d+)? HTTP");
+          bool web = Regex.IsMatch(req, @"(?im)^(origin|referer):\s*https?:");
+          if (m.Success && !web) { openSession = m.Groups[1].Value; openTool = m.Groups[3].Success ? m.Groups[3].Value : "claude"; openAsked = true; }
+          var r = Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"); st.Write(r, 0, r.Length);
+        }
+      } catch { }
+    }
+  }
+  static void OpenChat() {
+    if (!openAsked) return; openAsked = false;
+    if ((DateTime.UtcNow - lastOpen).TotalSeconds < 3 || !File.Exists(hostScript)) return;
+    lastOpen = DateTime.UtcNow;
+    try {
+      string sid = openSession, tool = openTool; openSession = "";
+      var si = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + hostScript + "\"" + (sid.Length == 36 ? " -Session " + sid : "") + " -Tool " + tool);
+      si.UseShellExecute = false; si.CreateNoWindow = true; Process.Start(si);
+    } catch { }
+  }
+  static HookProc proc = Hook; static IntPtr hook = IntPtr.Zero, target = IntPtr.Zero; static string offFile, outFile; static long total = 0, written = 0, panX = 0, panY = 0, panXw = 0, panYw = 0; static bool panning = false, panningW = false; static POINT panPt;
+  // One small file: the wheel total, and how far a middle-button drag has moved (and whether it is still held).
+  static void Flush() {
+    if (total == written && panX == panXw && panY == panYw && panning == panningW) return;
+    written = total; panXw = panX; panYw = panY; panningW = panning;
+    try { File.WriteAllText(outFile, "window.WHEEL = " + total + "; window.PAN = [" + panX + ", " + panY + ", " + (panning ? 1 : 0) + "];"); } catch { }
+  }
+  static string Cls(IntPtr h) { var s = new StringBuilder(80); GetClassName(h, s, 80); return s.ToString(); }
+  // The wallpaper is the browser surface that Lively has placed under the desktop's own windows.
+  public static IntPtr Target() {
+    if (target != IntPtr.Zero && IsWindow(target)) return target;
+    target = IntPtr.Zero;
+    EnumWindows((top, l) => {
+      string c = Cls(top);
+      if (c == "WorkerW" || c == "Progman") EnumChildWindows(top, (ch, l2) => { if (Cls(ch) == "Chrome_RenderWidgetHostHWND") { target = ch; return false; } return true; }, IntPtr.Zero);
+      return target == IntPtr.Zero;
+    }, IntPtr.Zero);
+    return target;
+  }
+  static bool OverDesktop(POINT p) {
+    IntPtr h = WindowFromPoint(p); if (h == IntPtr.Zero) return false;
+    string c = Cls(h), r = Cls(GetAncestor(h, 2));
+    return (r == "WorkerW" || r == "Progman") && (c == "SysListView32" || c == "SHELLDLL_DefView" || c == "WorkerW" || c == "Progman" || c.StartsWith("Chrome_") || c.StartsWith("Intermediate D3D"));
+  }
+  public static bool Send(int delta, int x, int y) {
+    IntPtr t = Target(); if (t == IntPtr.Zero) return false;
+    return PostMessage(t, 0x020A, (IntPtr)(delta << 16), (IntPtr)((y << 16) | (x & 0xFFFF)));
+  }
+  static IntPtr Hook(int code, IntPtr w, IntPtr l) {
+    try {
+      int msg = (int)w;
+      if (code >= 0 && msg == 0x020A) {
+        var m = (MSLL)Marshal.PtrToStructure(l, typeof(MSLL));
+        if (OverDesktop(m.pt)) total += (short)(m.mouseData >> 16);
+      } else if (code >= 0 && msg == 0x0207) {           // middle button down over the bare desktop starts a drag of the picture
+        var m = (MSLL)Marshal.PtrToStructure(l, typeof(MSLL));
+        if (OverDesktop(m.pt)) { panning = true; panPt = m.pt; }
+      } else if (code >= 0 && msg == 0x0208) {           // middle button up ends it
+        panning = false;
+      } else if (code >= 0 && msg == 0x0200 && panning) {   // while held, only how far it moved is kept
+        var m = (MSLL)Marshal.PtrToStructure(l, typeof(MSLL));
+        panX += m.pt.X - panPt.X; panY += m.pt.Y - panPt.Y; panPt = m.pt;
+      }
+    } catch { }
+    return CallNextHookEx(hook, code, w, l);       // always handed on unchanged
+  }
+  public static void Run(string off, string outp) {
+    // Without this the pointer position Windows reports and the window lookup disagree on a scaled screen.
+    if (!SetProcessDpiAwarenessContext((IntPtr)(-4))) SetProcessDPIAware();
+    offFile = off; outFile = outp; hostScript = Path.Combine(Path.GetDirectoryName(outp), "chat", "cmd-host.ps1"); total = written = DateTime.UtcNow.Ticks / 10000000 % 100000 * 1000;   // a fresh starting number, so the page sees no jump
+    var fast = new Timer(); fast.Interval = 15; fast.Tick += (s, e) => { Flush(); OpenChat(); }; fast.Start();
+    hook = SetWindowsHookEx(14, proc, GetModuleHandle(null), 0);
+    var lt = new System.Threading.Thread(Listen); lt.IsBackground = true; lt.Start();
+    var timer = new Timer(); timer.Interval = 5000;
+    timer.Tick += (s, e) => { if (File.Exists(offFile) || Process.GetProcessesByName("Lively").Length == 0) Application.ExitThread(); };
+    timer.Start();
+    Application.Run();
+    UnhookWindowsHookEx(hook);
+  }
+  public static string Test(int steps, string outp) {
+    long v = 0; try { var t = File.ReadAllText(outp); v = long.Parse(t.Substring(t.IndexOf('=') + 1).Trim(' ', ';')); } catch { }
+    File.WriteAllText(outp, "window.WHEEL = " + (v + steps * 120) + ";"); return "wrote " + (v + steps * 120);
+  }
+}
+"@
+$data = Join-Path $here 'wheel-data.js'
+if ($TestSteps) { [Wheel]::Test($TestSteps, $data); exit 0 }
+try { [Wheel]::Run($off, $data) } finally { $mutex.ReleaseMutex() }

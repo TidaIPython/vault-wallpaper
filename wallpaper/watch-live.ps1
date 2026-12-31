@@ -1,0 +1,659 @@
+# Watches the chat transcripts on this PC, of Claude Code and of Codex (OpenAI's command line tool and desktop app),
+# and writes live-data.js for the wallpaper page. Shows only chats that use this vault. Reads the transcripts, never
+# changes or copies them. Local only: no AI calls, no network traffic. Started (if not already running) by run-hidden.vbs.
+param([int]$RunSeconds = 0,   # 0 = run until stopped; a number is for testing
+      [switch]$ShowAll,       # testing only: show every chat of the last ten days on this PC, not only the vault's
+      [string]$OutPath = '')  # testing only: write live-data.js somewhere else
+
+$ErrorActionPreference = 'Stop'
+$created = $false
+$mutex = New-Object System.Threading.Mutex($true, 'Local\VaultWallpaperLiveWatcher', [ref]$created)
+if (-not $created -and -not $ShowAll) { exit 0 }
+
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$vault = (Split-Path -Parent $here).TrimEnd('\')
+$vaultKey = $vault.ToLowerInvariant()
+$out = Join-Path $here 'live-data.js'
+if ($OutPath) { $out = $OutPath }
+$projects = Join-Path $env:USERPROFILE '.claude\projects'
+$codexDir = Join-Path $env:USERPROFILE '.codex\sessions'      # the documented place; nothing else is searched
+$utf8 = New-Object System.Text.UTF8Encoding $false
+$epoch = [datetime]'1970-01-01'
+
+# settings.json beside this script (optional). vaultName: the vault's name; projectWord: a word in the name of the
+# project's other folders (a clone of its code), whose chats then count as the vault's and show under that name;
+# extraOutputFolders: more folders to show pictures and clips from; fileNotes: files outside the vault and the note
+# each belongs to. Without the file the vault folder's own name is used and nothing else is watched.
+$settings = $null
+$settingsFile = Join-Path $here 'settings.json'
+if (Test-Path -LiteralPath $settingsFile) { try { $settings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json } catch { $settings = $null } }
+$vaultName = [string]$settings.vaultName; if (-not $vaultName) { $vaultName = Split-Path -Leaf $vault }
+$projectWord = [string]$settings.projectWord
+$fileNotes = @{}
+if ($settings.fileNotes) { foreach ($pr in $settings.fileNotes.PSObject.Properties) { $fileNotes[$pr.Name.ToLowerInvariant()] = [string]$pr.Value } }
+# Which chat tools are on this PC, so the page shows a line for each. Installed, or used before (its folder exists).
+function Test-Codex {
+    if (Get-Command codex -ErrorAction SilentlyContinue) { return $true }
+    try { $loc = (Get-AppxPackage -Name OpenAI.Codex -ErrorAction SilentlyContinue | Select-Object -First 1).InstallLocation; if ($loc -and (Test-Path -LiteralPath (Join-Path $loc 'app\resources\codex.exe'))) { return $true } } catch { }
+    return (Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.codex'))
+}
+$toolsHave = @{ claude = [bool]((Get-Command claude -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.claude'))); codex = (Test-Codex) }
+
+$RecentMinutes = 10      # only transcripts modified this recently are followed
+$ShowSeconds = 6 * 3600   # a chat quiet for longer than this is not handed to the page
+if ($ShowAll) { $RecentMinutes = 10 * 24 * 60; $ShowSeconds = 10 * 24 * 3600 }
+$FirstReadBytes = 24MB   # how far back to look when a transcript is first seen
+$MaxLine = 400KB         # longer lines are skipped (they are bulk data, not chat)
+$MaxChat = 30
+$MaxNotes = 40
+$ChatLen = 700
+
+$secretRx = [regex]'(?i)(sk-[A-Za-z0-9_\-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9\-]{10,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{5,}|Bearer\s+[A-Za-z0-9._\-]{16,}|\b[A-Fa-f0-9]{32,}\b|\b[A-Za-z0-9+/_\-]{40,}={0,2})'
+$pairRx = [regex]'(?i)\b(password|passwd|pwd|secret|token|api[_ -]?key)\b(\s*(is|[:=])\s*)(\S+)'
+$triggerRx = [regex]'(?s)<message\b[^>]*\btrigger="true"[^>]*>(.*?)</message>'
+$reminderRx = [regex]'(?s)<system-reminder>.*?</system-reminder>'
+
+function Clean-Text([string]$t) {
+    if (-not $t) { return '' }
+    $t = $secretRx.Replace($t, '[hidden]')
+    $t = $pairRx.Replace($t, '$1$2[hidden]')
+    # plain text for the panel: drop markdown marks (bold, code, headings, bullets, links)
+    $t = $t -replace '\*\*|__|`', ''
+    $t = $t -replace '(?m)^\s*(#{1,6}|[-*>])\s+', ''
+    $t = $t -replace '\[([^\]]+)\]\([^)]*\)', '$1'
+    $t = ($t -replace '\s+', ' ').Trim()
+    if ($t.Length -gt $ChatLen) { $t = $t.Substring(0, $ChatLen - 1).TrimEnd() + [char]0x2026 }
+    return $t
+}
+
+function Get-Stamp($o) {
+    try { return [int64](([datetime]$o.timestamp).ToUniversalTime() - $epoch).TotalSeconds } catch { return [int64]((Get-Date).ToUniversalTime() - $epoch).TotalSeconds }
+}
+
+function In-Vault([string]$path) {
+    if (-not $path) { return $false }
+    $p = $path.Replace('/', '\').ToLowerInvariant()
+    return ($p -eq $vaultKey -or $p.StartsWith($vaultKey + '\'))
+}
+# A folder of the project itself (a clone of its code): its name, or its git remote, carries the project word.
+function Test-ProjectFolder([string]$cwd) {
+    if (-not $projectWord -or -not $cwd) { return $false }
+    if ((Split-Path -Leaf $cwd) -match ('(?i)' + [regex]::Escape($projectWord))) { return $true }
+    try { $cfg = Join-Path $cwd '.git\config'; if ((Test-Path -LiteralPath $cfg) -and ((Get-Content -LiteralPath $cfg -Raw) -match ('(?i)' + [regex]::Escape($projectWord)))) { return $true } } catch { }
+    return $false
+}
+function Set-Cwd($s, [string]$cwd) {
+    if (-not $cwd -or $s.cwd -eq $cwd) { return }
+    $s.cwd = $cwd
+    if (In-Vault $cwd) { $s.usesVault = $true }
+    elseif (Test-ProjectFolder $cwd) { $s.usesVault = $true; $s.short = $projectWord }
+}
+function New-Session([string]$path, [string]$id, [string]$tool) {
+    return @{
+        path = $path; id = $id; tool = $tool; offset = [int64]-1; cwd = ''; title = ''; skip = $false; hasItems = $false
+        usesVault = $false; last = [int64]0; phase = ''; lineAt = [int64]0; pending = @{}; est = @{}
+        seq = 0; act = ''; short = ''; pendingEv = @{}; events = (New-Object System.Collections.ArrayList)
+        chat = (New-Object System.Collections.ArrayList); notes = (New-Object System.Collections.ArrayList)
+    }
+}
+
+# One entry per tool call, so the page can show a pulse for every piece of real work.
+# Only the kind, a file name or note name, and a size are kept: never commands, arguments or contents.
+function Add-Event($s, $b, [int64]$ts) {
+    $name = [string]$b.name
+    $path = [string]$b.input.file_path
+    if (-not $path) { $path = [string]$b.input.path }
+    if (-not $path) { $path = [string]$b.input.notebook_path }
+    $k = 'other'; $act = 'using a tool'
+    if ($name -eq 'Read') { $k = 'read' }
+    elseif ('Edit', 'Write', 'NotebookEdit', 'MultiEdit' -contains $name) { $k = 'edit' }
+    elseif ('Bash', 'PowerShell' -contains $name) { Add-CommandWork $s 'cmd' 'running a command' ([string]$b.input.command) $ts ([string]$b.id) 0; return }
+    elseif ('Grep', 'Glob', 'ToolSearch' -contains $name) { $k = 'search'; $act = 'searching files' }
+    elseif ('WebFetch', 'WebSearch' -contains $name) { $k = 'web'; $act = 'searching the web' }
+    elseif ($name -like 'mcp__*Browser*' -or $name -like 'mcp__claude-in-chrome*') { $k = 'web'; $act = 'using the browser' }
+    elseif ($name -eq 'Agent' -or $name -eq 'Task') { $act = 'running a helper' }
+    $note = $null; $rel = $null; $sz = 0
+    if ($path -and ($k -eq 'read' -or $k -eq 'edit' -or ($name -eq 'Grep' -and $path -match '\.md$'))) {
+        $p = $path.Replace('/', '\')
+        $leaf = [System.IO.Path]::GetFileName($p)
+        $verb = 'reading'; if ($k -eq 'edit') { $verb = 'editing' }
+        if ($k -eq 'search') { $k = 'read' }
+        if (In-Vault $p) {
+            if ($p.ToLowerInvariant().StartsWith($vaultKey + '\_wallpaper\')) { $note = 'About the wallpaper'; $act = "$verb $leaf" }
+            elseif ($leaf -match '\.md$') { $note = [System.IO.Path]::GetFileNameWithoutExtension($p); $act = "$verb $note" }
+            else { $act = "$verb $leaf" }
+        } else {
+            $act = "$verb $leaf"
+            if ($fileNotes.ContainsKey($leaf.ToLowerInvariant())) { $note = $fileNotes[$leaf.ToLowerInvariant()] }
+            elseif ($s.cwd -and $p.ToLowerInvariant().StartsWith($s.cwd.ToLowerInvariant().TrimEnd('\') + '\')) { $rel = $p.Substring($s.cwd.TrimEnd('\').Length + 1).Replace('\', '/') }
+        }
+        if ($k -eq 'edit') {
+            $len = 0
+            foreach ($f in 'content', 'new_string') { if ($b.input.$f) { $len += ([string]$b.input.$f).Length } }
+            $sz = [int]($len / 4)
+        }
+    }
+    Push-Event $s $k $act $note $rel $sz $ts ([string]$b.id) $false
+}
+
+# Records one piece of work: a pulse for the page, the chat's status words, and a mark on the note a file belongs to.
+# Claude's own reads and edits of notes are added to the trail in Process-Line, so here a note is added only when it
+# stands for a file (the wallpaper's files, or a file named in settings), or when the caller asks ($noteToo).
+function Push-Event($s, [string]$k, [string]$act, [string]$note, [string]$rel, [int]$sz, [int64]$ts, [string]$callId, [bool]$noteToo) {
+    $s.seq++
+    $ev = @{ i = $s.seq; t = $ts; k = $k; sz = $sz }
+    if ($note) { $ev.n = $note }
+    if ($rel) { $ev.f = $rel }
+    Add-Capped $s.events $ev 40
+    if ($callId) { $s.pendingEv[$callId] = $ev }
+    $s.act = $act
+    if ($note -and ($noteToo -or $note -eq 'About the wallpaper' -or $fileNotes.ContainsValue($note))) { Add-Note $s $note $k $ts }
+}
+function Add-Note($s, [string]$note, [string]$k, [int64]$ts) {
+    $nk = 'read'; if ($k -eq 'edit') { $nk = 'changed' }
+    $lastN = $null; if ($s.notes.Count) { $lastN = $s.notes[$s.notes.Count - 1] }
+    if ($lastN -and $lastN.id -eq $note -and $lastN.k -eq $nk) { $lastN.t = $ts } else { Add-Capped $s.notes @{ id = $note; k = $nk; t = $ts } $MaxNotes }
+}
+
+function Add-Capped($list, $item, [int]$max) {
+    [void]$list.Add($item)
+    while ($list.Count -gt $max) { $list.RemoveAt(0) }
+}
+
+function Process-Line($s, [string]$line) {
+    if ($line.Length -gt $MaxLine) { return $false }
+    if ($line.StartsWith('{"type":"custom-title"') -or $line.StartsWith('{"type":"ai-title"')) {
+        try { $o = $line | ConvertFrom-Json } catch { return $false }
+        $t = $o.customTitle; if (-not $t) { $t = $o.aiTitle }
+        if ($t -and $t -ne $s.title) { $s.title = [string]$t; return $true }
+        return $false
+    }
+    if (-not $line.StartsWith('{"parentUuid"')) { return $false }
+    try { $o = $line | ConvertFrom-Json } catch { return $false }
+    if (($o.type -ne 'user' -and $o.type -ne 'assistant') -or $o.isSidechain -or $o.isMeta -or -not $o.message) { return $false }
+    $changed = $false
+    $ts = Get-Stamp $o
+    if ($o.cwd) { Set-Cwd $s ([string]$o.cwd) }     # the vault itself, or a folder of the project (see Test-ProjectFolder)
+    $content = $o.message.content
+
+    if ($o.type -eq 'user') {
+        # Only text the person typed: plain string content, or text blocks. Tool results are skipped.
+        $text = $null
+        if ($content -is [string]) { $text = $content }
+        else {
+            # Tool results are never shown. Only their length is used, to estimate what reading a note cost.
+            $hit = $false
+            foreach ($b in @($content)) {
+                if ($b.type -ne 'tool_result') { continue }
+                $hit = $true
+                $ev = $s.pendingEv[[string]$b.tool_use_id]
+                if ($ev) {
+                    $rl = 0
+                    if ($b.content -is [string]) { $rl = $b.content.Length } else { foreach ($c in @($b.content)) { if ($c.text) { $rl += ([string]$c.text).Length } } }
+                    if ($ev.k -ne 'edit') { $ev.sz = [int]($rl / 4) }
+                    $s.pendingEv.Remove([string]$b.tool_use_id)
+                }
+                $nm = $s.pending[[string]$b.tool_use_id]
+                if ($nm) {
+                    $len = 0
+                    if ($b.content -is [string]) { $len = $b.content.Length } else { foreach ($c in @($b.content)) { if ($c.text) { $len += ([string]$c.text).Length } } }
+                    $s.est[$nm] = [int]$s.est[$nm] + [int]($len / 4)
+                    $s.pending.Remove([string]$b.tool_use_id)
+                }
+            }
+            if ($hit) { $s.phase = 'thinking'; $s.lineAt = $ts; return $true }
+            $text = (@($content) | Where-Object { $_.type -eq 'text' } | ForEach-Object { $_.text }) -join ' '
+        }
+        if (-not $text -or $o.isCompactSummary -or $text.StartsWith('This session is being continued from a previous conversation')) { return $false }   # a summary is not something the person typed
+        $m = $triggerRx.Match($text)
+        if ($m.Success) { $text = [System.Net.WebUtility]::HtmlDecode($m.Groups[1].Value) }
+        else {
+            $text = $reminderRx.Replace($text, '').Trim()
+            if ($text.StartsWith('<') -or $text.StartsWith('[')) { return $false }   # injected context, commands, notices
+        }
+        $text = Clean-Text $text
+        if ($text) { Add-Capped $s.chat @{ who = 'you'; text = $text; t = $ts } $MaxChat; $s.last = $ts; $s.phase = 'thinking'; $s.lineAt = $ts; $changed = $true }
+        return $changed
+    }
+
+    foreach ($b in @($content)) {
+        if ($b.type -eq 'text') {
+            $text = Clean-Text ([string]$b.text)
+            if ($text) { Add-Capped $s.chat @{ who = 'claude'; text = $text; t = $ts } $MaxChat; $s.last = $ts; $s.phase = 'writing'; $s.lineAt = $ts; $changed = $true }
+        }
+        elseif ($b.type -eq 'tool_use' -and $b.input) {
+            $s.last = $ts; $s.phase = 'tool'; $s.lineAt = $ts; $changed = $true
+            try { Add-Event $s $b $ts } catch { }
+            # A reply posted through a message tool is also text the assistant wrote to the person (not a status checklist).
+            if ($b.name -match '(?i)(send_message|post_message)$' -and $b.input.message -and -not $b.input.live_status -and [string]$b.input.visibility -ne 'sent_to_shared_agent') {
+                $text = Clean-Text ([string]$b.input.message)
+                if ($text) { Add-Capped $s.chat @{ who = 'claude'; text = $text; t = $ts } $MaxChat }
+            }
+            $kind = $null
+            if ($b.name -eq 'Read' -or $b.name -eq 'Grep') { $kind = 'read' }
+            elseif ($b.name -eq 'Edit' -or $b.name -eq 'Write') { $kind = 'changed' }
+            $path = [string]$b.input.file_path
+            if (-not $path) { $path = [string]$b.input.path }
+            if (In-Vault $path) {
+                $s.usesVault = $true
+                if ($kind -and $path.ToLowerInvariant().EndsWith('.md')) {
+                    $nm = [System.IO.Path]::GetFileNameWithoutExtension($path)
+                    Add-Capped $s.notes @{ id = $nm; k = $kind; t = $ts } $MaxNotes
+                    if ($b.name -eq 'Read' -and $b.id) { $s.pending[[string]$b.id] = $nm }
+                }
+            }
+            elseif (-not $s.usesVault) {
+                # Any other tool call that names a path inside the vault also marks the session as using it.
+                $raw = (($b.input | ConvertTo-Json -Compress -Depth 3) -replace '\\\\', '\').Replace('/', '\').ToLowerInvariant()
+                if ($raw.Contains($vaultKey)) { $s.usesVault = $true }
+            }
+        }
+    }
+    return $changed
+}
+
+# Codex writes one "rollout" file per thread under ~\.codex\sessions. What was said comes from its response items,
+# the work it did from its completed items (older versions log only the raw calls, which are used when there are no
+# items). As with Claude, only kinds, file names and sizes are kept: never commands, arguments or contents.
+function Process-CodexLine($s, [string]$line) {
+    if ($line.Length -gt $MaxLine -or $s.skip -or -not $line.StartsWith('{')) { return $false }
+    try { $o = $line | ConvertFrom-Json } catch { return $false }
+    $p = $o.payload; if (-not $p) { return $false }
+    $ts = Get-Stamp $o
+    $t = [string]$o.type
+    if ($t -eq 'session_meta') {
+        # Review threads Codex starts for itself are not chats: a person's thread says "user" (older files say nothing).
+        $src = [string]$p.thread_source
+        if ($src -and $src -ne 'user') { $s.skip = $true; return $false }
+        if ($p.cwd) { Set-Cwd $s ([string]$p.cwd) }
+        return $false
+    }
+    if ($t -eq 'turn_context') { if ($p.cwd) { Set-Cwd $s ([string]$p.cwd) }; return $false }
+    if ($t -eq 'response_item') {
+        $pt = [string]$p.type
+        if ($pt -eq 'message') {
+            $texts = @(); foreach ($c in @($p.content)) { if (($c.type -eq 'input_text' -or $c.type -eq 'output_text') -and $c.text) { $texts += [string]$c.text } }
+            $text = ($texts -join ' ').Trim()
+            if (-not $text) { return $false }
+            if ($p.role -eq 'user') {
+                # Only what the person typed: Codex's own context blocks start with "<", its review hand-offs with ">>>".
+                if ($text.StartsWith('<') -or $text.StartsWith('[') -or $text.StartsWith('>>>') -or $text.StartsWith('The following is the Codex agent history')) { return $false }
+                $text = Clean-Text $text
+                if ($text) { Add-Capped $s.chat @{ who = 'you'; text = $text; t = $ts } $MaxChat; $s.last = $ts; $s.phase = 'thinking'; $s.lineAt = $ts; return $true }
+                return $false
+            }
+            if ($p.role -eq 'assistant') {
+                $text = Clean-Text $text
+                if ($text) { Add-Capped $s.chat @{ who = 'codex'; text = $text; t = $ts } $MaxChat; $s.last = $ts; $s.phase = 'writing'; $s.lineAt = $ts; return $true }
+            }
+            return $false
+        }
+        if ($pt -eq 'reasoning') { $s.last = $ts; $s.phase = 'thinking'; $s.lineAt = $ts; return $true }
+        if (($pt -eq 'function_call' -or $pt -eq 'custom_tool_call') -and -not $s.hasItems) {
+            $name = [string]$p.name; $args = [string]$p.arguments; if (-not $args) { $args = [string]$p.input }
+            $k = 'other'; $act = 'using a tool'
+            if ($name -match '^(shell|shell_command|exec_command|exec|local_shell|container\.exec)$') { $k = 'cmd'; $act = 'running a command' }
+            elseif ($name -eq 'apply_patch') { $k = 'edit'; $act = 'editing files' }
+            elseif ($name -match '(?i)web_search|browser') { $k = 'web'; $act = 'searching the web' }
+            $s.last = $ts; $s.phase = 'tool'; $s.lineAt = $ts
+            Add-CommandWork $s $k $act $args $ts ([string]$p.call_id) 0
+            return $true
+        }
+        return $false
+    }
+    if ($t -eq 'event_msg' -and $p.type -eq 'item_completed' -and $p.item) {
+        $it = $p.item; $kind = [string]$it.type
+        if ('CommandExecution', 'FileChange', 'McpToolCall', 'ImageView', 'Extension' -notcontains $kind) { return $false }
+        $s.hasItems = $true; $s.last = $ts; $s.phase = 'tool'; $s.lineAt = $ts
+        if ($kind -eq 'CommandExecution') {
+            $outLen = 0; if ($it.aggregated_output) { $outLen = ([string]$it.aggregated_output).Length }
+            Add-CommandWork $s 'cmd' 'running a command' (@($it.command) -join ' ') $ts '' ([int]($outLen / 4))
+        }
+        elseif ($kind -eq 'FileChange') {
+            $paths = @(); if ($it.changes) { foreach ($pr in $it.changes.PSObject.Properties) { $paths += $pr.Name } }
+            Add-CommandWork $s 'edit' 'editing files' ($paths -join ' ') $ts '' 0
+        }
+        elseif ($kind -eq 'McpToolCall') {
+            $k = 'other'; $act = 'using ' + ([string]$it.server -replace '_', ' ')
+            if (([string]$it.server + ' ' + [string]$it.tool) -match '(?i)browser|chrome') { $k = 'web'; $act = 'using the browser' }
+            Push-Event $s $k $act $null $null 0 $ts '' $false
+        }
+        elseif ($kind -eq 'ImageView') {
+            $leaf = [System.IO.Path]::GetFileName(([string]$it.path -replace '^file:///', '' -replace '/', '\'))
+            Push-Event $s 'read' "looking at $leaf" $null $null 0 $ts '' $false
+        }
+        else {
+            if ([string]$it.kind -match '(?i)web') { Push-Event $s 'web' 'searching the web' $null $null 0 $ts '' $false } else { Push-Event $s 'other' 'using a tool' $null $null 0 $ts '' $false }
+        }
+        return $true
+    }
+    return $false
+}
+
+# Work done through a command (either tool) or a Codex patch. The text is searched for files inside the vault and only
+# their names are kept: a note a command names counts as read (files are often read through commands), a patched note
+# as changed. The first note named also gets the command's result counted as tokens read, once the result arrives.
+$vaultFileRx = [regex]('(?i)' + [regex]::Escape($vault) + '\\([^"''`\r\n*?<>|]+?\.[A-Za-z0-9]{1,5})(?=[\s"''`;,)\]]|$)')
+function Add-CommandWork($s, [string]$k, [string]$act, [string]$text, [int64]$ts, [string]$callId, [int]$sz) {
+    $note = $null; $rel = $null
+    if ($text) {
+        $norm = ($text -replace '\\\\', '\').Replace('/', '\')
+        if (-not $s.usesVault -and $norm.ToLowerInvariant().Contains($vaultKey)) { $s.usesVault = $true }
+        $first = $null
+        foreach ($m in $vaultFileRx.Matches($norm)) {
+            $p = $m.Groups[1].Value; $leaf = [System.IO.Path]::GetFileName($p); $nm = $null
+            if ($p.ToLowerInvariant().StartsWith('_wallpaper\')) { $nm = 'About the wallpaper' }
+            elseif ($leaf -match '\.md$') { $nm = [System.IO.Path]::GetFileNameWithoutExtension($leaf) }
+            if ($nm -and $nm -match '[$*%?]') { $nm = $null }      # a path built from a variable or a pattern names no note
+            if (-not $first) { $first = @{ n = $nm; leaf = $leaf } }
+            if ($nm) {
+                Add-Note $s $nm $k $ts
+                if ($k -ne 'edit' -and $sz) { $s.est[$nm] = [int]$s.est[$nm] + $sz }
+            }
+        }
+        if ($first) {
+            $verb = 'reading'; if ($k -eq 'edit') { $verb = 'editing' }
+            if ($k -eq 'cmd') { $k = 'read' }
+            $note = $first.n; $act = "$verb " + $(if ($note) { $note } else { $first.leaf })
+            if ($note -and $callId) { $s.pending[$callId] = $note }
+        }
+        else {
+            foreach ($fn in $fileNotes.Keys) { if ($norm.ToLowerInvariant().Contains('\' + $fn)) { $note = $fileNotes[$fn]; if ($k -eq 'cmd') { $k = 'read' }; break } }
+            if (-not $note -and $s.cwd -and $k -eq 'edit') {
+                # a changed file in the chat's own folder, named relative to it, so the page can match it to a note's Scripts table
+                $cw = $s.cwd.TrimEnd('\'); $i = $norm.ToLowerInvariant().IndexOf($cw.ToLowerInvariant() + '\')
+                if ($i -ge 0) { $rest = $norm.Substring($i + $cw.Length + 1); $rel = (($rest -split '[\s"'';]')[0]).Replace('\', '/') }
+            }
+        }
+    }
+    Push-Event $s $k $act $note $rel $sz $ts $callId $false
+}
+
+function Read-New($s) {
+    $changed = $false
+    $fs = [System.IO.File]::Open($s.path, 'Open', 'Read', 'ReadWrite, Delete')
+    try {
+        $len = $fs.Length
+        if ($len -lt $s.offset) { $s.offset = 0 }
+        if ($len -eq $s.offset) { return $false }
+        $skipFirst = $false
+        if ($s.offset -lt 0) {
+            $s.offset = [Math]::Max(0, $len - $FirstReadBytes)
+            $skipFirst = ($s.offset -gt 0)
+        }
+        $count = [int][Math]::Min($len - $s.offset, 16MB)
+        $buf = New-Object byte[] $count
+        [void]$fs.Seek($s.offset, 'Begin')
+        $got = 0
+        while ($got -lt $count) { $n = $fs.Read($buf, $got, $count - $got); if ($n -le 0) { break }; $got += $n }
+    } finally { $fs.Close() }
+    $end = [Array]::LastIndexOf($buf, [byte]10, $got - 1)
+    if ($end -lt 0) { return $false }          # no complete line yet
+    $text = $utf8.GetString($buf, 0, $end)
+    $s.offset += $end + 1
+    $lines = $text.Split("`n")
+    for ($i = 0; $i -lt $lines.Length; $i++) {
+        if ($i -eq 0 -and $skipFirst) { continue }
+        $l = $lines[$i].TrimEnd("`r")
+        if ($l.Length -lt 20) { continue }
+        try { if ($s.tool -eq 'codex') { if (Process-CodexLine $s $l) { $changed = $true } } elseif (Process-Line $s $l) { $changed = $true } } catch { if ($ShowAll) { Write-Host ("line error: " + $_) } }
+    }
+    return $changed
+}
+
+# ---- token totals: added up from the usage figures on assistant lines, with no AI calls ----
+$usageFiles = @{}                    # path -> how far it has been read
+$usageIds = @{}                      # message id -> its counted figures (a message can appear on several lines)
+$fileTotals = @{}                    # path -> total tokens of that session file
+$fileDay = @{}                       # path -> today's figures of that session: input, output, cache write, cache read, replies
+$day = (Get-Date).Date
+$tok = @{ 'in' = [int64]0; 'out' = [int64]0; 'cw' = [int64]0; 'cr' = [int64]0 }
+$toolTok = @{ claude = [int64]0; codex = [int64]0 }     # today's new work (input, output, cache writes) by tool
+$idRx = [regex]'"id":"(msg_[A-Za-z0-9_]+)"'
+$cxIdRx = [regex]'"response_id":"([^"]+)"'; $cxCw = [regex]'"cache_write_input_tokens":(\d+)'; $cxCr = [regex]'"cached_input_tokens":(\d+)'
+$tsRx = New-Object regex('"timestamp":"([^"]+)"', [System.Text.RegularExpressions.RegexOptions]::RightToLeft)
+$kIn = [regex]'"input_tokens":(\d+)'; $kOut = [regex]'"output_tokens":(\d+)'
+$kCw = [regex]'"cache_creation_input_tokens":(\d+)'; $kCr = [regex]'"cache_read_input_tokens":(\d+)'
+
+function Add-Usage([string]$path, [string]$line) {
+    $v = @(0, 0, 0, 0); $i = 0; $tool = 'claude'
+    if ($line.StartsWith('{"parentUuid"')) {
+        $u = $line.IndexOf('"usage":{')
+        if ($u -lt 0 -or $line.IndexOf('"type":"assistant"') -lt 0) { return }
+        $m = $line.IndexOf('"message":{')
+        if ($m -lt 0) { return }
+        $idm = $idRx.Match($line, $m, [Math]::Min(300, $line.Length - $m))
+        if (-not $idm.Success) { return }
+        $seg = $line.Substring($u, [Math]::Min(260, $line.Length - $u))
+        foreach ($rx in @($kIn, $kOut, $kCw, $kCr)) { $x = $rx.Match($seg); if ($x.Success) { $v[$i] = [int64]$x.Groups[1].Value }; $i++ }
+    }
+    elseif ($line.IndexOf('"type":"token_usage_record"') -gt 0) {
+        # Codex: one record per model reply. Its cached input counts as a cache read, the rest of its input as new input.
+        $tool = 'codex'
+        $u = $line.IndexOf('"usage":{'); if ($u -lt 0) { return }
+        $idm = $cxIdRx.Match($line); if (-not $idm.Success) { return }
+        $seg = $line.Substring($u, [Math]::Min(300, $line.Length - $u))
+        foreach ($rx in @($kIn, $kOut, $cxCw, $cxCr)) { $x = $rx.Match($seg); if ($x.Success) { $v[$i] = [int64]$x.Groups[1].Value }; $i++ }
+        $v[0] = [Math]::Max(0, $v[0] - $v[3])
+    }
+    else { return }
+    $id = $idm.Groups[1].Value
+    $old = $script:usageIds[$id]
+    $isToday = $false
+    $t = $tsRx.Match($line)
+    if ($t.Success) { try { $isToday = ([datetime]$t.Groups[1].Value).ToLocalTime().Date -eq $script:day } catch { } }
+    $sum = $v[0] + $v[1] + $v[2] + $v[3]
+    if ($old) {
+        $script:fileTotals[$path] += $sum - $old.sum
+        if ($old.today) { $fd = $script:fileDay[$path]; if ($fd) { for ($q = 0; $q -lt 4; $q++) { $fd[$q] += $v[$q] - $old.v[$q] } }; $script:tok['in'] += $v[0] - $old.v[0]; $script:tok['out'] += $v[1] - $old.v[1]; $script:tok['cw'] += $v[2] - $old.v[2]; $script:tok['cr'] += $v[3] - $old.v[3]; $script:toolTok[$old.tool] += ($v[0] + $v[1] + $v[2]) - ($old.v[0] + $old.v[1] + $old.v[2]) }
+        $old.v = $v; $old.sum = $sum
+    } else {
+        $script:usageIds[$id] = @{ v = $v; sum = $sum; today = $isToday; tool = $tool }
+        $script:fileTotals[$path] = [int64]$script:fileTotals[$path] + $sum
+        if ($isToday) { if (-not $script:fileDay[$path]) { $script:fileDay[$path] = [int64[]]@(0, 0, 0, 0, 0) }; $fd = $script:fileDay[$path]; for ($q = 0; $q -lt 4; $q++) { $fd[$q] += $v[$q] }; $fd[4]++; $script:tok['in'] += $v[0]; $script:tok['out'] += $v[1]; $script:tok['cw'] += $v[2]; $script:tok['cr'] += $v[3]; $script:toolTok[$tool] += $v[0] + $v[1] + $v[2] }
+    }
+}
+
+function Read-Usage([string]$path) {
+    $fs = [System.IO.File]::Open($path, 'Open', 'Read', 'ReadWrite, Delete')
+    try {
+        $off = [int64]$script:usageFiles[$path]
+        $len = $fs.Length
+        if ($len -lt $off) { $off = 0 }
+        if ($len -eq $off) { return }
+        $count = [int][Math]::Min($len - $off, 24MB)
+        $buf = New-Object byte[] $count
+        [void]$fs.Seek($off, 'Begin')
+        $got = 0
+        while ($got -lt $count) { $n = $fs.Read($buf, $got, $count - $got); if ($n -le 0) { break }; $got += $n }
+    } finally { $fs.Close() }
+    $end = [Array]::LastIndexOf($buf, [byte]10, $got - 1)
+    if ($end -lt 0) { return }
+    $script:usageFiles[$path] = $off + $end + 1
+    foreach ($l in $utf8.GetString($buf, 0, $end).Split("`n")) { if ($l.Length -gt 200) { try { Add-Usage $path $l } catch { } } }
+}
+
+# ---- outputs: pictures and clips from these two folders only ----
+$outRoots = @((Join-Path $vault '_outputs')) + @(@($settings.extraOutputFolders) | Where-Object { $_ } | ForEach-Object { [Environment]::ExpandEnvironmentVariables([string]$_) })
+$outTypes = @('.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.webm')
+$outputs = @()
+$outCount = 0
+
+# ---- other views: programs by disk activity, and Codex sessions. Names and numbers only, one small file each, no history. ----
+$pcOut = Join-Path $here 'pc-data.js'
+$codexOut = Join-Path $here 'codex-data.js'
+$ioPrev = @{}; $ioAt = Get-Date; $pcLast = ''; $codexLast = ''
+$codex = @{}
+$patchRx = [regex]'\*\*\* (?:Add|Update|Delete) File: ([^\\"\r\n]+(?:\\\\[^\\"\r\n]+)*)'
+function Write-Js([string]$path, [string]$body) { [System.IO.File]::WriteAllText($path + '.tmp', $body, $utf8); Move-Item -LiteralPath ($path + '.tmp') -Destination $path -Force }
+function Update-Pc {
+    $now = Get-Date; $secs = [Math]::Max(1, ($now - $script:ioAt).TotalSeconds); $script:ioAt = $now
+    $sum = @{}
+    foreach ($p in (Get-CimInstance Win32_Process -Property Name, ReadTransferCount, WriteTransferCount)) {
+        $n = [string]$p.Name -replace '(?i)\.exe$', ''
+        if ($n) { $sum[$n] = [double]$sum[$n] + [double]$p.ReadTransferCount + [double]$p.WriteTransferCount }
+    }
+    $rates = foreach ($n in $sum.Keys) { if ($script:ioPrev.ContainsKey($n)) { $r = ($sum[$n] - $script:ioPrev[$n]) / $secs; if ($r -gt 2000) { @{ n = $n; io = [int64]$r } } } }
+    $script:ioPrev = $sum
+    $top = @($rates | Sort-Object { $_.io } -Descending | Select-Object -First 40)
+    $json = @{ programs = $top } | ConvertTo-Json -Depth 4 -Compress
+    if ($json -ne $script:pcLast) { $script:pcLast = $json; Write-Js $script:pcOut ('window.PC = ' + $json + ';') }
+}
+function Update-Codex {
+    $list = @(); $newest = $null
+    if (Test-Path -LiteralPath $script:codexDir) {
+        $cut = (Get-Date).AddMinutes(-15)
+        foreach ($f in [System.IO.Directory]::GetFiles($script:codexDir, 'rollout-*.jsonl', 'AllDirectories')) {
+            $wt = [System.IO.File]::GetLastWriteTime($f)
+            if (-not $newest -or $wt -gt $newest) { $newest = $wt }
+            if ($wt -lt $cut) { $script:codex.Remove($f); continue }
+            $c = $script:codex[$f]
+            if (-not $c) { $c = @{ offset = [int64]-1; cwd = ''; calls = 0; files = @{} }; $script:codex[$f] = $c }
+            try {
+                $fs = [System.IO.File]::Open($f, 'Open', 'Read', 'ReadWrite, Delete')
+                try {
+                    $len = $fs.Length
+                    if ($c.offset -lt 0 -or $len -lt $c.offset) { $c.offset = [Math]::Max(0, $len - 4MB) }
+                    $count = [int][Math]::Min($len - $c.offset, 8MB)
+                    $buf = New-Object byte[] $count; [void]$fs.Seek($c.offset, 'Begin'); $got = 0
+                    while ($got -lt $count) { $n = $fs.Read($buf, $got, $count - $got); if ($n -le 0) { break }; $got += $n }
+                } finally { $fs.Close() }
+                $end = [Array]::LastIndexOf($buf, [byte]10, $got - 1)
+                if ($end -ge 0) {
+                    $c.offset += $end + 1
+                    foreach ($l in $utf8.GetString($buf, 0, $end).Split("`n")) {
+                        if ($l.Length -gt 400KB -or $l.Length -lt 20) { continue }
+                        if ($l.Contains('"type":"turn_context"')) { $m = [regex]::Match($l, '"cwd":"((?:[^"\\]|\\.)*)"'); if ($m.Success) { $c.cwd = ($m.Groups[1].Value -replace '\\\\', '\') } }
+                        elseif ($l.Contains('"custom_tool_call"') -or $l.Contains('"type":"function_call"')) {
+                            $c.calls++
+                            # Only the file names of a patch are kept: never commands, arguments or contents.
+                            foreach ($m in $script:patchRx.Matches($l)) { $leaf = ($m.Groups[1].Value -replace '\\\\', '\' -replace '/', '\').Split('\')[-1].Trim(); if ($leaf) { $c.files[$leaf] = [int64]($wt.ToUniversalTime() - $epoch).TotalSeconds } }
+                        }
+                    }
+                }
+            } catch { }
+            $name = 'Codex session'; if ($c.cwd) { $name = Split-Path -Leaf $c.cwd }
+            $list += @{ name = $name; last = [int64]($wt.ToUniversalTime() - $epoch).TotalSeconds; calls = $c.calls; files = @($c.files.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 60 | ForEach-Object { @{ n = $_.Key; t = $_.Value } }) }
+        }
+    }
+    $lastDay = ''; if ($newest) { $lastDay = $newest.ToString('yyyy-MM-dd') }
+    $json = @{ found = (Test-Path -LiteralPath $script:codexDir); sessions = @($list); lastDay = $lastDay } | ConvertTo-Json -Depth 5 -Compress
+    if ($json -ne $script:codexLast) { $script:codexLast = $json; Write-Js $script:codexOut ('window.CODEX = ' + $json + ';') }
+}
+
+$namesFile = Join-Path $here 'wallpaper-sessions.txt'
+$names = @(); if (Test-Path -LiteralPath $namesFile) { $names = @(Get-Content -LiteralPath $namesFile) }
+$sessions = @{}
+$touched = @()
+$lastJson = ''
+$tick = 0
+$started = Get-Date
+try {
+    while ($true) {
+        try {
+            if ($tick % 5 -eq 0 -and (Test-Path -LiteralPath $projects)) {
+                $cut = (Get-Date).AddMinutes(-$RecentMinutes)
+                foreach ($dir in [System.IO.Directory]::GetDirectories($projects)) {
+                    foreach ($f in (New-Object System.IO.DirectoryInfo $dir).GetFiles('*.jsonl')) {
+                        if ($f.LastWriteTime -gt $cut -and -not $sessions.ContainsKey($f.FullName)) { $sessions[$f.FullName] = New-Session $f.FullName $f.BaseName 'claude' }
+                    }
+                }
+            }
+            if ($tick % 5 -eq 0 -and (Test-Path -LiteralPath $codexDir)) {
+                $cut = (Get-Date).AddMinutes(-$RecentMinutes)
+                foreach ($f in [System.IO.Directory]::GetFiles($codexDir, 'rollout-*.jsonl', 'AllDirectories')) {
+                    if (-not $sessions.ContainsKey($f) -and [System.IO.File]::GetLastWriteTime($f) -gt $cut -and $f -match '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$') { $sessions[$f] = New-Session $f $Matches[1] 'codex' }
+                }
+            }
+            # Token totals: every transcript touched today (subagents included) is read once in full, then only what is added.
+            if ((Get-Date).Date -ne $day) { $day = (Get-Date).Date; $usageFiles = @{}; $usageIds = @{}; $fileTotals = @{}; $fileDay = @{}; $tok = @{ 'in' = [int64]0; 'out' = [int64]0; 'cw' = [int64]0; 'cr' = [int64]0 }; $toolTok = @{ claude = [int64]0; codex = [int64]0 } }
+            if ($tick % 5 -eq 0) {
+                if (Test-Path -LiteralPath $projects) { foreach ($f in [System.IO.Directory]::GetFiles($projects, '*.jsonl', 'AllDirectories')) { if (-not $usageFiles.ContainsKey($f) -and [System.IO.File]::GetLastWriteTime($f) -ge $day) { $usageFiles[$f] = [int64]0 } } }
+                if (Test-Path -LiteralPath $codexDir) { foreach ($f in [System.IO.Directory]::GetFiles($codexDir, 'rollout-*.jsonl', 'AllDirectories')) { if (-not $usageFiles.ContainsKey($f) -and [System.IO.File]::GetLastWriteTime($f) -ge $day) { $usageFiles[$f] = [int64]0 } } }
+            }
+            foreach ($f in @($usageFiles.Keys)) { try { Read-Usage $f } catch { } }
+            foreach ($s in @($sessions.Values)) {
+                if (-not (Test-Path -LiteralPath $s.path)) { $sessions.Remove($s.path); continue }
+                [void](Read-New $s)
+            }
+            $nowS = [int64]((Get-Date).ToUniversalTime() - $epoch).TotalSeconds
+            $show = @($sessions.Values | Where-Object { ($_.usesVault -or $ShowAll) -and -not $_.skip -and $_.last -gt 0 -and ($nowS - $_.last) -lt $ShowSeconds } | Sort-Object { $_.last } -Descending | Select-Object -First 4)
+            $list = @($show | ForEach-Object {
+                $title = $_.title
+                if (-not $title -and $_.cwd) { $title = Split-Path -Leaf $_.cwd }
+                if (-not $title) { $title = $(if ($_.tool -eq 'codex') { 'Codex session' } else { 'Claude Code session' }) }
+                # Short names: work in the project's folders shows under the project word, the chat working on this wallpaper as "Wallpaper".
+                $short = $_.short
+                if (-not $short -and $projectWord -and $title -match ('(?i)' + [regex]::Escape($projectWord))) { $short = $projectWord }
+                # The session that works on the wallpaper files keeps the name "Wallpaper", also after this watcher restarts.
+                if (-not $short -and ($names -contains $_.id)) { $short = 'Wallpaper' }
+                if (-not $short -and @($_.events | Where-Object { $_.n -eq 'About the wallpaper' }).Count -ge 2) { $short = 'Wallpaper'; $names += $_.id; [System.IO.File]::WriteAllLines($namesFile, [string[]]$names) }
+                if (-not $short) { $short = $title }
+                if ($short.Length -gt 24) { $short = $short.Substring(0, 23).TrimEnd() + [char]0x2026 }
+                # Today's token figures of this vault session, each reply counted once: new work, cache reads, replies.
+                $fd = $fileDay[$_.path]; $st = $null
+                if ($fd) { $st = @{ new = $fd[0] + $fd[1] + $fd[2]; cr = $fd[3]; n = $fd[4] } }
+                @{ tok = $st; id = $_.id; tool = $_.tool; title = $title; short = $short; last = $_.last; phase = $_.phase; lineAt = $_.lineAt; act = $_.act; est = $_.est; chat = @($_.chat); notes = @($_.notes); events = @($_.events) }
+            })
+            # Only totals are written. The one session named is a vault session already shown above.
+            $sesTok = $null
+            if ($show.Count -gt 0) { $sesTok = @{ title = $list[0].title; total = [int64]$fileTotals[$show[0].path] } }
+            $tokens = @{ day = $day.ToString('yyyy-MM-dd'); 'in' = $tok['in']; out = $tok['out']; cw = $tok['cw']; cr = $tok['cr']; session = $sesTok; byTool = @{ claude = $toolTok['claude']; codex = $toolTok['codex'] } }
+            # Notes changed on disk in the last 10 minutes, whichever chat or program changed them.
+            if ($tick % 2 -eq 0) {
+                $cutT = (Get-Date).AddMinutes(-10)
+                $touched = @(Get-ChildItem -LiteralPath $vault -Recurse -Filter *.md -File |
+                    Where-Object { $_.LastWriteTime -gt $cutT -and $_.FullName -notmatch '\\(Templates|_tools|_wallpaper|\.obsidian|\.trash)\\' } |
+                    Sort-Object LastWriteTimeUtc |
+                    ForEach-Object { @{ id = $_.BaseName; t = [int64]($_.LastWriteTimeUtc - $epoch).TotalSeconds; size = [int]$_.Length } })
+            }
+            if ($tick % 3 -eq 0) {
+                $still = (Get-Date).AddSeconds(-3)      # skip files that are still being written
+                $found = @(foreach ($root in $outRoots) {
+                    if (Test-Path -LiteralPath $root) { Get-ChildItem -LiteralPath $root -Recurse -File | Where-Object { $outTypes -contains $_.Extension.ToLowerInvariant() -and $_.LastWriteTime -lt $still } }
+                })
+                $outCount = $found.Count
+                # Lively's page cannot read files outside its own folder, so the newest ones are copied into a cache
+                # beside the page (500 MB at most). Only this cache is ever deleted from; the originals are only read.
+                $cache = Join-Path $here 'outputs-cache'
+                if (-not (Test-Path -LiteralPath $cache)) { [void](New-Item -ItemType Directory -Path $cache) }
+                $keep = @{}; $budget = 500MB
+                $outputs = @($found | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 30 | ForEach-Object {
+                    $t = [int64]($_.LastWriteTimeUtc - $epoch).TotalSeconds
+                    $cn = ('{0}_{1}' -f $t, ($_.Name -replace '[^A-Za-z0-9._ -]', '_'))
+                    if ($budget - $_.Length -ge 0) {
+                        $budget -= $_.Length
+                        $dst = Join-Path $cache $cn
+                        try { if (-not (Test-Path -LiteralPath $dst) -or (Get-Item -LiteralPath $dst).Length -ne $_.Length) { Copy-Item -LiteralPath $_.FullName -Destination $dst -Force } } catch { }
+                        $keep[$cn] = 1
+                        $kind = 'image'; if ('.mp4', '.webm' -contains $_.Extension.ToLowerInvariant()) { $kind = 'video' }
+                        @{ name = $_.Name; path = $_.FullName; url = 'outputs-cache/' + [System.Uri]::EscapeDataString($cn); kind = $kind; size = [int64]$_.Length; t = $t }
+                    }
+                })
+                foreach ($c in (Get-ChildItem -LiteralPath $cache -File)) { if (-not $keep.ContainsKey($c.Name)) { Remove-Item -LiteralPath $c.FullName -Force } }
+            }
+            if ($tick % 5 -eq 2) { try { Update-Pc } catch { } }
+            if ($tick % 5 -eq 4) { try { Update-Codex } catch { } }
+            $json = @{ sessions = $list; tokens = $tokens; touched = @($touched); outputs = @($outputs); outputCount = $outCount; tools = $toolsHave; vault = $vaultName } | ConvertTo-Json -Depth 6 -Compress
+            if ($json -ne $lastJson) {
+                $lastJson = $json
+                $stamp = (Get-Date).ToUniversalTime().ToString('o')
+                $body = 'window.LIVE = ' + $json.Substring(0, $json.Length - 1) + ',"generated":"' + $stamp + '"};'
+                [System.IO.File]::WriteAllText($out + '.tmp', $body, $utf8)
+                Move-Item -LiteralPath ($out + '.tmp') -Destination $out -Force
+            }
+        } catch { if ($ShowAll) { Write-Host ("tick error: " + $_ + "`n" + $_.ScriptStackTrace) } }
+        $tick++
+        if ($RunSeconds -gt 0 -and ((Get-Date) - $started).TotalSeconds -ge $RunSeconds) { break }
+        Start-Sleep -Milliseconds 1000
+    }
+} finally {
+    if ($ShowAll) {
+        foreach ($s in $sessions.Values) {
+            $kinds = @{}; foreach ($e in $s.events) { $kinds[$e.k] = [int]$kinds[$e.k] + 1 }
+            $lastChat = ''; if ($s.chat.Count) { $m = $s.chat[$s.chat.Count - 1]; $lastChat = $m.who + ': ' + $m.text.Substring(0, [Math]::Min(90, $m.text.Length)) }
+            Write-Host ("{0} {1} last={2} skip={3} chat={4} events={5} notes={6} cwd={7}`n    {8}" -f $s.tool, $s.id, $s.last, $s.skip, $s.chat.Count, (($kinds.GetEnumerator() | ForEach-Object { $_.Key + '=' + $_.Value }) -join ','), $s.notes.Count, $s.cwd, $lastChat)
+        }
+    }
+    if ($created) { $mutex.ReleaseMutex() }
+}

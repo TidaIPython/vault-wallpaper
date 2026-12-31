@@ -1,0 +1,11 @@
+' Runs update-graph.ps1 without showing a window, and starts the live watcher (watch-live.ps1) if it is not
+' already running. Started every minute by the scheduled task the setup made (named after the vault).
+Set fso = CreateObject("Scripting.FileSystemObject")
+here = fso.GetParentFolderName(WScript.ScriptFullName)
+Set sh = CreateObject("WScript.Shell")
+sh.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -File """ & here & "\update-graph.ps1""", 0, False
+' The watcher exits at once if another copy is already running, so starting it every minute is safe.
+sh.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -File """ & here & "\watch-live.ps1""", 0, False
+' The wheel helper passes mouse-wheel steps over the desktop to the wallpaper. It also exits at once if it is
+' already running, if Lively is not running, or if a file "wheel-off.txt" lies beside it.
+sh.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -File """ & here & "\wheel-helper.ps1""", 0, False

@@ -1,0 +1,99 @@
+# Vault wallpaper
+
+A live desktop wallpaper that draws your Obsidian vault as a 3D graph and shows what your AI coding chats are doing in it, as they do it.
+
+Every note is a dot and every link is a line, laid out the way Obsidian's graph view does it, turning slowly in space. Each running chat is a bright core with a string to every note it has read or changed: **purple for Claude Code, green for Codex** (OpenAI's command line tool, the one behind ChatGPT). Reading a note sends a point of light running to it and on through its links. Editing is pinker and stronger. A command is a ring from the core, a search two rings, a web lookup a wide dashed ring. When a chat goes quiet it fades over eight minutes. When nothing is live, the newest session note lights up the notes it read.
+
+Around the graph: a clock, cpu, gpu and ram, a feed of what the chat and you said (with keys and passwords masked), a ring of the tokens spent today, the newest pictures and clips your work produced, and a **Live chat** panel. Clicking `› claude` or `› codex` there opens a real chat in a command window set right into the wallpaper, in your vault, carrying on the last small chat or starting a fresh one.
+
+Everything runs locally. The scripts read the chat transcripts that Claude Code and Codex already write on your PC and the notes in your vault. No AI calls, no network traffic, nothing sent anywhere.
+
+## What you need
+
+- Windows 10 or 11.
+- [Lively Wallpaper](https://rocksdanister.github.io/lively/) (free; the Microsoft Store version or the installer). It shows a web page as the desktop.
+- [Obsidian](https://obsidian.md) if you want to browse the vault yourself. Not required: the vault is a folder of markdown files.
+- At least one chat tool, or both:
+  - [Claude Code](https://docs.anthropic.com/en/docs/claude-code): `npm install -g @anthropic-ai/claude-code`
+  - [Codex](https://github.com/openai/codex): the Codex app from OpenAI, or `npm install -g @openai/codex`
+
+## Install
+
+1. Download this repo (Code → Download ZIP, or `git clone`) and unzip it anywhere.
+2. Right-click `setup.ps1` and choose **Run with PowerShell**. Or, in a PowerShell window:
+   ```
+   powershell -ExecutionPolicy Bypass -File setup.ps1
+   ```
+3. It asks for your vault folder. Give it an Obsidian vault you already have, or any new folder: **a folder with no notes gets a starter vault** with a Home page, Current State, Owner Rules, Backlog, Log, templates and the instructions that make your AI chats leave a trail.
+
+That is all. The setup copies the wallpaper into `<vault>\_wallpaper`, makes a scheduled task that keeps the graph current every minute, starts it, and adds the page to Lively's library. If the desktop did not change by itself, open Lively and click the entry named after your vault.
+
+In Lively's settings, under Wallpaper → Input, allow the wallpaper to receive the mouse. Then you can hover dots to read their names, drag them, spin the model, zoom with the wheel, and click a note to read it.
+
+Run `setup.ps1` again later to update the files. Your notes and your `settings.json` are kept.
+
+## Using it with your chats
+
+Start Claude Code or Codex **in the vault folder**, or click the `› claude` or `› codex` line at the bottom right of the wallpaper, which does that for you in a window set into the desktop. The chat reads `CLAUDE.md` (Codex reads `AGENTS.md`, which points to the same file). That file asks the assistant to read `Current State` and `Owner Rules` first, to open as little as it can, to write decisions down in the owner's words, and to **write one note per session** in `Sessions/` listing every note it read and changed. Those session notes are what light up the graph when no chat is live, and what let a chat running somewhere else (in the cloud, on another PC) show up as a dimmer core.
+
+A chat started in another folder also shows, if it names the vault, or if its folder belongs to your project (set `projectWord` in `settings.json` to a word in your project's folder names, and such chats show under that name).
+
+The `Systems/` notes carry a **Scripts** table. List your project's files there and work on a file lights the note it belongs to.
+
+## Settings
+
+`<vault>\_wallpaper\settings.json`, made by the setup:
+
+| Field | What |
+|---|---|
+| `vaultName` | The name shown and used for the "Open in Obsidian" links. Defaults to the folder's name. |
+| `projectWord` | A word in the names of your project's other folders (a clone of its code). Chats there count as the vault's. Empty to turn off. |
+| `extraOutputFolders` | More folders to show pictures and clips from, besides `<vault>\_outputs`. `%USERPROFILE%` and the like are expanded. |
+| `fileNotes` | Files outside the vault and the note each belongs to, for example `{ "HANDOFF.md": "Handoff Index" }`. |
+
+Near the top of the script in `index.html`: `SHOW_CHAT` and `SHOW_OUTPUTS` turn the chat feed and the outputs strip off; `FADE_SECONDS`, `FEED_SECONDS` and the rest are the timings.
+
+## What is where
+
+```
+setup.ps1            the installer (run it again to update)
+remove.ps1           takes the wallpaper off a PC; the vault stays
+starter-vault/       the vault made for you when your folder has no notes
+wallpaper/
+  index.html         the page Lively shows: the graph, the panels, the mouse
+  update-graph.ps1   scans the notes and writes graph-data.js and notes-data.js, every minute
+  watch-live.ps1     follows the chat transcripts and writes live-data.js, about once a second
+  wheel-helper.ps1   passes the mouse wheel and middle button to the wallpaper (Lively does not),
+                     and opens a chat window when a line or a core is clicked
+  chat/cmd-host.ps1  the chat window: a plain console running claude or codex, set into the panel
+  run-hidden.vbs     what the scheduled task runs
+  Claude in cmd on wallpaper.vbs, Codex in cmd on wallpaper.vbs   double-click to open a chat window
+```
+
+The `*-data.js` files beside the page are written by the scripts and are the only thing the page reads. `outputs-cache/` holds copies of the newest pictures and clips, because Lively's page cannot read files outside its own folder; it is the only place the scripts ever delete from.
+
+## Privacy
+
+- Only transcripts under `%USERPROFILE%\.claude\projects` (Claude Code) and `%USERPROFILE%\.codex\sessions` (Codex) are read, and only ones written in the last few minutes are followed. They are never changed or copied.
+- From each tool call only the kind, a file or note name, and a size are kept. Commands, arguments and file contents never leave the transcript.
+- The feed shows text you typed and replies the assistant wrote, with keys and passwords masked. Tool results are never shown.
+- The chat window is a real console: what you type there goes to Claude Code or Codex as it always does, not to the wallpaper.
+- The wheel helper is a mouse hook that counts wheel turns and middle-button drags over the bare desktop. It keeps no keys, clicks or positions, and hands every event on unchanged. It listens at `127.0.0.1:47613` for the page's "open a chat" request only, refuses requests from any web site, and reads nothing from a request but a chat id and the tool's name.
+
+## Stopping and removing
+
+- Turn the wheel helper off: create an empty file `wheel-off.txt` in `_wallpaper`. Delete it to turn it back on.
+- Remove everything but the vault: `powershell -ExecutionPolicy Bypass -File remove.ps1 -Vault "C:\path\to\vault"` (add `-Files` to delete `_wallpaper` too). Or by hand: delete the scheduled task named `<vault> wallpaper`, end the hidden `powershell.exe` that runs `watch-live.ps1`, and pick another wallpaper in Lively.
+
+## If something is off
+
+- **Nothing happens when a chat runs**: the chat must use the vault. Start it in the vault folder, or read or write a note in it. Only chats active in the last 10 minutes are followed, and a core is gone 8 minutes after the chat's last activity.
+- **The `› claude` line and the cores do nothing**: the wheel helper lost its port. End the hidden `powershell.exe` running `wheel-helper.ps1`; the scheduled task starts a new one within a minute. To test it: `powershell -File wheel-helper.ps1 -TestSteps 3` zooms the graph three notches.
+- **No mouse on the wallpaper**: Lively settings → Wallpaper → Input. The mouse only reaches the wallpaper where the bare desktop is visible.
+- **The wheel scrolls nothing**: the wheel helper is not running, or Lively is not. Double-click `run-hidden.vbs`.
+- **Test the watcher**: `powershell -File watch-live.ps1 -ShowAll -RunSeconds 15 -OutPath test.js` lists every chat of the last ten days it can parse, with what it saw in each.
+- **Codex not found**: the setup looks for `codex` on the path and for the Codex app. If you have neither, the `› codex` line opens a console that says so.
+
+## Credits
+
+Built for the design vault of a Roblox game, by its owner and Claude Code, over a few long evenings. The vault layout follows what people who pair Obsidian with AI coding assistants report working: a short instruction file, one page of current state, decisions in the owner's words, and a trail of what each session read. MIT licensed.

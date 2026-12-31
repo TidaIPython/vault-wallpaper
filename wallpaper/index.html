@@ -1,0 +1,1357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vault wallpaper</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0c0f; overflow: hidden; user-select: none; transition: background .5s; }
+  canvas, .hud, #win { transition: filter .5s; }
+  /* Light mode: everything is drawn as in dark mode and then inverted with its hue kept, which gives a soft
+     off-white ground, grey dots and lines, and darker purple with tinted halos. Pictures are turned back. */
+  body.light { background: #f4f3f0; }
+  body.light canvas, body.light .hud, body.light #win { filter: invert(1) hue-rotate(180deg); }
+  body.light .th img, body.light .th video, body.light #winBody img, body.light #winBody video { filter: invert(1) hue-rotate(180deg); }
+  #corner { right: 24px; bottom: 22px; display: flex; align-items: center; gap: 12px; pointer-events: auto; }
+  #viewName { color: #565b63; font-size: 11px; }
+  #viewBtn { cursor: pointer; font-size: 17px; width: 22px; text-align: center; color: #6f757e; }
+  #viewBtn:hover, #viewMenu div:hover { color: #d5d8dd; }
+  #viewMenu { position: absolute; right: 40px; bottom: 26px; display: none; background: #101216; border: 1px solid #2a2d34; border-radius: 6px; padding: 4px 0; white-space: nowrap; }
+  #viewMenu div { padding: 4px 16px; cursor: pointer; }
+  #theme { width: 26px; height: 12px; border: 1px solid #3a3d45; border-radius: 7px; position: relative; cursor: pointer; }
+  #theme i { position: absolute; left: 2px; top: 2px; width: 8px; height: 8px; border-radius: 50%; background: #7d838c; transition: left .3s; }
+  body.light #theme i { left: 16px; }
+  #msg { left: 0; right: 0; top: 56%; text-align: center; color: #6f757e; font-size: 13px; display: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  .hud { position: fixed; color: #6f757e; font: 12px/1.4 "Segoe UI", system-ui, sans-serif; pointer-events: none; }
+  #clock { left: 26px; top: 6px; font-weight: 200; font-size: 88px; line-height: 1.1; letter-spacing: 1px; color: #2b2e34; }
+  #usage { left: 32px; top: 112px; font-size: 11px; color: #6a7079; }   /* under the clock */
+  #usage .row { display: flex; align-items: center; justify-content: flex-start; gap: 8px; height: 17px; }
+  #usage .bar { width: 70px; height: 1px; background: #24272c; position: relative; }
+  #usage .bar i { position: absolute; left: 0; top: 0; height: 1px; width: 0; background: #7d838c; transition: width 1.6s ease; }
+  #usage .num { width: 20px; text-align: right; }
+  #left { left: 24px; bottom: 72px; display: flex; flex-direction: column; gap: 14px; }
+  #tokens { display: none; align-items: center; gap: 16px; font-size: 11px; }
+  #tokens td { padding: 1px 0; } #tokens td.n { text-align: right; padding-left: 14px; color: #8a9099; font-variant-numeric: tabular-nums; }
+  #tokens td i, #info i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 7px; }
+  #tokCap { color: #565b63; margin-bottom: 5px; } #tokSes { color: #565b63; margin-top: 6px; }
+  #info { white-space: pre; } #info .c { color: #4c5159; }
+  #right { right: 24px; bottom: 72px; width: 525px; display: flex; flex-direction: column; gap: 32px; }   /* an empty space between the panels */
+  .cap { font-size: 10px; letter-spacing: .5px; text-transform: uppercase; color: #565b63; margin-bottom: 4px; padding-right: 30px; }
+  .panel { position: relative; display: none; }
+  .btn { position: absolute; right: -6px; top: -9px; width: 26px; height: 26px; line-height: 24px; text-align: center; font-size: 15px; color: #6f757e; cursor: pointer; pointer-events: auto; }
+  .btn:hover, .lnk:hover { color: #b9bec6; }
+  .lnk { cursor: pointer; pointer-events: auto; color: #6f757e; }
+  .panel.min .body, #outs.min #thumbs { display: none; }   /* #thumbs sets its own display, so it needs naming here */
+  /* A folded panel collapses sideways into a thin tab at the right edge, its name running down it; a click opens it. */
+  .panel.min { width: 16px; margin-left: auto; cursor: pointer; pointer-events: auto; border-left: 1px solid #1f2227; }
+  .panel.min:hover { border-left-color: #8a5cf5; }
+  .panel.min .cap { writing-mode: vertical-rl; white-space: nowrap; padding: 20px 0 6px 2px; margin: 0; max-height: 220px; overflow: hidden; }
+  .panel.min .cap .lnk { display: none; }
+  .panel.min .btn { right: -5px; top: -6px; width: 22px; }
+  #chat, #feed { font-size: 11.5px; color: #666c75; }
+  #feedBox { right: 24px; top: 18px; width: 570px; }
+  #feed .l { margin-bottom: 6px; overflow-wrap: anywhere; }
+  /* newest at the top, reading downward; it fades to nothing towards its lower end, never grows past this height and
+     does not scroll: a message stays about FEED_SECONDS, then vanishes, or sooner when newer ones push it off the end */
+  #chatLines { max-height: 32vh; overflow: hidden; pointer-events: auto; padding-right: 6px;
+               -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%); mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%); }
+  #chat .open { margin-top: 6px; padding: 4px 0 5px; border-bottom: 1px solid #2a2d34; color: #8a9099; font: 12.5px "Cascadia Mono", Consolas, monospace; cursor: pointer; pointer-events: auto; }
+  #chat .open:hover { border-bottom-color: #8a5cf5; color: #d5d8dd; } #chat .open .p { color: #a78bfa; margin-right: 8px; } #chat .open .h { float: right; color: #565b63; font: 10px "Segoe UI", system-ui, sans-serif; letter-spacing: .5px; text-transform: uppercase; margin-top: 2px; }
+  #chat .open.codex:hover { border-bottom-color: #2fb38a; } #chat .open.codex .p { color: #4ec9a4; }   /* the Codex line in ChatGPT's green */
+  #chat.docked .open { display: none; }
+  #chat.docked .body { height: 560px; }   /* room for the real Claude window */
+  #chatTabs { pointer-events: auto; margin-bottom: 2px; } #chatTabs span { cursor: pointer; margin-right: 12px; color: #565b63; font-size: 10px; letter-spacing: .5px; text-transform: uppercase; }
+  #chatTabs span.on { color: #a9aeb7; }
+  #feed .w { color: #8a9099; margin-right: 6px; }
+  /* a new picture or clip shows in the feed like a message and vanishes the same way; the outputs strip keeps it */
+  #feed .pic { margin-bottom: 8px; cursor: pointer; }
+  #feed .pic img, #feed .pic video { display: block; max-width: 100%; max-height: 120px; border: 1px solid #1f2227; border-radius: 3px; margin-top: 3px; }
+  #feed .pic .n { color: #565b63; font-size: 10px; }
+  #thumbs { display: flex; flex-wrap: wrap; gap: 6px; pointer-events: auto; }
+  .th { width: 156px; height: 100px; background: #121418; border: 1px solid #1f2227; border-radius: 3px; overflow: hidden; cursor: pointer; flex: none; }
+  .th img, .th video { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .75; pointer-events: none; }
+  .th:hover img, .th:hover video { opacity: 1; }
+  .th.new { animation: fresh 3s ease-out; }
+  @keyframes fresh { 0% { border-color: #8a5cf5; opacity: 0; } 20% { opacity: 1; } 100% { border-color: #1f2227; } }
+  #zoomBtns { right: 14px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; pointer-events: auto; }
+  #zoomBtns span { width: 26px; height: 26px; line-height: 24px; text-align: center; font-size: 15px; color: #4c5159; cursor: pointer; }
+  #zoomBtns span:hover { color: #b9bec6; }
+  #win { position: fixed; display: none; flex-direction: column; width: 560px; max-height: 68vh; background: #101216; border: 1px solid #2a2d34; border-radius: 8px; color: #b4bac3;
+         font: 12.5px/1.55 "Segoe UI", system-ui, sans-serif; pointer-events: auto; z-index: 5; }
+  #win.media { width: 1300px; max-width: 80vw; max-height: 86vh; }
+  #winHead { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 8px; border-bottom: 1px solid #1f2227; color: #dfe2e7; font-size: 13px; cursor: move; flex: none; }
+  #winHead .b { width: 28px; height: 28px; line-height: 26px; text-align: center; cursor: pointer; color: #7a808a; font-size: 16px; flex: none; }
+  #winHead .b:hover { color: #d5d8dd; }
+  #winTitle { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #winOpen { font-size: 11px; color: #7a808a; cursor: pointer; white-space: nowrap; margin-right: 4px; }
+  #winOpen:hover { color: #a78bfa; }
+  #winBody { padding: 10px 16px 16px; overflow: auto; user-select: text; overflow-wrap: anywhere; }
+  #winBody::-webkit-scrollbar { width: 9px; height: 9px; } #winBody::-webkit-scrollbar-thumb { background: #2a2d34; border-radius: 4px; }
+  #winBody h1, #winBody h2, #winBody h3 { color: #e3e6ea; font-weight: 600; margin: 12px 0 4px; } #winBody h1 { font-size: 18px; } #winBody h2 { font-size: 15.5px; } #winBody h3 { font-size: 13.5px; }
+  #winBody p { margin: 6px 0; } #winBody ul, #winBody ol { margin: 4px 0; padding-left: 22px; }
+  #winBody pre { background: #0b0c0f; border: 1px solid #1f2227; border-radius: 5px; padding: 8px 10px; overflow: auto; font: 11.5px/1.5 Consolas, monospace; white-space: pre; }
+  #winBody code { background: #181a1f; padding: 0 4px; border-radius: 3px; font: 11.5px Consolas, monospace; }
+  #winBody blockquote { margin: 6px 0; padding: 2px 12px; border-left: 2px solid #3a3d45; color: #9aa0a9; }
+  #winBody blockquote.callout { border-left-color: #8a5cf5; background: #14131c; padding: 6px 12px; border-radius: 0 5px 5px 0; }
+  #winBody blockquote b.t { color: #b79af0; display: block; }
+  #winBody table { border-collapse: collapse; margin: 8px 0; } #winBody td, #winBody th { border: 1px solid #2a2d34; padding: 3px 8px; text-align: left; } #winBody th { color: #dfe2e7; }
+  #winBody .props { border: 1px solid #1f2227; border-radius: 5px; padding: 6px 10px; margin-bottom: 8px; color: #7f858e; font-size: 11.5px; white-space: pre-wrap; }
+  #winBody .wl { color: #a78bfa; cursor: pointer; } #winBody .dead { color: #6f757e; }
+  #winBody img.fit, #winBody video { max-width: 100%; max-height: 72vh; display: block; margin: 0 auto; } #winBody img.full { max-width: none; cursor: zoom-out; } #winBody img.fit { cursor: zoom-in; }
+  #winBody .meta { color: #6f757e; font-size: 11px; margin-top: 8px; text-align: center; }
+  #winBody .grid { display: grid; grid-template-columns: repeat(auto-fill, 230px); gap: 8px; } #winBody .grid .th { width: 230px; height: 146px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud" id="clock"></div>
+<div class="hud" id="usage"></div>
+<div class="hud" id="feedBox"><div class="panel" id="feed"><div class="btn" id="feedBtn">&#8722;</div><div class="cap" id="feedHead"></div><div class="body"><div id="chatTabs"></div><div id="chatLines"></div></div></div></div>
+<div class="hud" id="left">
+  <div id="tokens"><svg id="ring" width="100" height="100" viewBox="0 0 100 100"></svg>
+    <div><div id="tokCap">tokens today, this PC</div><table id="tokRows"></table><div id="tokSes"></div></div></div>
+  <div id="info"></div>
+</div>
+<div class="hud" id="right">
+  <div class="panel" id="outs"><div class="btn" id="outBtn">&#8722;</div><div class="cap"><span id="outCap">Outputs</span> &nbsp;<span class="lnk" id="outAll">show all</span></div><div class="body" id="thumbs"></div></div>
+  <div class="panel" id="chat"><div class="btn" id="chatBtn">&#8722;</div><div class="cap" id="chatHead"></div><div class="body"><div class="open" data-tool="claude"><span class="h">click to open</span><span class="p">&rsaquo;</span>claude</div><div class="open codex" data-tool="codex"><span class="h">click to open</span><span class="p">&rsaquo;</span>codex</div></div></div>
+</div>
+<div class="hud" id="msg"></div>
+<div class="hud" id="corner"><span id="viewName"></span><div id="viewMenu"></div><span id="viewBtn" title="switch view">+</span><div id="theme" title="light or dark"><i></i></div></div>
+<div class="hud" id="zoomBtns"><span id="zReset" title="normal view">&#9675;</span></div>
+<div id="win"><div id="winHead"><span class="b" id="winBack" title="back">&#8592;</span><span class="b" id="winPrev" title="previous">&#8249;</span><span class="b" id="winNext" title="next">&#8250;</span>
+  <span id="winTitle"></span><span id="winOpen">Open in Obsidian</span><span class="b" id="winX" title="close">&#215;</span></div><div id="winBody"></div></div>
+<script src="graph-data.js"></script>
+<script>
+(function () {
+  "use strict";
+  var SHOW_CHAT = true;      // set to false to remove the chat lines at the bottom right
+  var FEED_SECONDS = 20;      // how long a message, picture or clip stays readable in the chat feed before it vanishes
+  var FEED_FADE = 4;          // and how many seconds its vanishing takes
+  var FEED_KEEP = 3;          // the newest messages of the chat that stay whatever their age
+  var SHOW_OUTPUTS = true;   // set to false to remove the outputs strip at the bottom right
+  var VAULT_NAME = (window.GRAPH && window.GRAPH.name) || "Vault";   // from settings.json, by way of update-graph.ps1
+  document.title = VAULT_NAME;
+  var LIVE_WINDOW = 180;     // seconds without activity before a local session stops counting as live
+  var FADE_SECONDS = 480;    // a local chat's core, strings and glow dim steadily from its last activity and are gone after this long (8 minutes)
+  var CLOUD_WINDOW = 1200;   // a session note written in the last 20 minutes counts as an active cloud chat (seconds)
+  var STEP_MS = 1500;        // replay speed: time per note
+  var TURN_SECONDS = 450;    // one full turn of the model when left alone (a third of the first speed, owner 2026-12-30)
+  var HOVER_PX = 3;          // hover reaches this far beyond the drawn dot
+  var HOLD_MS = 20000;       // how long a detached note stays pulled in after it was used
+
+  // Nearly monochrome: one grey, with a barely visible tint per folder.
+  var BASE = [168, 170, 175];
+  var TINT = { top: [182, 178, 168], Systems: [164, 176, 175], Decisions: [180, 168, 166], Inbox: [173, 168, 181], Reference: [163, 171, 183], Sources: [160, 162, 167], Playbooks: [170, 176, 163], Sessions: [192, 194, 198] };
+  var HOVER = [138, 92, 245];
+  var SHADES = [[150, 110, 248], [118, 126, 250], [184, 108, 236], [136, 150, 252]];   // one purple per active Claude chat
+  var CODEX_SHADES = [[64, 200, 160], [52, 178, 150], [96, 214, 170], [40, 190, 130]];   // one green per active Codex chat
+  var PINK = [226, 134, 250];                                                           // mixed in for changed notes
+  var BG = 12;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var canvas = $("c"), ctx = canvas.getContext("2d");
+  var W = 0, H = 0, dpr = 1;
+  var nodes = [], main = [], loose = [], orbits = [], links = [], byId = {}, sig = "", hub = null, maxDeg = 1, recent = [];
+  var session = null, liveData = null, liveStamp = "", replaySeq = [], replayStart = 0;
+  var hl = {}, est = {}, chats = [], infoKey = "", chatKey = "", lastCur = {};
+  var Rm = 320, lastT = 0, holdRm = 0;
+  var M = [1, 0, 0, 0, 1, 0, 0, 0, 1], V = M, wx = 0, wy = 0, turn = 1, parX = 0, parY = 0;
+  var zoomAtT = 0, zoom = 1, zoomT = 1, panX = 0, panY = 0, panTX = 0, panTY = 0;
+  var mouseX = -1, mouseY = -1, mouseAt = 0, overUI = false, cand = null, candAt = 0, hv = null, hAmt = 0, hvCore = null, hvCoreLast = null, coreAmt = 0;
+  var spinning = false, dragNode = null, dragZ = 0, dragFrom = null, pendX = 0, pendY = 0, lastMX = 0, lastMY = 0, downAt = 0, downX = 0, downY = 0;
+  var proj = { F: 1, D: 1, cx: 0, cy: 0, s0: 1 };
+  var stars = [], impulses = [], waves = [], cores = {}, pulses = [], rings = [], seenEv = {}, seenCloud = {}, seenMsg = {}, seenTouch = {}, touchReady = false, scripts = {};
+
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);   // drawn at the monitor's real resolution
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resize); resize();
+  for (var si = 0; si < 240; si++) stars.push({ x: Math.random(), y: Math.random(), p: 0.3 + Math.random() * 0.7, g: 30 + Math.floor(Math.random() * 34) });
+
+  function rgb(c, f) { f = f === undefined ? 1 : f; return "rgb(" + Math.round(BG + (c[0] - BG) * f) + "," + Math.round(BG + (c[1] - BG) * f) + "," + Math.round(BG + (c[2] - BG) * f) + ")"; }
+  function rgba(c, a) { return "rgba(" + Math.round(c[0]) + "," + Math.round(c[1]) + "," + Math.round(c[2]) + "," + Math.max(0, Math.min(1, a)).toFixed(3) + ")"; }
+  function mixc(a, b, f) { return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function short(v) { return v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? (v / 1e3).toFixed(v < 1e4 ? 1 : 0) + "k" : String(v); }
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { } return null; }
+
+  // ---------- data ----------
+  function apply(g) {
+    if (!g || !g.nodes) return;
+    recent = g.recent || []; scripts = g.scripts || {};
+    var s0 = JSON.stringify([g.nodes, g.links, g.session]);
+    if (s0 === sig) return;
+    sig = s0;
+    var old = byId, oldOrb = {};
+    orbits.forEach(function (o) { oldOrb[o.key] = o; });
+    byId = {}; hv = null; cand = null; hAmt = 0; dragNode = null; impulses = []; orbits = [];
+    nodes = g.nodes.map(function (n, idx) {
+      var o = old[n.id];
+      var a = Math.random() * 6.283, u = Math.random() * 2 - 1, q = Math.sqrt(1 - u * u), r = Math.random() * 14;
+      var v = { id: n.id, g: n.g, size: n.s || 0, color: TINT[n.g] || BASE, comp: idx,
+                x: o ? o.x : Math.cos(a) * q * r, y: o ? o.y : u * r, z: o ? o.z : Math.sin(a) * q * r, vx: 0, vy: 0, vz: 0,
+                w: n.w, deg: 0, adj: [], lk: [], loose: false, e: 0, ev: 0, useUntil: 0, anchor: null, landed: true, kind: SHADES[0], ph: Math.random() * 6.283,
+                kx: 0, ky: 0, kz: 0, sx: 0, sy: 0, ss: 1, zc: 0, df: 0.5, r: 3 };
+      byId[n.id] = v; return v;
+    });
+    // connected parts, to tell the main network from detached notes and small islands
+    var parent = nodes.map(function (n, idx) { return idx; });
+    function root(a) { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; }
+    links = [];
+    (g.links || []).forEach(function (l) {
+      var a = nodes[l[0]], b = nodes[l[1]];
+      if (!a || !b || a === b) return;
+      var L = { a: a, b: b, p1: Math.random() * 6.283, sp: 0.8 + Math.random() * 0.4 };
+      links.push(L); a.deg++; b.deg++; a.adj.push(b); b.adj.push(a); a.lk.push(L); b.lk.push(L);
+      parent[root(l[0])] = root(l[1]);
+    });
+    var size = {}, best = -1, islands = {};
+    nodes.forEach(function (n, idx) { n.comp = root(idx); size[n.comp] = (size[n.comp] || 0) + 1; });
+    Object.keys(size).forEach(function (k) { if (best < 0 || size[k] > size[best]) best = +k; });
+    main = []; loose = []; maxDeg = 1; hub = null;
+    nodes.forEach(function (n) {
+      n.loose = n.comp !== best;
+      if (n.deg > maxDeg) maxDeg = n.deg;
+      if (!n.loose) { main.push(n); if (!hub || n.deg > hub.deg) hub = n; return; }
+      // Detached notes circle the network like small moons, each on its own tilted ellipse; an island shares one.
+      var isl = islands[n.comp];
+      if (!isl) {
+        var key = nodes[n.comp].id, oo = oldOrb[key];
+        isl = islands[n.comp] = oo || { key: key, rad: rnd(0.84, 0.92), ecc: rnd(0.72, 0.95), inc: rnd(-0.7, 0.7), node: rnd(0, 6.283), ang: rnd(0, 6.283), dir: Math.random() < 0.5 ? -1 : 1, speed: 6.283 / 90, u: 0 };
+        isl.many = size[n.comp] > 1; isl.members = [];
+        orbits.push(isl);
+      }
+      n.orbit = isl; isl.members.push(n); n.off = isl.many ? [rnd(-26, 26), rnd(-26, 26), rnd(-26, 26)] : [0, 0, 0];
+      loose.push(n);
+    });
+    // The orbit always carries something: while no note is on it, one plain dim dot named "empty".
+    // That dot is only drawn. It can be hovered, dragged and knocked back, but it is no note and opens nothing.
+    if (!(view && view !== "vault")) {
+      if (!orbits.length) orbits.push(oldOrb.__empty || { key: "__empty", rad: rnd(0.84, 0.92), ecc: rnd(0.72, 0.95), inc: rnd(-0.7, 0.7), node: rnd(0, 6.283), ang: rnd(0, 6.283), dir: 1, speed: 6.283 / 90, u: 0, many: false, members: [] });
+      orbits.forEach(function (o) {
+        var gh = { id: "empty", ghost: true, ga: 0, g: "", size: 0, color: BASE, comp: -1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, deg: 0, adj: [], lk: [], loose: true, e: 0, ev: 0, useUntil: 0, anchor: null, landed: true,
+                   kind: SHADES[0], ph: 0, kx: 0, ky: 0, kz: 0, sx: 0, sy: 0, ss: 1, zc: 0, df: 0.5, r: 3, orbit: o, off: [0, 0, 0] };
+        o.ghost = gh; nodes.push(gh); loose.push(gh);
+      });
+    }
+    session = g.session || null;
+    var seq = [];
+    if (session) {
+      (session.read || []).forEach(function (id) { seq.push({ id: id, k: "read" }); });
+      (session.changed || []).forEach(function (id) { seq.push({ id: id, k: "changed" }); });
+    }
+    if (JSON.stringify(seq) !== JSON.stringify(replaySeq)) { replaySeq = seq; replayStart = performance.now(); }
+    infoKey = "";
+    warm(0.3);        // when the notes change, warm up gently instead of restarting
+  }
+
+  // ---------- who is active ----------
+  // Every active chat is shown at once: each Claude Code session on this PC that is using the vault (live),
+  // and each session note written in the last 20 minutes (a chat that runs in the cloud). Only when nothing
+  // is active does the page replay the newest session note.
+  // A game script belongs to the Systems note whose Scripts table lists it; anything else stays with the chat's core.
+  function scriptNote(f) {
+    f = String(f).toLowerCase();
+    for (var key in scripts) { if (f === key || f.slice(-key.length - 1) === "/" + key) return scripts[key]; }
+    return null;
+  }
+  // Each active chat is a node of its own: drawn only, never written to the vault or to graph-data.js.
+  function coreFor(c) {
+    var k = cores[c.key];
+    if (!k) { var a = rnd(0, 6.283); k = cores[c.key] = { x: Math.cos(a) * Rm * 0.3, y: rnd(-0.2, 0.2) * Rm, z: Math.sin(a) * Rm * 0.3, hx: Math.cos(a), hz: Math.sin(a), a: 0, sx: 0, sy: 0, r: 9, lastW: 0 }; }
+    k.chat = c; k.want = 1; k.shade = c.shade; k.name = c.short || c.name;
+    return k;
+  }
+  function sizeU(sz) { return Math.max(0, Math.min(1, Math.log(1 + (sz || 0) / 150) / Math.log(1 + 30000 / 150))); }
+  // Onward from a note that was just read or changed: first along its links to the notes this chat has itself used,
+  // then to its best-linked neighbours. The order comes from the vault's links and the chat's own trail, never chance.
+  function spread(n, t0, col, rad, al, depth, seen, c) {
+    var used = {}; if (c) c.items.forEach(function (it) { used[it.n.id] = 1; });
+    var order = n.adj.slice().sort(function (p, q) { var up = used[p.id] ? 1 : 0, uq = used[q.id] ? 1 : 0; return up !== uq ? uq - up : q.deg - p.deg; });
+    var took = 0, max = depth > 1 ? 5 : 2, i, b;
+    for (i = 0; i < order.length && took < max; i++) {
+      b = order[i]; if (seen[b.id]) continue;
+      seen[b.id] = 1; took++;
+      pulses.push({ a: n, b: b, t0: t0, dur: 620, col: col, rad: rad * 0.72, al: al * 0.7 });
+      if (depth > 1) spread(b, t0 + 620, col, rad * 0.72, al * 0.7, depth - 1, seen, c);
+    }
+  }
+  // Every tool call a chat logs fires one pulse from its core. Nothing is fired without such an event.
+  function fire(c, ev, t) {
+    var k = c.core; if (!k) return;
+    var u = sizeU(ev.sz), id = ev.n || (ev.f ? scriptNote(ev.f) : null), n = id ? byId[id] : null, seen = {};
+    var col = ev.k === "edit" ? mixc(c.shade, PINK, 0.65) : c.shade;
+    if (n && (ev.k === "read" || ev.k === "edit")) {
+      var strong = ev.k === "edit" ? 1.4 : 1;                       // reading runs to the note; editing is pinker and stronger
+      pulses.push({ a: k, b: n, t0: t, dur: 850, col: col, rad: (2.8 + 2.4 * u) * strong, al: 1 });
+      seen[n.id] = 1; spread(n, t + 850, col, (2.4 + 1.6 * u) * strong, 0.85, 2, seen, c);
+    } else {
+      // commands, searches, web lookups and work on files that belong to no note: a ripple outwards from the core
+      rings.push({ k: k, t0: t, kind: ev.k, u: u, col: col });
+      c.items.slice(-8).forEach(function (it) { pulses.push({ a: k, b: it.n, t0: t, dur: 800, col: col, rad: 1.7 + 1.6 * u, al: 0.65 }); seen[it.n.id] = 1; });
+      c.items.slice(-3).forEach(function (it) { spread(it.n, t + 800, col, 1.5 + 1.2 * u, 0.45, 1, seen, c); });
+    }
+    if (pulses.length > 400) pulses.splice(0, pulses.length - 400);
+  }
+  function strengthAt(back) { return back === 0 ? 1 : (back <= 5 ? 0.7 - back * 0.1 : 0.12); }
+  function update(t) {
+    var now = Date.now() / 1000, nowMs = performance.now(), i, id;
+    hl = {}; est = {}; chats = [];
+    var localNotes = {}, ck;
+    for (ck in cores) cores[ck].want = 0;
+    if (view !== "vault") {
+      // Other views: glow follows each dot's own figure (disk activity, or how recently Codex touched the file).
+      nodes.forEach(function (n) { if (n.w > 0.08) hl[n.id] = { c: SHADES[0], s: n.w, u: n.w, w: 1 + 0.8 * n.w, cur: false, chat: { str: 1, phase: "" } }; });
+      orbits.forEach(function (o) { o.uT = 0; });
+      var ik = view + nodes.length; if (ik !== infoKey) { infoKey = ik; $("info").textContent = view === "pc" ? "Programs by disk activity \u00B7 " + Math.max(0, nodes.length - 1) + " active" : "Codex sessions on this PC"; }
+      setChat((liveData && liveData.sessions && liveData.sessions[0]) || null, now); setTokens(liveData && liveData.tokens); setOutputs(liveData);
+      return;
+    }
+    ((liveData && liveData.sessions) || []).forEach(function (ls) {
+      // A chat that has gone quiet is not cut off: from its last activity its core, strings and glow dim steadily
+      // and are gone after FADE_SECONDS. Anything it does brings it back to full strength at once.
+      var idle = now - ls.last, str = 1 - idle / FADE_SECONDS;
+      if (str <= 0) return;
+      var tool = ls.tool === "codex" ? "codex" : "claude";
+      var c = { kind: "live", key: ls.id, tool: tool, name: ls.title, short: ls.short || ls.title, shade: (tool === "codex" ? CODEX_SHADES : SHADES)[chats.length % SHADES.length], str: str, items: [], cur: null, prev: null, phase: "", spark: true, tok: ls.tok || null };
+      var notes = (ls.notes || []).slice(), evs = ls.events || [];
+      evs.forEach(function (ev) { var sn = !ev.n && ev.f ? scriptNote(ev.f) : null; if (sn) notes.push({ id: sn, k: ev.k === "edit" ? "changed" : "read", t: ev.t }); });
+      notes.sort(function (p, q) { return p.t - q.t; });
+      var cnt = notes.length, lastOf = {};
+      notes.forEach(function (e, k) { lastOf[e.id] = k; });
+      // Afterglow: a used note stays clearly lit for about two minutes, then keeps a low tint for the rest of the session.
+      notes.forEach(function (e, k) {
+        localNotes[e.id] = 1;
+        if (!byId[e.id] || lastOf[e.id] !== k) return;
+        var age = now - e.t;
+        c.items.push({ n: byId[e.id], k: e.k, s: age < 120 ? 1 - 0.45 * Math.max(0, age) / 120 : 0.26 });
+      });
+      c.noCur = !cnt || now - notes[cnt - 1].t > 30;
+      c.core = coreFor(c);
+      var seen = seenEv[c.key], top = seen || 0;
+      evs.forEach(function (ev) { if (ev.i > top) top = ev.i; if (seen !== undefined && ev.i > seen && now - ev.t < 20) fire(c, ev, t); });
+      seenEv[c.key] = top;
+      // Messages: the owner's words arrive as a ring closing in on the core; the chat's finished reply leaves it as a
+      // ring whose size follows the reply's length. Both come from the transcript's own message times.
+      var msgs = ls.chat || [], lastMsg = seenMsg[c.key];
+      if (lastMsg === undefined) seenMsg[c.key] = msgs.length ? msgs[msgs.length - 1].t : 0;
+      else msgs.forEach(function (mg) { if (mg.t > lastMsg && now - mg.t < 20) { rings.push({ k: c.core, t0: t, kind: mg.who === "you" ? "in" : "out", u: sizeU((mg.text || "").length * 3), col: mg.who === "you" ? [214, 217, 222] : c.shade }); seenMsg[c.key] = Math.max(seenMsg[c.key], mg.t); } });
+      Object.keys(ls.est || {}).forEach(function (k) { est[k] = Math.max(est[k] || 0, ls.est[k]); });
+      // Thinking or writing is worked out from the kind and time of the last transcript line only.
+      if (ls.lineAt && now - ls.lineAt < 180 && (ls.phase === "thinking" || ls.phase === "writing")) c.phase = ls.phase;
+      c.text = c.phase || (ls.act && now - ls.lineAt < 600 ? ls.act : (idle >= LIVE_WINDOW ? "idle \u00B7 fading" : "idle"));
+      c.stamp = cnt ? notes[cnt - 1].id + "|" + notes[cnt - 1].t + "|" + cnt : "";
+      chats.push(c);
+    });
+    recent.forEach(function (r) {
+      var age = now - r.t;
+      if (age >= CLOUD_WINDOW || age < 0 || localNotes[r.name]) return;       // a local session that wrote this note is already shown
+      var fade = 0.3 + 0.7 * (1 - age / CLOUD_WINDOW);
+      var c = { kind: "cloud", key: "cloud:" + r.name, name: r.name, short: r.name.replace(/^\d{4}-\d{2}-\d{2} \d{4} /, ""), shade: SHADES[chats.length % SHADES.length], str: fade, items: [], cur: null, prev: null, phase: "", spark: false };
+      var list = (r.read || []).slice(-3).map(function (x) { return { id: x, k: "read" }; }).concat((r.changed || []).slice(-3).map(function (x) { return { id: x, k: "changed" }; }));
+      list.forEach(function (e, k) { var n = byId[e.id]; if (!n) return; c.items.push({ n: n, k: e.k, s: 0.35 + 0.65 * (k + 1) / list.length }); if (n.size) est[e.id] = Math.max(est[e.id] || 0, Math.round(n.size / 4)); });
+      var mins = Math.max(1, Math.round(age / 60));
+      c.text = "updated " + mins + " min ago";
+      c.noCur = true;                                    // a cloud chat is never shown as working right now
+      c.core = coreFor(c);
+      // A cloud chat only has its session note: its core fires once when that note is updated, and never in between.
+      if (seenCloud[r.name] !== undefined && seenCloud[r.name] !== r.t) rings.push({ k: c.core, t0: t, kind: "cloud", u: 0.6, col: c.shade });
+      seenCloud[r.name] = r.t;
+      chats.push(c);
+    });
+    // A note whose file has just changed on disk (saved in Obsidian, or by anything else) flashes white the moment the
+    // watcher reports it, and the flash runs on along its links to its best-linked neighbours. The times are the files' own.
+    ((liveData && liveData.touched) || []).forEach(function (q) {
+      var tn = byId[q.id]; if (!tn) return;
+      if (touchReady && seenTouch[q.id] !== q.t && now - q.t < 30) {
+        var byChat = chats.some(function (cq) { return cq.items.some(function (it) { return it.n === tn && it.k === "changed" && it.s > 0.9; }); });
+        if (!byChat) { var tu = sizeU(q.size), tc = [214, 217, 222]; rings.push({ k: tn, t0: t, kind: "disk", u: tu, col: tc }); spread(tn, t + 200, tc, 2 + 1.6 * tu, 0.8, 1, {}, null); }
+      }
+      seenTouch[q.id] = q.t;
+    });
+    touchReady = true;
+    if (!chats.length) {
+      // Notes changed on disk in the last few minutes by something that left no other trace here.
+      var tch = ((liveData && liveData.touched) || []).filter(function (q) { return now - q.t < LIVE_WINDOW && byId[q.id]; });
+      if (tch.length) {
+        var d = { kind: "disk", key: "disk", name: tch[tch.length - 1].id, shade: SHADES[0], str: 1, items: [], cur: null, prev: null, phase: "", spark: true, text: "" };
+        tch.forEach(function (e, k) { d.items.push({ n: byId[e.id], k: "changed", s: strengthAt(tch.length - 1 - k) }); est[e.id] = Math.round((e.size || 0) / 4); });
+        chats.push(d);
+      }
+    }
+    if (!chats.length && replaySeq.length) {
+      var len = replaySeq.length, cycle = len + 3, pos = Math.floor((t - replayStart) / STEP_MS) % cycle;
+      var rp = { kind: "replay", key: "replay", name: session ? session.name : "", shade: SHADES[0], str: 0.5, items: [], cur: null, prev: null, phase: "", spark: true, text: "" };
+      for (i = 0; i <= Math.min(pos, len - 1); i++) {
+        var q = replaySeq[i], nn = byId[q.id], b = pos - i;
+        if (!nn) continue;
+        rp.items.push({ n: nn, k: q.k, s: pos >= len ? 0.2 : (b === 0 ? 1 : (b <= 4 ? 0.65 - b * 0.1 : 0.2)) });
+        if (nn.size) est[q.id] = Math.round(nn.size / 4);
+      }
+      if (pos >= len) rp.done = true;
+      chats.push(rp);
+    }
+    chats.forEach(function (c) {
+      var m = c.items.length;
+      if (m && !c.done && !c.noCur) { c.cur = c.items[m - 1].n; if (m > 1) c.prev = c.items[m - 2].n; }
+      c.items.forEach(function (it, k) {
+        var col = it.k === "changed" ? mixc(c.shade, PINK, 0.55) : c.shade, s = it.s * c.str, isCur = !c.done && !c.noCur && k === m - 1, p = hl[it.n.id];
+        it.col = col;
+        if (!p || s > p.s) hl[it.n.id] = { c: col, s: s, cur: isCur, chat: c };
+      });
+      // A linked note that has just come into use gets a small nudge, so its strings tug its neighbours.
+      if (c.kind === "live" && c.stamp !== lastCur[c.key]) {
+        if (c.cur && !c.cur.loose && lastCur[c.key] !== undefined) { var a = rnd(0, 6.283), u = rnd(-1, 1), w2 = Math.sqrt(1 - u * u); c.cur.vx += Math.cos(a) * w2 * 26; c.cur.vy += u * 26; c.cur.vz += Math.sin(a) * w2 * 26; warm(0.1); }
+        lastCur[c.key] = c.stamp;
+      }
+      // A detached note that is being used leaves its orbit and is pulled in, and held for a while after.
+      // A note orbits only while nothing at all is attached to it. As soon as a chat has a string or an afterglow
+      // tint on it, it joins the network beside that chat's core and stays for as long as that lasts.
+      c.items.forEach(function (it) {
+        var n = it.n; if (!n.loose || !hl[n.id]) return;
+        if (nowMs > n.useUntil && n.e < 0.5) { n.anchor = c.core || (c.prev && !c.prev.loose ? c.prev : hub); n.landed = false; }
+        n.useUntil = Math.max(n.useUntil, nowMs + (c.kind === "replay" ? 6000 : 4000)); n.kind = hl[n.id].c;
+      });
+    });
+    // Glow varies with the estimated tokens spent reading each note: log scale across the notes in play.
+    var lo = 1e12, hi = 0;
+    for (id in est) { if (est[id] > 0) { if (est[id] < lo) lo = est[id]; if (est[id] > hi) hi = est[id]; } }
+    for (id in hl) { hl[id].u = est[id] > 0 ? (hi > lo ? Math.log(est[id] / lo) / Math.log(hi / lo) : 0.4) : 0; hl[id].w = 1 + 0.8 * hl[id].u; }
+    // Orbiting notes glow brighter and move faster the more tokens were spent on them.
+    orbits.forEach(function (o) {
+      var u = 0; o.members.forEach(function (n) { if (est[n.id] > 0) u = Math.max(u, hi > lo ? 0.25 + 0.75 * Math.log(est[n.id] / lo) / Math.log(hi / lo) : 0.5); });
+      o.uT = u;
+    });
+    setInfo(now);
+    setChat((liveData && liveData.sessions && liveData.sessions[0]) || null, now);
+    setTokens(liveData && liveData.tokens);
+    setOutputs(liveData);
+  }
+
+  function setInfo(now) {
+    var key = chats.map(function (c) { return c.kind + c.name + c.text; }).join("|") + nodes.length + "," + links.length;
+    if (key === infoKey) return;
+    infoKey = key;
+    var el = $("info"); el.textContent = "";
+    function row(shade, strong, rest) {
+      var d = document.createElement("div");
+      if (shade) { var dot = document.createElement("i"); dot.style.background = "rgb(" + shade.join(",") + ")"; d.appendChild(dot); }
+      var a = document.createElement("span"); a.textContent = strong; a.style.color = "#9aa0a9"; d.appendChild(a);
+      if (rest) d.appendChild(document.createTextNode(rest));
+      el.appendChild(d);
+    }
+    chats.forEach(function (c) {
+      if (c.kind === "live") row(c.shade, "Live", " \u00B7 " + c.tool + " \u00B7 " + c.short + " \u00B7 " + c.text);
+      else if (c.kind === "cloud") row(c.shade, "Cloud", " \u00B7 " + c.name + " \u00B7 " + c.text);          // never called live
+      else if (c.kind === "disk") row(c.shade, "Changed just now", " \u00B7 " + c.name);
+      else row(null, "Replay of last session", " \u00B7 " + c.name);
+    });
+    if (!chats.length) row(null, "No session notes yet", "");
+    var cl = document.createElement("div"); cl.className = "c"; cl.textContent = (nodes.length - orbits.length) + " notes \u00B7 " + links.length + " links"; el.appendChild(cl);
+  }
+
+  // ---------- panels ----------
+  function fold(panelId, btnId, key) {
+    var min = store(key) === "1";
+    function show() { $(panelId).className = "panel" + (min ? " min" : "") + (panelId === "chat" && docked ? " docked" : ""); $(btnId).textContent = min ? "+" : "\u2212"; chatKey = "x"; openKey = "x"; }
+    $(btnId).addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); min = !min; store(key, min ? "1" : "0"); show(); });
+    $(panelId).addEventListener("mousedown", function (e) { if (!min) return; e.stopPropagation(); e.preventDefault(); min = false; store(key, "0"); show(); });   // the whole folded tab opens it
+    show();
+    return function () { return min; };
+  }
+  // While the real Claude window is docked in the chat panel's place, the read-only feed is hidden and only its heading stays.
+  var docked = false;
+  setInterval(function () {
+    var s = document.createElement("script"); s.src = "window-data.js?t=" + Date.now();
+    s.onload = function () { s.remove(); var d = !!(window.CLAUDEWIN && window.CLAUDEWIN.open); if (d !== docked) { docked = d; $("chat").classList.toggle("docked", d); chatKey = "x"; openKey = "x"; } };
+    s.onerror = function () { s.remove(); };
+    document.head.appendChild(s);
+  }, 1500);
+  var chatMin = fold("chat", "chatBtn", "chatMin"), feedMin = fold("feed", "feedBtn", "feedMin"), outMin = fold("outs", "outBtn", "outMin");
+
+  // Bottom right: one line per chat tool on this PC (claude, codex) that opens a new chat of it in a command window in
+  // this panel's place (asked of wheel-helper.ps1 like a core click, see openCore). While that window is docked, only the heading stays, to leave it room.
+  // Top right: a small readable feed of one local chat, newest at the top, with a tab per chat. It shows only what was
+  // said in the last FEED_SECONDS (+ FEED_FADE) and the newest FEED_KEEP messages; to read more, open the chat itself.
+  var chatSel = null, openKey = "";
+  function setChat(ls, now) {
+    var tools = (liveData && liveData.tools) || { claude: true, codex: true };
+    var box = $("chat"), k = SHOW_CHAT ? (docked ? "docked" : "open") + (tools.claude === false ? "" : "c") + (tools.codex === false ? "" : "x") : "";
+    if (k !== openKey) {
+      openKey = k; $("chatHead").textContent = "Live chat"; box.style.display = k ? "block" : "none";
+      // one line for each chat tool that is on this PC (the watcher says which)
+      Array.prototype.forEach.call(document.querySelectorAll("#chat .open"), function (el) { el.style.display = tools[el.getAttribute("data-tool")] === false ? "none" : ""; });
+    }
+    var all = ((liveData && liveData.sessions) || []).filter(function (q) { return q.chat && q.chat.length; });
+    ls = all.filter(function (q) { return q.id === chatSel; })[0] || all[0] || null;
+    var feed = $("feed"), live = ls && now - ls.last < LIVE_WINDOW;
+    var chat = SHOW_CHAT && ls ? ls.chat : null;
+    if (!chat) { if (chatKey !== "") { feed.style.display = "none"; chatKey = ""; } return; }
+    var mins = Math.max(1, Math.round((now - ls.last) / 60));
+    var head = live ? "Live · " + (ls.short || ls.title) : "Not live · last chat on this PC, " + (mins < 90 ? mins + " min ago" : Math.round(mins / 60) + " h ago");
+    // new pictures and clips go in among the messages by time and vanish the same way
+    var nowS = Date.now() / 1000, gone = FEED_SECONDS + FEED_FADE;
+    var pics = (SHOW_OUTPUTS && liveData && liveData.outputs ? liveData.outputs : []).filter(function (o) { return nowS - o.t < gone && nowS - o.t > -60; });
+    var fresh = chat.filter(function (c, k) { return k >= chat.length - FEED_KEEP || nowS - c.t < gone; });
+    var last = chat[chat.length - 1], key = head + "|" + ls.id + "|" + last.t + "|" + last.text.length + "|" + all.length + chat.length + "|" + fresh.length + "|" + pics.map(function (o) { return o.t; }).join(",");
+    if (key === chatKey) return;
+    chatKey = key;
+    $("feedHead").textContent = head;
+    var tabs = $("chatTabs"); tabs.textContent = "";
+    if (all.length > 1) all.forEach(function (q) {
+      var sp = document.createElement("span"); sp.textContent = q.short || q.title; if (q === ls) sp.className = "on";
+      sp.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); chatSel = q.id; chatKey = "x"; });
+      tabs.appendChild(sp);
+    });
+    var lines = $("chatLines"); lines.textContent = "";
+    var items = fresh.map(function (c) { return { t: c.t, c: c }; }).concat(pics.map(function (o) { return { t: o.t, o: o }; }));
+    items.sort(function (a, b) { return b.t - a.t; });
+    // clear for FEED_SECONDS from when it was said or made, then gone over FEED_FADE; started part-way when already old
+    function vanish(el, t) {
+      el.animate([{ opacity: 1, offset: 0 }, { opacity: 1, offset: FEED_SECONDS / gone }, { opacity: 0, offset: 1 }],
+                 { duration: gone * 1000, delay: -Math.max(0, nowS - t) * 1000, fill: "forwards" });
+    }
+    items.forEach(function (it) {
+      if (it.o) {                                                            // a still frame only: clips never play here
+        var o = it.o, pic = document.createElement("div"); pic.className = "pic"; pic.title = o.name; vanish(pic, o.t);
+        var cap = document.createElement("div"); cap.className = "n"; cap.textContent = (o.kind === "video" ? "Clip · " : "Picture · ") + o.name; pic.appendChild(cap);
+        var m = document.createElement(o.kind === "video" ? "video" : "img");
+        if (o.kind === "video") { m.muted = true; m.preload = "metadata"; m.src = o.url + "#t=0.5"; } else { m.src = o.url; }
+        pic.appendChild(m);
+        pic.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); var k = outs.indexOf(o); if (k < 0) k = outs.map(function (q) { return q.path; }).indexOf(o.path); if (k >= 0) openMedia(k); });
+        lines.appendChild(pic); return;
+      }
+      var c = it.c, row = document.createElement("div"); row.className = "l";
+      var w = document.createElement("span"); w.className = "w"; w.textContent = c.who === "you" ? "You" : (ls.tool === "codex" ? "Codex" : "Claude");
+      row.appendChild(w); row.appendChild(document.createTextNode(c.text)); lines.appendChild(row);
+      if (chat.indexOf(c) < chat.length - FEED_KEEP) vanish(row, c.t);      // the newest FEED_KEEP stay
+    });
+    feed.style.display = "block";
+  }
+
+  var TOK = [["in", "input", "#9a9fa8"], ["out", "output", "#c3c5ca"], ["cw", "cache write", "#7f8b99"]], tokKey = "";
+  function setTokens(tk) {
+    var box = $("tokens"), d = new Date(), today = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+    if (!tk || tk.day !== today) { box.style.display = "none"; tokKey = ""; return; }      // never show yesterday's figures as today's
+    var key = JSON.stringify(tk); if (key === tokKey) return; tokKey = key;
+    var total = 0, NS = "http://www.w3.org/2000/svg";
+    TOK.forEach(function (k) { total += tk[k[0]] || 0; });
+    var ring = $("ring"); ring.textContent = "";
+    function el(name, at) { var e = document.createElementNS(NS, name); Object.keys(at).forEach(function (a) { e.setAttribute(a, at[a]); }); ring.appendChild(e); return e; }
+    el("circle", { cx: 50, cy: 50, r: 46, fill: "none", stroke: "#1b1d21", "stroke-width": 2 });
+    // Segment sizes: true shares, except that a small non-zero part keeps a visible minimum.
+    var C = 2 * Math.PI * 46, shares = TOK.map(function (k) { var v = tk[k[0]] || 0; return v > 0 && total ? Math.max(v / total, 0.04) : 0; });
+    var sum = shares.reduce(function (a, b) { return a + b; }, 0) || 1, pos = 0;
+    TOK.forEach(function (k, idx) {
+      var len = shares[idx] / sum * C; if (len <= 0) return;
+      el("circle", { cx: 50, cy: 50, r: 46, fill: "none", stroke: k[2], "stroke-width": 2, "stroke-dasharray": Math.max(0.5, len - 2).toFixed(2) + " " + (C - Math.max(0.5, len - 2)).toFixed(2), "stroke-dashoffset": (-pos).toFixed(2), transform: "rotate(-90 50 50)" });
+      pos += len;
+    });
+    el("text", { x: 50, y: 56, "text-anchor": "middle", fill: "#9aa0a9", "font-size": 17, "font-weight": 300, "font-family": "Segoe UI, system-ui, sans-serif" }).textContent = short(total);
+    // Cache reads are the same conversation sent again on each step, so they stand apart from the new work.
+    el("text", { x: 50, y: 68, "text-anchor": "middle", fill: "#5f656e", "font-size": 7, "font-family": "Segoe UI, system-ui, sans-serif" }).textContent = "new work";
+    var rows = $("tokRows"); rows.textContent = "";
+    TOK.forEach(function (k) {
+      var tr = document.createElement("tr"), a = document.createElement("td"), b = document.createElement("td"), dot = document.createElement("i");
+      dot.style.background = k[2]; a.appendChild(dot); a.appendChild(document.createTextNode(k[1])); b.className = "n"; b.textContent = (tk[k[0]] || 0).toLocaleString("en-US");
+      tr.appendChild(a); tr.appendChild(b); rows.appendChild(tr);
+    });
+    var cr = document.createElement("tr"), ca = document.createElement("td"), cb = document.createElement("td");
+    ca.textContent = "re-read from cache"; ca.style.color = cb.style.color = "#5f656e"; ca.style.fontSize = cb.style.fontSize = "10px"; ca.style.paddingTop = "4px"; cb.className = "n"; cb.textContent = (tk.cr || 0).toLocaleString("en-US");
+    cr.appendChild(ca); cr.appendChild(cb); rows.appendChild(cr);
+    // When both tools were used today, how the new work splits between them.
+    if (tk.byTool && tk.byTool.claude > 0 && tk.byTool.codex > 0) ["claude", "codex"].forEach(function (tn) {
+      var tr3 = document.createElement("tr"), ta = document.createElement("td"), tb = document.createElement("td");
+      ta.textContent = tn; ta.style.color = tb.style.color = "#5f656e"; ta.style.fontSize = tb.style.fontSize = "10px"; tb.className = "n"; tb.textContent = (tk.byTool[tn] || 0).toLocaleString("en-US");
+      tr3.appendChild(ta); tr3.appendChild(tb); rows.appendChild(tr3);
+    });
+    $("tokSes").textContent = tk.session ? "this session (" + tk.session.title + "): " + short(tk.session.total) : "";
+    box.style.display = "flex";
+  }
+
+  // Outputs: pictures and clips from the two output folders. Only the visible thumbnails are loaded.
+  var outs = [], outKey = "", outSeen = null;
+  function thumb(o, idx, fresh) {
+    var d = document.createElement("div"); d.className = "th" + (fresh ? " new" : ""); d.title = o.name;
+    var m = document.createElement(o.kind === "video" ? "video" : "img");
+    if (o.kind === "video") { m.muted = true; m.preload = "metadata"; m.src = o.url + "#t=0.5"; } else { m.loading = "lazy"; m.src = o.url; }
+    d.appendChild(m);
+    d.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); openMedia(idx); });
+    return d;
+  }
+  function setOutputs(data) {
+    var list = SHOW_OUTPUTS && data && data.outputs ? data.outputs : [];
+    var key = list.length ? list[0].path + "|" + list[0].t + "|" + list.length + "|" + (data.outputCount || 0) : "";
+    if (key === outKey) return;
+    outKey = key; outs = list;
+    if (!list.length) { $("outs").style.display = "none"; return; }
+    $("outCap").textContent = "Outputs";
+    var box = $("thumbs"); box.textContent = "";
+    list.slice(0, 5).forEach(function (o, idx) { box.appendChild(thumb(o, idx, outSeen !== null && o.t > outSeen)); });
+    outSeen = list[0].t;
+    $("outs").style.display = "block";
+  }
+  $("outAll").addEventListener("mousedown", function (e) {
+    e.stopPropagation(); e.preventDefault();
+    openWin("Outputs \u00B7 newest " + outs.length, "media"); mediaAt = -1; nav();
+    var g = document.createElement("div"); g.className = "grid";
+    outs.forEach(function (o, idx) { g.appendChild(thumb(o, idx, false)); });
+    $("winBody").appendChild(g);
+  });
+
+  // ---------- the window (notes and outputs) ----------
+  var winOpen = false, hist = [], noteId = null, mediaAt = -1;
+  function nav() {
+    $("winBack").style.display = hist.length > 1 && mediaAt < 0 && noteId ? "" : "none";
+    $("winPrev").style.display = $("winNext").style.display = mediaAt >= 0 ? "" : "none";
+    $("winOpen").style.display = noteId ? "" : "none";
+  }
+  function openWin(title, cls, x, y) {
+    var box = $("win");
+    $("winBody").textContent = "";                     // also stops a playing clip
+    $("winTitle").textContent = title; box.className = cls || "";
+    if (!winOpen) {
+      var ww = cls === "media" ? Math.min(1300, W * 0.8) : 560;
+      box.style.left = Math.max(12, Math.min(W - ww - 12, x === undefined ? (W - ww) / 2 : x + 18)) + "px";
+      box.style.top = Math.max(12, Math.min(H * 0.3, y === undefined ? H * (cls === "media" ? 0.06 : 0.14) : y - 30)) + "px";
+    }
+    box.style.display = "flex"; winOpen = true; noteId = null;
+  }
+  function closeWin() { $("winBody").textContent = ""; $("win").style.display = "none"; winOpen = false; hist = []; noteId = null; mediaAt = -1; }
+  $("winX").addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); closeWin(); });
+
+  // Clicking a dot opens its note, read only, as Obsidian does. Links inside open in the same window.
+  function openNote(id, x, y, back) {
+    if (!back) hist.push(id);
+    openWin(id, "", x, y); noteId = id; mediaAt = -1; nav();
+    $("winBody").textContent = "Loading\u2026";
+    var s = document.createElement("script");
+    s.src = "notes-data.js?t=" + Date.now();
+    s.onload = function () { s.remove(); if (noteId === id) renderNote(id); };
+    s.onerror = function () { s.remove(); $("winBody").textContent = "The note text is not ready yet. It is rebuilt once a minute."; };
+    document.head.appendChild(s);
+  }
+  $("winBack").addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); if (hist.length > 1) { hist.pop(); openNote(hist[hist.length - 1], undefined, undefined, true); } });
+  $("winOpen").addEventListener("mousedown", function (e) {
+    e.stopPropagation(); e.preventDefault();
+    if (noteId) location.href = "obsidian://open?vault=" + encodeURIComponent(VAULT_NAME) + "&file=" + encodeURIComponent(noteId);
+  });
+
+  // Note text is data: everything is built from elements and text nodes, never from the note's own HTML.
+  function inline(parent, str) {
+    str.split(/(\[\[[^\]]+\]\]|\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/).forEach(function (part) {
+      if (!part) return;
+      var el;
+      if (part.slice(0, 2) === "[[") {
+        var inner = part.slice(2, -2), target = inner.split("|")[0].split("#")[0].trim();
+        el = document.createElement("span"); el.textContent = inner.indexOf("|") >= 0 ? inner.split("|")[1] : inner;
+        if (byId[target]) { el.className = "wl"; el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); openNote(target); }); } else el.className = "dead";
+      } else if (part.slice(0, 2) === "**") { el = document.createElement("b"); el.textContent = part.slice(2, -2); }
+      else if (part[0] === "`") { el = document.createElement("code"); el.textContent = part.slice(1, -1); }
+      else if (part[0] === "[" && part.indexOf("](") > 0) { el = document.createTextNode(part.slice(1, part.indexOf("]("))); }      // web links become plain text
+      else el = document.createTextNode(part);
+      parent.appendChild(el);
+    });
+  }
+  function renderNote(id) {
+    var body = $("winBody"), text = (window.NOTES || {})[id];
+    body.textContent = "";
+    if (typeof text !== "string") { body.textContent = "No text found for this note."; return; }
+    text = text.replace(/\r/g, "");
+    var fm = /^---\n([\s\S]*?)\n---\n?/.exec(text);
+    if (fm) { var pr = document.createElement("div"); pr.className = "props"; pr.textContent = fm[1]; body.appendChild(pr); text = text.slice(fm[0].length); }
+    var lines = text.split("\n"), i = 0, m, el, list = null, para = null;
+    function flush() { list = null; para = null; }
+    while (i < lines.length) {
+      var ln = lines[i];
+      if (/^```/.test(ln)) {
+        var code = []; i++;
+        while (i < lines.length && !/^```/.test(lines[i])) code.push(lines[i++]);
+        i++; el = document.createElement("pre"); el.textContent = code.join("\n"); body.appendChild(el); flush(); continue;
+      }
+      if ((m = /^(#{1,6})\s+(.*)$/.exec(ln))) { el = document.createElement("h" + Math.min(3, m[1].length)); inline(el, m[2]); body.appendChild(el); flush(); i++; continue; }
+      if (/^\s*\|.*\|\s*$/.test(ln)) {
+        var tb = document.createElement("table"), first = true;
+        while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) {
+          var cells = lines[i].trim().replace(/^\||\|$/g, "").split("|");
+          if (!/^[\s:|-]+$/.test(lines[i])) { var tr = document.createElement("tr"); cells.forEach(function (c) { var td = document.createElement(first ? "th" : "td"); inline(td, c.trim()); tr.appendChild(td); }); tb.appendChild(tr); first = false; }
+          i++;
+        }
+        body.appendChild(tb); flush(); continue;
+      }
+      if (/^\s*>/.test(ln)) {
+        var bq = document.createElement("blockquote"), firstQ = true;
+        while (i < lines.length && /^\s*>/.test(lines[i])) {
+          var qt = lines[i].replace(/^\s*>\s?/, ""), cm = firstQ && /^\[!(\w+)\][+-]?\s*(.*)$/.exec(qt);
+          if (cm) { bq.className = "callout"; var tt = document.createElement("b"); tt.className = "t"; tt.textContent = cm[2] || cm[1]; bq.appendChild(tt); }
+          else { var qd = document.createElement("div"); inline(qd, qt); bq.appendChild(qd); }
+          firstQ = false; i++;
+        }
+        body.appendChild(bq); flush(); continue;
+      }
+      if ((m = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(ln))) {
+        var ordered = /\d/.test(m[2]);
+        if (!list || list.ordered !== ordered) { list = document.createElement(ordered ? "ol" : "ul"); list.ordered = ordered; body.appendChild(list); }
+        el = document.createElement("li"); el.style.marginLeft = Math.min(4, Math.floor(m[1].length / 2)) * 16 + "px";
+        var task = /^\[( |x|X)\]\s+(.*)$/.exec(m[3]);
+        inline(el, task ? (task[1] === " " ? "\u2610 " : "\u2611 ") + task[2] : m[3]); list.appendChild(el); para = null; i++; continue;
+      }
+      if (!ln.trim()) { flush(); i++; continue; }
+      if (!para) { para = document.createElement("p"); body.appendChild(para); list = null; } else para.appendChild(document.createTextNode(" "));
+      inline(para, ln); i++;
+    }
+    body.scrollTop = 0;
+  }
+
+  function openMedia(idx) {
+    var o = outs[idx]; if (!o) return;
+    openWin(o.name, "media"); mediaAt = idx; nav();
+    var body = $("winBody"), m;
+    if (o.kind === "video") { m = document.createElement("video"); m.controls = true; m.muted = true; m.src = o.url; }     // muted at first, never plays by itself
+    else { m = document.createElement("img"); m.className = "fit"; m.src = o.url; m.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); m.className = m.className === "fit" ? "full" : "fit"; }); }
+    body.appendChild(m);
+    var meta = document.createElement("div"); meta.className = "meta";
+    meta.textContent = (idx + 1) + " of " + outs.length + " \u00B7 " + new Date(o.t * 1000).toLocaleString() + " \u00B7 " + (o.size / 1048576).toFixed(1) + " MB \u00B7 " + o.path;
+    body.appendChild(meta);
+  }
+  $("winPrev").addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); if (mediaAt > 0) openMedia(mediaAt - 1); });
+  $("winNext").addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); if (mediaAt >= 0 && mediaAt < outs.length - 1) openMedia(mediaAt + 1); });
+
+  // The window moves by its title bar.
+  var winDrag = null;
+  $("winHead").addEventListener("mousedown", function (e) {
+    if (e.target.className === "b" || e.target.id === "winOpen") return;
+    var r = $("win").getBoundingClientRect(); winDrag = [e.clientX - r.left, e.clientY - r.top]; e.preventDefault();
+  });
+  function inUI(e) { return !!(e.target && e.target.closest && e.target.closest("#win,#outs,#chatLines,#chatTabs,#chat .open,#zoomBtns,#corner,.btn,.panel.min")); }
+
+  // ---------- physics ----------
+  // A d3-force style simulation in x, y and z, the kind Obsidian's graph uses: every note repels the
+  // others, links are springs (weaker on well-linked notes), and a weak pull holds it at the centre.
+  // "alpha" is its heat: it starts at 1, cools smoothly, and never goes fully cold. Slow noise forces
+  // that differ by region keep parts of the network breathing and leaning at their own pace.
+  var alpha = 1, alphaFloor = 0.015;
+  function warm(a) { if (alpha < a) alpha = a; }
+  function step(t) {
+    var i, j, a, b, l, dx, dy, dz, d2, d, f, n = main.length, k = alpha;
+    alpha += ((dragNode ? 0.14 : alphaFloor) - alpha) * 0.02;
+    for (i = 0; i < n; i++) {
+      a = main[i];
+      for (j = i + 1; j < n; j++) {
+        b = main[j]; dx = a.x - b.x; dy = a.y - b.y; dz = a.z - b.z; d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < 36) { if (d2 < 0.01) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; dz = Math.random() - 0.5; } d2 = 36; }
+        f = 260 * k / d2;
+        a.vx += dx * f; a.vy += dy * f; a.vz += dz * f; b.vx -= dx * f; b.vy -= dy * f; b.vz -= dz * f;
+      }
+      f = 0.045 * k; a.vx -= a.x * f; a.vy -= a.y * f; a.vz -= a.z * f;
+      // slow regional currents, independent of the heat
+      a.vx += Math.sin(a.y * 0.007 + a.z * 0.004 + t / 4100) * 0.05; a.vy += Math.sin(a.z * 0.007 + a.x * 0.004 + t / 5300) * 0.05; a.vz += Math.sin(a.x * 0.007 + a.y * 0.004 + t / 4700) * 0.05;
+    }
+    for (i = 0; i < links.length; i++) {
+      l = links[i]; a = l.a; b = l.b; if (a.loose) continue;
+      dx = b.x + b.vx - a.x - a.vx; dy = b.y + b.vy - a.y - a.vy; dz = b.z + b.vz - a.z - a.vz; d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 0.01;
+      f = (d - 55) / d * k / Math.min(a.deg, b.deg);
+      var bias = a.deg / (a.deg + b.deg);
+      dx *= f; dy *= f; dz *= f;
+      b.vx -= dx * bias; b.vy -= dy * bias; b.vz -= dz * bias; a.vx += dx * (1 - bias); a.vy += dy * (1 - bias); a.vz += dz * (1 - bias);
+    }
+    // Shock waves from a released dot: a push outwards that spreads and weakens with distance.
+    for (i = waves.length - 1; i >= 0; i--) {
+      var wv = waves[i], r1 = (t - wv.t0) * 0.9, r0 = wv.r; wv.r = r1;
+      for (j = 0; j < nodes.length; j++) {
+        a = nodes[j]; if (a === wv.src) continue;
+        dx = a.x - wv.x; dy = a.y - wv.y; dz = a.z - wv.z; d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1;
+        if (d < r0 || d >= r1) continue;
+        f = wv.kick / (1 + d / 140) / d;
+        if (a.loose) { a.kx += dx * f * 1.6; a.ky += dy * f * 1.6; a.kz += dz * f * 1.6; } else { a.vx += dx * f; a.vy += dy * f; a.vz += dz * f; }
+      }
+      if (r1 > 2500) waves.splice(i, 1);
+    }
+    for (i = 0; i < n; i++) {
+      a = main[i];
+      if (a === dragNode) { a.vx = a.vy = a.vz = 0; continue; }
+      a.vx *= 0.6; a.vy *= 0.6; a.vz *= 0.6;          // heavy damping: no bounce, no jitter
+      d2 = a.vx * a.vx + a.vy * a.vy + a.vz * a.vz;
+      if (d2 > 900) { f = 30 / Math.sqrt(d2); a.vx *= f; a.vy *= f; a.vz *= f; }
+      if (!isFinite(d2 + a.x + a.y + a.z)) { a.x = rnd(-50, 50); a.y = rnd(-50, 50); a.z = rnd(-50, 50); a.vx = a.vy = a.vz = 0; continue; }
+      a.x += a.vx; a.y += a.vy; a.z += a.vz;
+    }
+    // keep the cloud's middle at the centre, as d3's centring force does
+    var mx = 0, my = 0, mz = 0;
+    for (i = 0; i < n; i++) { mx += main[i].x; my += main[i].y; mz += main[i].z; }
+    if (n) { mx /= n; my /= n; mz /= n; for (i = 0; i < n; i++) { a = main[i]; if (a !== dragNode) { a.x -= mx; a.y -= my; a.z -= mz; } } }
+  }
+
+  // Chat cores sit among the notes their chat has used and pull on them gently. They fade out when the chat goes idle.
+  function moveCores() {
+    for (var key in cores) {
+      var k = cores[key], c = k.chat, tx = k.hx * Rm * 0.3, ty = 0, tz = k.hz * Rm * 0.3, m = 0, sx = 0, sy = 0, sz = 0, live = k.want && c;
+      if (live) c.items.forEach(function (it) { if (it.n.loose) return; sx += it.n.x; sy += it.n.y; sz += it.n.z; m++; });
+      if (m) { tx = sx / m * 0.85 + k.hx * 34; ty = sy / m * 0.85; tz = sz / m * 0.85 + k.hz * 34; }
+      k.x += (tx - k.x) * 0.03; k.y += (ty - k.y) * 0.03; k.z += (tz - k.z) * 0.03;
+      k.a += (k.want - k.a) * 0.04;
+      for (var o2 in cores) { var q = cores[o2]; if (q === k) continue; var ex = k.x - q.x, ey = k.y - q.y, ez = k.z - q.z, ed = Math.sqrt(ex * ex + ey * ey + ez * ez) + 0.1; if (ed < 210) { var push = (210 - ed) / ed * 0.06; k.x += ex * push; k.y += ey * push + 0.3; k.z += ez * push; } }   // cores keep apart, so their names stay readable
+      if (!k.want && k.a < 0.01) { delete cores[key]; continue; }
+      if (live) c.items.forEach(function (it) { var n = it.n; if (n.loose || n === dragNode) return; n.vx += (k.x - n.x) * 0.0009; n.vy += (k.y - n.y) * 0.0009; n.vz += (k.z - n.z) * 0.0009; });
+    }
+  }
+
+  // ---------- orbits ----------
+  function orbitAt(o, ang) {
+    var x1 = Math.cos(ang) * o.rad * Rm, z1 = Math.sin(ang) * o.rad * o.ecc * Rm;
+    var ci = Math.cos(o.inc), si = Math.sin(o.inc), cn = Math.cos(o.node), sn = Math.sin(o.node);
+    var y = -z1 * si; z1 = z1 * ci;
+    return [x1 * cn + z1 * sn, y, -x1 * sn + z1 * cn];
+  }
+  // Detached notes follow their orbit. When one is used it is pulled in fast, overshoots a little, and
+  // the note it lands on gives way; about 20 seconds after its last use it swings back onto its orbit.
+  function drift(dt) {
+    var i, n, o, p, nowMs = performance.now();
+    for (i = 0; i < orbits.length; i++) {
+      o = orbits[i];
+      o.u += (o.uT - o.u) * 0.02;                                    // speed and glow change smoothly
+      var period = 90 * Math.pow(15 / 90, o.u);                      // unused: one round in 90 s; most expensive: 15 s
+      o.speed += (6.283 / period - o.speed) * 0.03;
+      o.ang += o.dir * o.speed * dt / 1000;
+    }
+    for (i = 0; i < loose.length; i++) {
+      n = loose[i]; if (n === dragNode) continue;
+      p = orbitAt(n.orbit, n.orbit.ang);
+      var ox = p[0] + n.off[0] + n.kx, oy = p[1] + n.off[1] + n.ky, oz = p[2] + n.off[2] + n.kz;
+      n.kx *= 0.955; n.ky *= 0.955; n.kz *= 0.955;                    // pushed off the line, it eases back onto it
+      var target = nowMs < n.useUntil && n.anchor ? 1 : 0;
+      if (target) { n.ev += (1 - n.e) * 0.03 - n.ev * 0.13; } else { n.ev += (0 - n.e) * 0.0016 - n.ev * 0.09; }
+      n.e = Math.max(-0.02, Math.min(1.3, n.e + n.ev));
+      if (!isFinite(n.e)) { n.e = 0; n.ev = 0; }
+      if (n.anchor && n.e > 0.001) {
+        var an = n.anchor, tx = an.x + Math.cos(n.ph) * 34, ty = an.y + Math.sin(n.ph * 1.3) * 34, tz = an.z + Math.sin(n.ph) * 34;
+        if (!n.landed && n.e >= 1) {
+          n.landed = true;
+          var dx = tx - ox, dy = ty - oy, dz = tz - oz, d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 0.01;
+          if (!an.loose) { an.vx += dx / d * 24; an.vy += dy / d * 24; an.vz += dz / d * 24; warm(0.1); }
+        }
+        n.x = ox + (tx - ox) * n.e; n.y = oy + (ty - oy) * n.e; n.z = oz + (tz - oz) * n.e;
+      } else { n.x = ox; n.y = oy; n.z = oz; }
+    }
+  }
+
+  // ---------- camera ----------
+  function rotX(m, a) { var c = Math.cos(a), s = Math.sin(a); return [m[0], m[1], m[2], c * m[3] - s * m[6], c * m[4] - s * m[7], c * m[5] - s * m[8], s * m[3] + c * m[6], s * m[4] + c * m[7], s * m[5] + c * m[8]]; }
+  function rotY(m, a) { var c = Math.cos(a), s = Math.sin(a); return [c * m[0] + s * m[6], c * m[1] + s * m[7], c * m[2] + s * m[8], m[3], m[4], m[5], -s * m[0] + c * m[6], -s * m[1] + c * m[7], -s * m[2] + c * m[8]]; }
+  function ortho(m) {
+    var l = Math.sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]) || 1, a = [m[0] / l, m[1] / l, m[2] / l];
+    var d = a[0] * m[3] + a[1] * m[4] + a[2] * m[5], b = [m[3] - d * a[0], m[4] - d * a[1], m[5] - d * a[2]];
+    l = Math.sqrt(b[0] * b[0] + b[1] * b[1] + b[2] * b[2]) || 1; b = [b[0] / l, b[1] / l, b[2] / l];
+    return [a[0], a[1], a[2], b[0], b[1], b[2], a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  }
+  M = rotX(M, -0.3);
+
+  function camera(dt) {
+    var ballPx = Math.max(120, Rm * proj.s0);
+    if (spinning) {
+      // Dragging empty space turns the model one to one with the mouse, in any direction.
+      var ay = pendX / ballPx, ax = -pendY / ballPx; pendX = pendY = 0;
+      M = rotX(rotY(M, ay), ax);
+      wy = wy * 0.6 + ay * 0.4; wx = wx * 0.6 + ax * 0.4;
+    } else {
+      // Left alone it keeps a little momentum, eases off, and returns to its slow turn.
+      turn += (((hv && hAmt > 0.5) || dragNode || winOpen ? 0.08 : 1) - turn) * 0.08;
+      var auto = dt / 1000 * 6.283 / TURN_SECONDS * turn;
+      wx *= 0.95; wy += (auto - wy) * 0.035;
+      M = rotX(rotY(M, wy), wx);
+    }
+    M = ortho(M);
+    var tx = 0, ty = 0;                                  // no lean towards the pointer: the owner wants it only to turn
+    parX += (tx - parX) * 0.05; parY += (ty - parY) * 0.05;
+    V = rotX(rotY(M, parX), parY);
+    // Ease every frame towards the target, by time (about 120 ms) and on a log scale, so late or bunched wheel steps never show as jumps.
+    var zNow = performance.now(), zk = 1 - Math.exp(-Math.min(100, zNow - (zoomAtT || zNow)) / 120); zoomAtT = zNow;
+    zoom = Math.exp(Math.log(zoom) + (Math.log(zoomT) - Math.log(zoom)) * zk); panX += (panTX - panX) * zk; panY += (panTY - panY) * zk;
+  }
+
+  function pt(x, y, z) {
+    var z2 = V[6] * x + V[7] * y + V[8] * z, s = proj.F / (proj.D - Math.min(z2, proj.D * 0.85));
+    return [proj.cx + (V[0] * x + V[1] * y + V[2] * z) * s, proj.cy + (V[3] * x + V[4] * y + V[5] * z) * s, z2, s];
+  }
+  function project() {
+    var i, n, r = 1, d, p;
+    for (i = 0; i < main.length; i++) { n = main[i]; d = n.x * n.x + n.y * n.y + n.z * n.z; if (d > r) r = d; }
+    if (performance.now() > holdRm) Rm += (Math.max(120, Math.sqrt(r)) - Rm) * 0.02;
+    // Strong perspective: the nearest dots are about two and a half times the size of the farthest.
+    var D = Rm * 2.4, F = H * 0.44 * zoom * Math.sqrt(D * D - Rm * Rm) / Rm;
+    proj.F = F; proj.D = D; proj.cx = W / 2 + panX; proj.cy = H / 2 + panY; proj.s0 = F / D;
+    var grow = Math.pow(zoom, 0.35) / zoom;              // dots grow more slowly than the distances when zooming in
+    for (i = 0; i < nodes.length; i++) {
+      n = nodes[i]; p = pt(n.x, n.y, n.z);
+      n.sx = p[0]; n.sy = p[1]; n.zc = p[2]; n.ss = p[3] / proj.s0; n.df = Math.max(0, Math.min(1, (p[2] + Rm) / (2 * Rm)));
+      n.r = (2.1 + 8.5 * Math.sqrt(n.w !== undefined ? n.w : n.deg / maxDeg)) * n.ss * zoom * grow;
+    }
+    for (var key in cores) { var k = cores[key]; p = pt(k.x, k.y, k.z); k.sx = p[0]; k.sy = p[1]; k.zc = p[2]; k.r = Math.max(7, 10.5 * p[3] / proj.s0 * zoom * grow); }
+  }
+
+  // ---------- mouse ----------
+  // Only dots react, and only when the pointer is on one. A short wait and a soft fade stop flicker.
+  function findHover(t) {
+    var best = null, i, n, d;
+    // Chat cores can be hovered too: a larger area than the dot, and they win over dots and strings behind them.
+    var hc = null;
+    if (!dragNode && !spinning && !overUI && mouseX >= 0 && t - mouseAt < 60000) {
+      for (var ck in cores) { var kq = cores[ck]; if (kq.a < 0.3 || !kq.chat) continue; var dq = Math.sqrt((kq.sx - mouseX) * (kq.sx - mouseX) + (kq.sy - mouseY) * (kq.sy - mouseY)); if (dq < Math.max(26, kq.r * 2.4) && (!hc || dq < hcD)) { hc = kq; var hcD = dq; } }
+    }
+    hvCore = hc; coreAmt += ((hc ? 1 : 0) - coreAmt) * 0.2; if (hc) hvCoreLast = hc;
+    if (dragNode) best = dragNode;
+    else if (!hc && !spinning && !overUI && mouseX >= 0 && t - mouseAt < 60000) {
+      for (i = 0; i < nodes.length; i++) {
+        n = nodes[i]; if (n.ghost && n.ga < 0.3) continue;
+        d = Math.sqrt((n.sx - mouseX) * (n.sx - mouseX) + (n.sy - mouseY) * (n.sy - mouseY)) - n.r;
+        if (d < HOVER_PX && (!best || n.zc > best.zc)) best = n;
+      }
+    }
+    if (best !== cand) { cand = best; candAt = t; }
+    if (cand && cand !== hv && (t - candAt >= 80 || dragNode)) { if (hv && hAmt > 0.3) hAmt = 0.3; hv = cand; }
+    var want = hv && cand === hv ? 1 : 0;
+    hAmt += (want - hAmt) * 0.2;
+    if (!want && hAmt < 0.02) { hAmt = 0; hv = null; }
+  }
+
+  function moveDrag() {
+    if (!dragNode) return;
+    var s = proj.F / (proj.D - dragZ), x1 = (mouseX - proj.cx) / s, y1 = (mouseY - proj.cy) / s;
+    dragNode.x = V[0] * x1 + V[3] * y1 + V[6] * dragZ; dragNode.y = V[1] * x1 + V[4] * y1 + V[7] * dragZ; dragNode.z = V[2] * x1 + V[5] * y1 + V[8] * dragZ;
+  }
+  function endDrag(t) {
+    var dn = dragNode;
+    if (dn && dragFrom) {
+      // Letting go of a pulled dot sends a shock through the whole network; then everything settles again.
+      var ddx = dn.x - dragFrom[0], ddy = dn.y - dragFrom[1], ddz = dn.z - dragFrom[2], disp = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
+      var quick = Math.max(0, 1 - (performance.now() - downAt) / 1500);            // a fast pull hits a little harder
+      if (disp > 25) { waves.push({ x: dn.x, y: dn.y, z: dn.z, src: dn, t0: lastT, r: 0, kick: Math.min(1, disp / 170) * (30 + 12 * quick) }); warm(0.45); }
+      if (dn.loose) { var p = orbitAt(dn.orbit, dn.orbit.ang); dn.kx = dn.x - p[0] - dn.off[0]; dn.ky = dn.y - p[1] - dn.off[1]; dn.kz = dn.z - p[2] - dn.off[2]; }
+    }
+    spinning = false; dragNode = null; dragFrom = null; pendX = pendY = 0;
+  }
+  function zoomAt(f, x, y) {
+    var z1 = Math.max(0.5, Math.min(6, zoomT * f)), ratio = z1 / zoomT, mx = x - W / 2, my = y - H / 2;
+    panTX = mx - (mx - panTX) * ratio; panTY = my - (my - panTY) * ratio; zoomT = z1;
+    if (zoomT <= 1.02 && f < 1) { panTX *= 0.5; panTY *= 0.5; }
+  }
+  function zoomReset() { zoomT = 1; panTX = panTY = 0; }
+  // The wheel zooms towards the pointer. Over the window it scrolls the text instead.
+  window.addEventListener("wheel", function (e) { if (inUI(e)) return; zoomAt(Math.exp(-e.deltaY * 0.0012), e.clientX, e.clientY); e.preventDefault(); }, { passive: false });
+  $("zReset").addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); zoomReset(); });
+  // Lively does not pass the wheel or the middle button on, so a small local helper writes how far the wheel was
+  // turned, and how far a middle-button drag over the desktop has moved, to wheel-data.js. The first numbers read are
+  // only the starting point. Over an open window the wheel scrolls that. The middle button drags the whole picture.
+  var wheelSeen = null, panSeen = null, overEl = null, wheelAt = 0, wheelBusy = false;
+  function readWheel() {
+    if (wheelBusy) return; wheelBusy = true;
+    var s = document.createElement("script"); s.src = "wheel-data.js?t=" + Date.now();
+    s.onload = function () {
+      s.remove(); wheelBusy = false; var v = window.WHEEL; if (typeof v !== "number") return;
+      var pv = window.PAN;
+      if (pv && pv.length >= 3) {
+        if (panSeen) {
+          var ddx = (pv[0] - panSeen[0]) / dpr, ddy = (pv[1] - panSeen[1]) / dpr;
+          if ((ddx || ddy) && Math.abs(ddx) < 2000 && Math.abs(ddy) < 2000) { panTX += ddx; panTY += ddy; panX = panTX; panY = panTY; }
+        }
+        if (pv[2] || !panSeen || pv[0] !== panSeen[0] || pv[1] !== panSeen[1]) wheelAt = performance.now();   // read fast while the button is held
+        panSeen = pv.slice();
+      }
+      var d = wheelSeen === null ? 0 : v - wheelSeen; wheelSeen = v;
+      if (!d || Math.abs(d) > 6000) return;
+      wheelAt = performance.now();
+      var box = overEl && overEl.closest ? overEl.closest("#winBody") : null;
+      if (box) { box.scrollTop -= d * 0.6; return; }
+      if (overUI) return;
+      zoomAt(Math.exp(d * 0.001), mouseX < 0 ? W / 2 : mouseX, mouseX < 0 ? H / 2 : mouseY);                 // about 12% for each notch
+    };
+    s.onerror = function () { s.remove(); wheelBusy = false; };
+    document.head.appendChild(s);
+  }
+  // Read often while the wheel is turning (every 25 ms), and slowly when it has been still for two seconds.
+  var wheelTick = 0;
+  setInterval(function () { wheelTick++; if (performance.now() - wheelAt < 2000 || wheelTick % 6 === 0) readWheel(); }, 25);
+  window.addEventListener("dblclick", function (e) { if (!inUI(e) && !cand) zoomReset(); });
+
+  window.addEventListener("mousemove", function (e) {
+    if (winDrag) { $("win").style.left = Math.max(-300, Math.min(W - 80, e.clientX - winDrag[0])) + "px"; $("win").style.top = Math.max(0, Math.min(H - 40, e.clientY - winDrag[1])) + "px"; }
+    if (spinning) { pendX += e.clientX - lastMX; pendY += e.clientY - lastMY; }
+    lastMX = mouseX = e.clientX; lastMY = mouseY = e.clientY; mouseAt = performance.now(); overUI = inUI(e); overEl = e.target;
+  });
+  window.addEventListener("mousedown", function (e) {
+    if (inUI(e)) return;
+    if (e.button !== 0) return;
+    if (winOpen) { closeWin(); return; }                  // a click outside the window closes it
+    downAt = performance.now(); downX = e.clientX; downY = e.clientY;
+    lastMX = mouseX = e.clientX; lastMY = mouseY = e.clientY; mouseAt = downAt;
+    project(); cand = null; findHover(mouseAt);
+    // A chat's core is clicked, not pulled (see openCore).
+    coreDown = hvCore && hvCore.chat ? hvCore : null;
+    if (coreDown) { e.preventDefault(); return; }
+    // What is under the mouse when the button goes down decides: a dot is pulled, empty space spins the model.
+    if (cand) { dragNode = cand; dragZ = cand.zc; hv = cand; dragFrom = [cand.x, cand.y, cand.z]; } else { spinning = true; wx = wy = 0; }
+    e.preventDefault();
+  });
+  // Clicking a chat's core opens that chat's tool (Claude Code or Codex) in the command window at the bottom right, in
+  // that chat's folder: chat\cmd-host.ps1 carries a small chat on and gives a large, running or cloud one a fresh start.
+  // The page cannot start programs, so it asks wheel-helper.ps1, which listens only on this PC.
+  var coreDown = null;
+  function askChat(id, tool) { var img = new Image(); img.src = "http://127.0.0.1:47613/open?s=" + id + "&tool=" + (tool === "codex" ? "codex" : "claude") + "&t=" + Date.now(); }
+  function openCore(k) { askChat(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(k.chat.key) ? k.chat.key : "cloud", k.chat.tool); }
+  Array.prototype.forEach.call(document.querySelectorAll("#chat .open"), function (el) { el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); askChat("new", el.getAttribute("data-tool")); }); });
+  window.addEventListener("mouseup", function (e) {
+    winDrag = null;
+    if (coreDown) { var kc0 = coreDown; coreDown = null; if (performance.now() - downAt < 400 && Math.abs(e.clientX - downX) < 6 && Math.abs(e.clientY - downY) < 6) openCore(kc0); return; }
+    // A press and release on a dot without moving is a click: it opens the note.
+    var n = dragNode, click = n && performance.now() - downAt < 300 && Math.abs(e.clientX - downX) < 5 && Math.abs(e.clientY - downY) < 5;
+    endDrag();
+    if (click && !n.ghost) openNote(n.id, e.clientX, e.clientY);
+  });
+  window.addEventListener("blur", function () { winDrag = null; endDrag(); });
+  window.addEventListener("auxclick", function (e) { if (e.button === 1 && !inUI(e)) e.preventDefault(); });
+  document.addEventListener("mouseleave", function () { winDrag = null; endDrag(); mouseX = -1; });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) endDrag(); });
+
+  // ---------- drawing ----------
+  function line(a, b) { ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke(); }
+  function spark(a, b, u, c, rad, al) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, al)); ctx.fillStyle = "rgb(" + Math.round(c[0]) + "," + Math.round(c[1]) + "," + Math.round(c[2]) + ")";
+    ctx.beginPath(); ctx.arc(a.sx + (b.sx - a.sx) * u, a.sy + (b.sy - a.sy) * u, rad, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
+  }
+  // A string with a soft glow: a wide faint pass under a thin bright one.
+  // An active string is always a hairline, light lavender, never a solid purple line. Around it lies a soft
+  // purple glow that fades out at its edges; tokens change only that glow (about 4 to 14 px wide), and it is capped.
+  function glowLine(a, b, c, al, wd) {
+    // a string to a note that is still on its way in from the orbit fades in only as the note arrives
+    if (a.loose) al *= Math.pow(Math.max(0, Math.min(1, a.e)), 3); if (b.loose) al *= Math.pow(Math.max(0, Math.min(1, b.e)), 3);
+    if (al < 0.004) return;
+    var u = Math.max(0, Math.min(1, (wd - 1) / 1.5)), gw = 4 + 10 * u, ga = Math.min(0.5, al) * (0.6 + 0.4 * u);
+    ctx.lineWidth = gw; ctx.strokeStyle = rgba(c, ga * 0.12); line(a, b);
+    ctx.lineWidth = gw * 0.55; ctx.strokeStyle = rgba(c, ga * 0.17); line(a, b);
+    ctx.lineWidth = gw * 0.25; ctx.strokeStyle = rgba(c, ga * 0.24); line(a, b);
+    ctx.lineWidth = 1; ctx.strokeStyle = rgba(mixc(c, [255, 255, 255], 0.55), Math.min(0.85, al * 1.25)); line(a, b);
+  }
+
+  function draw(t) {
+    var i, j, n, a, b, l, px = 1 / dpr;
+    ctx.fillStyle = "#0b0c0f"; ctx.fillRect(0, 0, W, H);
+    // Far behind: sparse pinpoint stars, much smaller and dimmer than any note.
+    for (i = 0; i < stars.length; i++) {
+      a = stars[i]; ctx.fillStyle = "rgb(" + a.g + "," + a.g + "," + (a.g + 4) + ")";
+      ctx.fillRect(((a.x * (W + 80) - 40 + M[2] * 40 * a.p) * dpr | 0) / dpr, ((a.y * (H + 80) - 40 + M[5] * 40 * a.p) * dpr | 0) / dpr, px, px);
+    }
+    if (!nodes.length) return;
+    var pulse = 0.5 + 0.5 * Math.sin(t / 700), dim = (1 - 0.8 * hAmt) * (winOpen ? 0.75 : 1), calm = 1 - 0.7 * hAmt;
+
+    // Orbit lines: a hairline ellipse, dimmer on its far side, with a brighter tail behind the moving dot.
+    for (i = 0; i < orbits.length; i++) {
+      var o = orbits[i], prev = null, steps = 96, glow = o.u, oc = mixc([70, 72, 78], SHADES[0], glow);
+      var out = o.members.length ? 1 - Math.max.apply(null, o.members.map(function (m2) { return Math.min(1, Math.max(0, m2.e)); })) : 0;      // fades while its note is pulled in
+      for (j = 0; j <= steps; j++) {
+        var ang = o.ang - o.dir * j / steps * 6.283, p3 = orbitAt(o, ang), q = pt(p3[0], p3[1], p3[2]);
+        if (prev) {
+          var depth = 0.35 + 0.65 * Math.max(0, Math.min(1, (q[2] + Rm) / (2 * Rm))), tail = Math.max(0, 1 - j / 14);
+          ctx.lineWidth = px;
+          ctx.strokeStyle = rgb(out < 0.6 ? [70, 72, 78] : oc, (0.34 + 0.3 * glow * out + tail * (0.5 + 0.4 * glow * out)) * depth * dim);
+          ctx.beginPath(); ctx.moveTo(prev[0], prev[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+        }
+        prev = q;
+      }
+      if (o.ghost) o.ghost.ga = out < 0.6 ? 1 - out / 0.6 : 0;      // the plain "empty" dot shows only while no real note is on the orbit
+    }
+
+    // Strings: hair-thin and dim, nearer ones a little brighter, each breathing by a few percent.
+    ctx.lineWidth = px;
+    for (i = 0; i < links.length; i++) {
+      l = links[i]; a = l.a; b = l.b;
+      var gcol = (26 + 26 * (a.df + b.df) / 2) * (0.97 + 0.03 * Math.sin(t / 2600 * l.sp + l.p1));
+      gcol = BG + (gcol - BG) * dim;
+      ctx.strokeStyle = "rgb(" + (gcol | 0) + "," + (gcol | 0) + "," + ((gcol + 3) | 0) + ")";
+      line(a, b);
+    }
+    // Nothing moves on its own: every spark, pulse and ring below comes from a logged event, a message, or a file time.
+    if (false) {
+    }
+    // Activity, for every active chat at once.
+    for (var ci = 0; ci < chats.length; ci++) {
+      var c = chats[ci], cur = c.cur, m = c.items.length;
+      // The thread through the notes this chat used, in order: brighter and thicker where more tokens were spent.
+      for (i = Math.max(1, m - 5); i < m; i++) {
+        a = c.items[i - 1].n; b = c.items[i].n; var hb = hl[b.id];
+        if (a === b || !hb) continue;
+        glowLine(a, b, c.items[i].col, (0.16 + 0.34 * (i - (m - 6)) / 6) * (1 + 2 * hb.u) / 1.6 * c.str * calm, 1 + 1.5 * hb.u);
+      }
+      // The chat's core: a string to every note it has used. Thinking swells them slowly; writing sends quick small pulses.
+      var k = c.core;
+      if (k && k.a > 0.02) {
+        var slow = 0.5 + 0.5 * Math.sin(t / 1500), kf = k.a * c.str * calm * (c.phase === "thinking" ? 0.75 + 0.6 * slow : 1) / Math.max(1, Math.sqrt(m / 8));   // many strings at one core: each is dimmed, so single hairs stay distinguishable
+        for (i = 0; i < m; i++) { var it = c.items[i], hi2 = hl[it.n.id], uu = hi2 ? hi2.u : 0; glowLine(k, it.n, it.col, Math.min(0.9, (0.1 + 0.34 * it.s) * (1 + 1.2 * uu) * kf), 1 + 1.3 * uu * it.s); }
+        if (c.phase === "writing" && m && t - k.lastW > 330) { k.lastW = t; k.wi = ((k.wi || 0) + 1) % Math.min(m, 6); var wi = c.items[m - 1 - k.wi]; pulses.push({ a: k, b: wi.n, t0: t, dur: 520, col: c.shade, rad: 1.6, al: 0.75 }); }
+      }
+      if (!cur || !hl[cur.id]) continue;
+      var h = hl[cur.id], think = c.phase === "thinking", beat = think ? 0.5 + 0.5 * Math.sin(t / 1900) : pulse, cnt = cur.lk.length;
+      // The strings of the note in use glow by the tokens spent reading it: up to about three times as bright
+      // and 2.5 px wide. Where very many strings meet, each is dimmed so a hub does not become a bright blot.
+      var many = think ? Math.min(4, cnt) : Math.min(cnt, 70), first = think ? Math.floor(t / 7600) : 0;
+      var al = (think ? 0.16 + 0.16 * beat : 0.36 + 0.2 * beat) * (1 + 2 * h.u) * c.str * calm / Math.max(1, Math.sqrt(many / 10)), wd = think ? 1.2 : 1.4 + 1.3 * h.u;
+      for (i = 0; i < many; i++) { l = cur.lk[(first + i * 7) % cnt]; glowLine(l.a, l.b, h.c, Math.min(0.85, al), wd); }
+      if (c.spark && !think && cnt) {
+        // The small spark runs into the note in use from the note the chat used just before it when the two are linked,
+        // otherwise from the chat's core along its string: the chat's real path, never a neighbour picked by chance.
+        var from = c.prev && !c.prev.loose && cur.adj.indexOf(c.prev) >= 0 ? c.prev : (k && k.a > 0.02 ? k : null);
+        if (from) spark(from, cur, (t % 1600) / 1600, mixc(h.c, [255, 255, 255], 0.5), 1.9 + 0.8 * h.u, 0.9 * c.str * calm);
+      }
+    }
+    // The temporary string that pulls a detached note in. It is not a link and is never saved.
+    for (i = 0; i < loose.length; i++) {
+      n = loose[i];
+      if (n.anchor && n.e > 0.02) {
+        var hn = hl[n.id];
+        glowLine(n, n.anchor, n.kind, Math.min(1, n.e) * 0.55 * calm, 1 + (hn ? 1.2 * hn.u : 0));
+        if (hn && hn.cur && hn.chat.spark && hn.chat.phase !== "thinking") spark(n.anchor, n, (t % 1600) / 1600, mixc(n.kind, [255, 255, 255], 0.5), 1.9, 0.9 * hn.chat.str);
+      }
+    }
+    // Pulses from tool calls: a bright point with a short trail, running along strings.
+    for (i = pulses.length - 1; i >= 0; i--) {
+      var pu = pulses[i], u2 = (t - pu.t0) / pu.dur;
+      if (u2 < 0) continue;
+      if (u2 >= 1 || !pu.a || !pu.b) { pulses.splice(i, 1); continue; }
+      var x0 = pu.a.sx + (pu.b.sx - pu.a.sx) * Math.max(0, u2 - 0.28), y0 = pu.a.sy + (pu.b.sy - pu.a.sy) * Math.max(0, u2 - 0.28);
+      var x1 = pu.a.sx + (pu.b.sx - pu.a.sx) * u2, y1 = pu.a.sy + (pu.b.sy - pu.a.sy) * u2;
+      ctx.lineWidth = 1; ctx.strokeStyle = rgba(mixc(pu.col, [255, 255, 255], 0.6), 0.8 * pu.al * calm); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      var pg = ctx.createRadialGradient(x1, y1, 0, x1, y1, pu.rad * 3.2); pg.addColorStop(0, rgba(pu.col, 0.45 * pu.al * calm)); pg.addColorStop(1, rgba(pu.col, 0)); ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(x1, y1, pu.rad * 3.2, 0, 6.283); ctx.fill();
+      spark(pu.a, pu.b, u2, mixc(pu.col, [255, 255, 255], 0.7), Math.min(2.4, pu.rad * 0.7), pu.al * calm);
+    }
+    // Ripples from the core: one ring for a command, two for a search, a wide dashed one for a web lookup. A ring closing
+    // in on the core is a message from the owner; a soft ring leaving it is a finished reply. A small white ring on a
+    // note is its file changing on disk.
+    for (i = rings.length - 1; i >= 0; i--) {
+      var rg = rings[i], dur = rg.kind === "web" ? 2600 : rg.kind === "in" ? 1500 : rg.kind === "disk" ? 1500 : 2200, n2 = rg.kind === "search" ? 2 : 1;
+      if (t - rg.t0 > dur + 400 || (rg.kind !== "disk" && !cores[rg.k.chat ? rg.k.chat.key : ""])) { rings.splice(i, 1); continue; }
+      for (j = 0; j < n2; j++) {
+        var ur = (t - rg.t0 - j * 300) / dur; if (ur < 0 || ur > 1) continue;
+        var reach = rg.kind === "web" ? 210 + 130 * rg.u : rg.kind === "disk" ? 26 + 30 * rg.u : rg.kind === "in" ? 150 + 60 * rg.u : 120 + 120 * rg.u;
+        var rr = rg.k.r + (rg.kind === "in" ? (1 - ur) * reach : ur * reach), fa = rg.kind === "in" ? Math.pow(ur, 0.6) * (1 - 0.5 * ur) : Math.pow(1 - ur, 0.7);
+        if (rg.kind !== "disk") { ctx.lineWidth = 6 + 6 * rg.u; ctx.strokeStyle = rgba(rg.col, fa * 0.12 * calm); ctx.beginPath(); ctx.arc(rg.k.sx, rg.k.sy, rr, 0, 6.283); ctx.stroke(); }
+        ctx.lineWidth = 1; ctx.strokeStyle = rgba(mixc(rg.col, [255, 255, 255], 0.55), fa * (rg.kind === "out" ? 0.5 + 0.3 * rg.u : 0.8 + 0.2 * rg.u) * calm);
+        if (rg.kind === "web") ctx.setLineDash([7, 6]);
+        ctx.beginPath(); ctx.arc(rg.k.sx, rg.k.sy, rr, 0, 6.283); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    // Hover: the dot's own strings in thin flat purple, at moderate opacity.
+    if (hv && hAmt > 0.01) {
+      ctx.lineWidth = 1; ctx.strokeStyle = rgba(HOVER, 0.5 * hAmt);
+      for (i = 0; i < hv.lk.length; i++) line(hv.lk[i].a, hv.lk[i].b);
+    }
+
+    // Dots, far ones first: flat crisp discs, larger and brighter when near.
+    var order = nodes.slice().sort(function (p2, q2) { return p2.zc - q2.zc; });
+    var isNear = {};
+    if (hv) { isNear[hv.id] = 1; for (i = 0; i < hv.adj.length; i++) isNear[hv.adj[i].id] = 1; }
+    for (i = 0; i < order.length; i++) {
+      n = order[i];
+      if (n.sx < -40 || n.sy < -40 || n.sx > W + 40 || n.sy > H + 40) continue;
+      var hh = hl[n.id], col = n.color, r = n.r, f = 0.5 + 0.5 * n.df, faded = hv && !isNear[n.id] ? 1 - 0.85 * hAmt : 1;
+      var ou = n.loose && !n.ghost && !hh ? n.orbit.u : 0;                       // an orbiting note keeps a glow for the tokens spent on it
+      if (hh || ou > 0.02) {
+        // Activity only: a small soft halo behind a crisp dot, capped in size and brightness.
+        var gc = hh ? hh.c : SHADES[0], gs = hh ? hh.s : 0.45 * ou, gu = hh ? hh.u : ou, isCur = hh && hh.cur, thk = isCur && hh.chat.phase === "thinking";
+        var gb = thk ? 0.5 + 0.5 * Math.sin(t / 1900) : pulse;
+        var ga = (isCur ? (thk ? 0.3 + 0.2 * gb : 0.6 + 0.2 * gb) * hh.chat.str : 0.55 * gs) * (0.7 + 0.55 * gu) * faded;
+        var gr2 = Math.min(52, (r + (isCur ? 16 + 4 * gb : 6 + 8 * gs)) * (0.75 + 0.45 * gu));
+        if (ga > 0.015) {
+          var gg = ctx.createRadialGradient(n.sx, n.sy, r * 0.6, n.sx, n.sy, gr2);
+          gg.addColorStop(0, rgba(gc, Math.min(0.85, ga))); gg.addColorStop(0.45, rgba(gc, Math.min(0.85, ga) * 0.25)); gg.addColorStop(1, rgba(gc, 0));
+          ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(n.sx, n.sy, gr2, 0, 6.283); ctx.fill();
+        }
+        col = mixc(col, gc, Math.min(1, gs * 1.1)); f = Math.max(f, 0.5 + 0.5 * gs); if (isCur && !thk) r += 0.6 + 0.6 * pulse;
+      }
+      f *= faded * (winOpen ? 0.8 : 1);
+      if (n.ghost) { if (n.ga < 0.02) continue; f *= 0.6 * n.ga; }
+      if (n === hv) { col = mixc(col, HOVER, hAmt); f = f + (1 - f) * hAmt; }
+      ctx.fillStyle = rgb(col, f);
+      ctx.beginPath(); ctx.arc(n.sx, n.sy, Math.max(0.8, r), 0, 6.283); ctx.fill();
+    }
+    // Chat cores: a bright core (purple for Claude, green for Codex), larger than ordinary dots, with the chat's short
+    // name below and, for a live chat, its tool's name in smaller type under that.
+    // A core grows a little (up to 30%) with what its chat has written, so a long chat reads as the larger body.
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    for (var key in cores) {
+      var kc = cores[key], cc = kc.chat, cs = cc ? cc.str : 1, thinking = cc && cc.phase === "thinking";
+      var kr = kc.r * (thinking ? 1 + 0.22 * (0.5 + 0.5 * Math.sin(t / 1500)) : 1) * (cc && cc.tok && cc.tok.new ? 1 + 0.3 * Math.min(1, Math.log(1 + cc.tok.new / 1000) / Math.log(2000)) : 1), ka = kc.a * (cc && cc.kind === "live" ? cs : 0.45 + 0.55 * cs) * (hv ? 1 - 0.6 * hAmt : 1); if (kc === hvCoreLast) ka = Math.min(1, ka + 0.5 * coreAmt);
+      var cg = ctx.createRadialGradient(kc.sx, kc.sy, kr * 0.5, kc.sx, kc.sy, kr * 3.4);
+      cg.addColorStop(0, rgba(kc.shade, 0.7 * ka)); cg.addColorStop(0.4, rgba(kc.shade, 0.2 * ka)); cg.addColorStop(1, rgba(kc.shade, 0));
+      ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(kc.sx, kc.sy, kr * 3.4, 0, 6.283); ctx.fill();
+      ctx.fillStyle = rgba(mixc(kc.shade, [255, 255, 255], 0.4), ka); ctx.beginPath(); ctx.arc(kc.sx, kc.sy, kr, 0, 6.283); ctx.fill();
+      ctx.font = '12px "Segoe UI", system-ui, sans-serif'; ctx.fillStyle = rgba(mixc(kc.shade, [230, 230, 240], 0.5), 0.9 * ka); ctx.fillText(kc.name, kc.sx, kc.sy + kr + 7);
+      if (cc && cc.kind === "live" && cc.tool) { ctx.font = '10px "Segoe UI", system-ui, sans-serif'; ctx.fillStyle = rgba(mixc(kc.shade, [230, 230, 240], 0.3), 0.6 * ka); ctx.fillText(cc.tool, kc.sx, kc.sy + kr + 22); }
+    }
+    // Labels: the hovered note, the note each chat is using, and more names when zoomed in close.
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    var placed = [];
+    function label(n, size, al, sub) {
+      ctx.font = size + 'px "Segoe UI", system-ui, sans-serif';
+      var tw = ctx.measureText(n.id).width, bx = n.sx - tw / 2 - 3, by = n.sy + n.r + 6, k;
+      for (k = 0; k < placed.length; k++) { var q = placed[k]; if (bx < q[2] && bx + tw + 6 > q[0] && by < q[3] && by + size + 4 > q[1]) return; }
+      placed.push([bx, by, bx + tw + 6, by + size + 4]);
+      ctx.fillStyle = rgb([214, 217, 222], al); ctx.fillText(n.id, n.sx, by);
+      if (sub) { ctx.font = '11px "Segoe UI", system-ui, sans-serif'; ctx.fillStyle = rgb([120, 126, 135], al); ctx.fillText(sub, n.sx, by + size + 5); }
+    }
+    if (hv && hAmt > 0.05) label(hv, 13, hAmt, hv.ghost ? "" : est[hv.id] > 0 ? "about " + short(est[hv.id]) + " tokens read today" : "not read today");
+    // Hovered chat core: today's tokens of that chat, from the transcript count. Cloud chats have none on this PC.
+    if (hvCoreLast && coreAmt > 0.05 && cores[hvCoreLast.chat ? hvCoreLast.chat.key : ""] === hvCoreLast) {
+      var hk = hvCoreLast, hcC = hk.chat, tk2 = hcC.tok, hy = hk.sy + hk.r + 24, lines2;
+      if (hcC.kind === "live" && tk2) lines2 = [["new today  " + tk2.new.toLocaleString("en-US"), [214, 217, 222]], ["re-read from cache  " + tk2.cr.toLocaleString("en-US") + "   \u00b7   " + tk2.n + " replies", [120, 126, 135]]];
+      else lines2 = [[hcC.kind === "cloud" ? "tokens not known on this PC" : "no token count for this", [120, 126, 135]]];
+      ctx.font = '11px "Segoe UI", system-ui, sans-serif';
+      for (var li = 0; li < lines2.length; li++) { ctx.fillStyle = rgb(lines2[li][1], coreAmt); ctx.fillText(lines2[li][0], hk.sx, hy + li * 15); }
+    }
+    if (!hv || hAmt < 0.5) chats.forEach(function (c) { if (c.cur && hl[c.cur.id] && c.cur !== hv) label(c.cur, 13, 0.9 * (0.5 + 0.5 * c.str) * calm); });
+    if (zoom > 1.6 && !hAmt) {
+      var close = order.filter(function (n2) { return n2.r > 5 && n2.df > 0.45 && n2.sx > 0 && n2.sy > 0 && n2.sx < W && n2.sy < H; }).sort(function (p4, q4) { return q4.r - p4.r; }).slice(0, 30);
+      close.forEach(function (n2) { label(n2, 11, Math.min(0.75, (zoom - 1.6) * 0.9) * (0.5 + 0.5 * n2.df)); });
+    }
+  }
+
+  function frame(t) {
+    requestAnimationFrame(frame);
+    var dt = Math.min(100, Math.max(0, t - lastT)); lastT = t;   // clamped, so a long pause or sleep cannot throw it
+    if ((spinning || dragNode) && performance.now() - mouseAt > 6000) endDrag();   // a lost release never sticks
+    update(t);
+    camera(dt);
+    moveDrag();
+    step(t);
+    drift(dt);
+    moveCores();
+    project();
+    findHover(t);
+    draw(t);
+  }
+
+  // ---------- clock and system usage ----------
+  function clock() { $("clock").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+  clock(); setInterval(clock, 5000);
+
+  // Lively calls this about once a second with the PC's CPU, GPU and memory figures.
+  // A value that is missing is left out, and the rows are cleared if the figures stop coming.
+  var sysAt = 0, sysShown = 0;
+  window.livelySystemInformation = function (data) {
+    var o; try { o = typeof data === "string" ? JSON.parse(data) : data; } catch (e) { return; }
+    if (!o) return;
+    sysAt = performance.now();
+    if (sysAt - sysShown < 1900) return;
+    sysShown = sysAt;
+    function pct(v) { return typeof v === "number" && isFinite(v) && v >= 0 && v <= 100 ? Math.round(v) : null; }
+    var ram = null;
+    if (typeof o.TotalRam === "number" && o.TotalRam > 0 && typeof o.CurrentRamAvail === "number") ram = pct((1 - o.CurrentRamAvail / o.TotalRam) * 100);
+    var vals = [["cpu", pct(o.CurrentCpu)], ["gpu", pct(o.CurrentGpu3D)], ["ram", ram]], box = $("usage");
+    vals.forEach(function (v) {
+      var row = $("u_" + v[0]);
+      if (v[1] === null) { if (row) row.remove(); return; }
+      if (!row) {
+        row = document.createElement("div"); row.className = "row"; row.id = "u_" + v[0];
+        var lab = document.createElement("span"); lab.textContent = v[0];
+        var bar = document.createElement("span"); bar.className = "bar"; bar.appendChild(document.createElement("i"));
+        var num = document.createElement("span"); num.className = "num";
+        row.appendChild(lab); row.appendChild(bar); row.appendChild(num); box.appendChild(row);
+      }
+      row.querySelector("i").style.width = v[1] * 0.7 + "px"; row.querySelector(".num").textContent = v[1];
+    });
+  };
+  setInterval(function () { if (sysAt && performance.now() - sysAt > 6000) { $("usage").textContent = ""; sysAt = 0; } }, 2000);
+
+  function reload() {
+    var s = document.createElement("script");
+    s.src = "graph-data.js?t=" + Date.now();
+    s.onload = function () { if (view === "vault") apply(window.GRAPH); s.remove(); };
+    s.onerror = function () { s.remove(); };
+    document.head.appendChild(s);
+  }
+  function reloadLive() {
+    var s = document.createElement("script");
+    s.src = "live-data.js?t=" + Date.now();
+    s.onload = function () { if (window.LIVE && window.LIVE.generated !== liveStamp) { liveData = window.LIVE; liveStamp = liveData.generated; } s.remove(); };
+    s.onerror = function () { s.remove(); };
+    document.head.appendChild(s);
+  }
+
+  // ---------- light and dark, and the view switcher ----------
+  function setTheme(light) { document.body.classList.toggle("light", light); store("light", light ? "1" : "0"); }
+  setTheme(store("light") === "1");
+  $("theme").addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); setTheme(!document.body.classList.contains("light")); });
+  // Views are pluggable: a name, the data file its local script writes, and how to turn that into dots and links.
+  function logW(v, lo, hi) { return Math.max(0.05, Math.min(1, Math.log(Math.max(v, lo) / lo) / Math.log(hi / lo))); }
+  var VIEWS = {
+    vault: { label: "Vault", graph: function () { return window.GRAPH; } },
+    pc: { label: "This PC", file: "pc-data.js", graph: function () {
+      var ps = (window.PC && window.PC.programs) || [], g = { nodes: [{ id: "This PC", g: "top", w: 0.5 }], links: [] };
+      ps.forEach(function (p, i) { g.nodes.push({ id: p.n, g: "Sources", w: logW(p.io, 2000, 5e7) }); g.links.push([0, i + 1]); });
+      return g; }, empty: "No program is reading or writing right now" },
+    codex: { label: "Codex", file: "codex-data.js", graph: function () {
+      var d = window.CODEX || {}, g = { nodes: [], links: [] }, now = Date.now() / 1000;
+      (d.sessions || []).forEach(function (s, k) {
+        var at = g.nodes.length; g.nodes.push({ id: "Codex \u00B7 " + s.name + (k ? " " + (k + 1) : ""), g: "top", w: 0.9 });
+        (s.files || []).forEach(function (f) { g.links.push([at, g.nodes.length]); g.nodes.push({ id: f.n + (k ? " (" + (k + 1) + ")" : ""), g: "Sources", w: Math.max(0.08, 1 - (now - f.t) / 900) }); });
+      });
+      return g; }, empty: function () { var d = window.CODEX || {}; return d.found === false ? "No Codex data on this PC" : "No Codex activity on this PC right now" + (d.lastDay ? " (last session " + d.lastDay + ")" : ""); } }
+  };
+  var view = VIEWS[store("view")] ? store("view") : "vault";
+  function showView() {
+    var v = VIEWS[view], g = v.graph() || { nodes: [], links: [] };
+    // while only the figures change, the dots stay as they are; a new set of names morphs the network
+    var ids = g.nodes.map(function (n) { return n.id; }).join("|");
+    if (view !== "vault" && ids === showView.ids) g.nodes.forEach(function (n) { if (byId[n.id]) byId[n.id].w = n.w; }); else { sig = ""; apply(g); }
+    showView.ids = view === "vault" ? null : ids;
+    $("viewName").textContent = view === "vault" ? "" : v.label;
+    var m = $("msg"), txt = g.nodes.length > 1 || view === "vault" ? "" : (typeof v.empty === "function" ? v.empty() : v.empty);
+    m.textContent = txt; m.style.display = txt ? "block" : "none";
+  }
+  function loadView() {
+    var v = VIEWS[view]; if (!v.file) return;
+    var s = document.createElement("script"); s.src = v.file + "?t=" + Date.now();
+    s.onload = function () { s.remove(); if (VIEWS[view] === v) showView(); }; s.onerror = function () { s.remove(); showView(); };
+    document.head.appendChild(s);
+  }
+  Object.keys(VIEWS).forEach(function (k) {
+    var d = document.createElement("div"); d.textContent = VIEWS[k].label;
+    d.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); view = k; store("view", k); $("viewMenu").style.display = "none"; infoKey = ""; showView(); loadView(); });
+    $("viewMenu").appendChild(d);
+  });
+  $("viewBtn").addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); var m = $("viewMenu"); m.style.display = m.style.display === "block" ? "none" : "block"; });
+  setInterval(loadView, 3000);
+
+  apply(window.GRAPH);
+  if (view !== "vault") { showView(); loadView(); }
+  // Work out how large the settled cloud will be, then start again as a small tangled ball and let it
+  // burst open and unfold on screen.
+  (function () {
+    var w, r = 1, keep = main.map(function (n) { return [n.x, n.y, n.z]; });
+    alpha = 1; for (w = 0; w < 300; w++) step(0);
+    main.forEach(function (n) { var d = n.x * n.x + n.y * n.y + n.z * n.z; if (d > r) r = d; });
+    Rm = Math.max(120, Math.sqrt(r));
+    main.forEach(function (n, i) { n.x = keep[i][0]; n.y = keep[i][1]; n.z = keep[i][2]; n.vx = n.vy = n.vz = 0; });
+    alpha = 1; holdRm = performance.now() + 9000;
+  })();
+  project();
+  // A handle for testing in a browser. test() adds temporary data in memory only; nothing is written anywhere.
+  window.__vault = {
+    nodes: function () { return nodes; },
+    state: function () { return { hover: hv && hv.id, hAmt: hAmt, spinning: spinning, drag: dragNode && dragNode.id, zoom: zoom, alpha: alpha, Rm: Rm, win: winOpen, note: noteId, media: mediaAt,
+      chats: chats.map(function (c) { return [c.kind, c.short, c.text, c.cur && c.cur.id, c.items.length]; }), pulses: pulses.length, rings: rings.length, cores: Object.keys(cores).length, orbits: orbits.map(function (o) { return [o.key, +o.u.toFixed(2), +(6.283 / o.speed).toFixed(0)]; }),
+      loose: loose.map(function (n) { return [n.id, +n.e.toFixed(2)]; }), waves: waves.length }; },
+    view: function () { return view; },
+    test: function (fn) { return fn({ recent: recent, setRecent: function (r) { recent = r; }, est: est, orbits: orbits, byId: byId }); }
+  };
+  requestAnimationFrame(frame);
+  setInterval(reload, 30000);
+  reloadLive();
+  setInterval(reloadLive, 1500);
+})();
+</script>
+</body>
+</html>

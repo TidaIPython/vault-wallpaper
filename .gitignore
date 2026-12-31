@@ -1,0 +1,9 @@
+# Written by the scripts while the wallpaper runs; never part of the repo
+wallpaper/*-data.js
+wallpaper/settings.json
+wallpaper/wallpaper-sessions.txt
+wallpaper/wheel-off.txt
+wallpaper/outputs-cache/
+wallpaper/backup-*/
+Thumbs.db
+desktop.ini

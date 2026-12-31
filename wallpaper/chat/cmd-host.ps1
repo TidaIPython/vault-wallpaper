@@ -1,0 +1,334 @@
+# The wallpaper's live chat as a real command window: a new cmd window running Claude Code, or Codex (OpenAI's command
+# line tool, -Tool codex), in the vault, its frame removed and set into a small borderless host where the wallpaper's
+# chat panel is, kept behind all other windows. Started by a click on the panel's "claude" or "codex" line
+# (wheel-helper.ps1) or by double-clicking "Claude in cmd on wallpaper.vbs" or "Codex in cmd on wallpaper.vbs".
+# A click on a chat's core in the graph passes that chat's id: a small chat that is not running is carried on
+# (claude --resume); a large one, a running one or a cloud one gets a fresh chat in the same folder.
+# Without a chat id (the panel's line, the .vbs) it carries on the newest chat in the vault under the same rule, because
+# a fresh chat spends about 65,000 tokens on its first turn before it has read a single note (measured 2026-12-30), so
+# a chat under the limit is cheaper to carry on than to start over; otherwise it starts a fresh chat in the vault.
+# Started again while open, it brings the window back instead of opening a second one. The X ends that chat.
+# It only places and colours the window, and reads only the end of that one transcript for its folder and size.
+# It logs and sends nothing, presses and types nothing, opens no port.
+param([string]$Session = '', [string]$Tool = 'claude',   # Tool: claude (Claude Code) or codex (OpenAI's Codex)
+      [switch]$DryRun)                                     # testing only: say what would be opened, open nothing
+$ErrorActionPreference = 'Stop'
+if ($Tool -ne 'codex') { $Tool = 'claude' }
+$LargeTokens = 100000     # a chat whose context was at least this many tokens counts as large and gets a fresh one
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$wall = Split-Path -Parent $here
+$vault = Split-Path -Parent $wall
+$flag = Join-Path $wall 'window-data.js'
+# The vault's name for the window's title, from settings.json beside the page when there is one.
+$settings = $null; $sf = Join-Path $wall 'settings.json'
+if (Test-Path -LiteralPath $sf) { try { $settings = Get-Content -LiteralPath $sf -Raw | ConvertFrom-Json } catch { } }
+$vaultName = [string]$settings.vaultName; if (-not $vaultName) { $vaultName = Split-Path -Leaf $vault }
+# One window at a time. Started again for the same tool, it brings the open window back (unfolded, with the focus);
+# for the other tool, the open window is asked to close and this one takes its place.
+$mine = $DryRun
+if (-not $DryRun) { $evt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', 'Local\VaultWallpaperCmdShow', [ref]$mine) }
+$closeEvt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', 'Local\VaultWallpaperCmdClose')
+if (-not $mine) {
+    $openTool = 'claude'; try { if ((Get-Content -LiteralPath $flag -Raw) -match 'tool:\s*"(\w+)"') { $openTool = $Matches[1] } } catch { }
+    if ($openTool -eq $Tool) { [void]$evt.Set(); exit 0 }
+    [void]$closeEvt.Set(); $evt.Close()
+    for ($w = 0; $w -lt 50 -and -not $mine; $w++) { Start-Sleep -Milliseconds 100; $evt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', 'Local\VaultWallpaperCmdShow', [ref]$mine); if (-not $mine) { $evt.Close() } }
+    if (-not $mine) { exit 0 }
+}
+[void]$closeEvt.WaitOne(0)      # a request left over from before is not for this window
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing @"
+using System; using System.Runtime.InteropServices; using System.Windows.Forms;
+public class CmdForm : Form {
+  protected override bool ShowWithoutActivation { get { return true; } }
+  protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x80; return p; } }   // no taskbar or Alt+Tab entry
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern uint GetDpiForSystem();
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint f);
+  [DllImport("user32.dll")] public static extern IntPtr SetParent(IntPtr c, IntPtr p);
+  [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int i, int v);
+  [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool r);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] static extern IntPtr SetFocus(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetFocus();
+  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr pid);
+  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  // Gives the keyboard to the console. It belongs to another process, and Windows refuses SetFocus on another
+  // thread's window unless the two threads' input is joined for the moment; without this every hand-over failed and
+  // typing went to the heading until the window was closed and opened again.
+  public static void FocusChild(IntPtr h) {
+    if (h == IntPtr.Zero) return;
+    uint me = GetCurrentThreadId(), other = GetWindowThreadProcessId(h, IntPtr.Zero);
+    bool joined = other != me && AttachThreadInput(me, other, true);
+    SetFocus(h);
+    if (joined) AttachThreadInput(me, other, false);
+  }
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
+  [DllImport("kernel32.dll")] static extern bool FreeConsole();
+  [DllImport("kernel32.dll")] static extern bool AttachConsole(uint pid);
+  [DllImport("kernel32.dll")] static extern IntPtr GetConsoleWindow();
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateFile(string n, uint a, uint s, IntPtr sa, uint c, uint f, IntPtr t);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [StructLayout(LayoutKind.Sequential)] struct COORD { public short X, Y; }
+  [StructLayout(LayoutKind.Sequential)] struct RECT16 { public short L, T, R, B; }
+  [StructLayout(LayoutKind.Sequential)] struct INFOEX { public uint cb; public COORD size, cursor; public ushort attr; public RECT16 win; public COORD max; public ushort popup; public bool full;
+    [MarshalAs(UnmanagedType.ByValArray, SizeConst = 16)] public uint[] table; }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct FONTEX { public uint cb, index; public COORD size; public uint family, weight;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string face; }
+  [DllImport("kernel32.dll")] static extern bool GetConsoleScreenBufferInfoEx(IntPtr h, ref INFOEX i);
+  [DllImport("kernel32.dll")] static extern bool SetConsoleScreenBufferInfoEx(IntPtr h, ref INFOEX i);
+  [DllImport("kernel32.dll")] static extern bool SetCurrentConsoleFontEx(IntPtr h, bool max, ref FONTEX f);
+  // Joins the new window's console for a moment to give it the wallpaper's colours and font, and returns its window.
+  public static IntPtr Style(uint pid, uint[] colours, string face, short px) {
+    FreeConsole();
+    if (!AttachConsole(pid)) return IntPtr.Zero;
+    IntPtr win = GetConsoleWindow();
+    IntPtr o = CreateFile("CONOUT$", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+    if (o != (IntPtr)(-1)) {
+      var i = new INFOEX(); i.cb = (uint)Marshal.SizeOf(typeof(INFOEX));
+      if (GetConsoleScreenBufferInfoEx(o, ref i)) { i.table = colours; i.attr = 0x07; i.popup = 0x87; i.win.R++; i.win.B++; SetConsoleScreenBufferInfoEx(o, ref i); }
+      var f = new FONTEX(); f.cb = (uint)Marshal.SizeOf(typeof(FONTEX)); f.size.Y = px; f.family = 54; f.weight = 400; f.face = face;
+      SetCurrentConsoleFontEx(o, false, ref f);
+      CloseHandle(o);
+    }
+    FreeConsole();
+    return win;
+  }
+}
+"@
+[void][CmdForm]::SetProcessDPIAware()
+$scale = [CmdForm]::GetDpiForSystem() / 96.0
+
+# The wallpaper's near-black and greys in the slots cmd uses for its background and text; the rest muted to match.
+function C([int]$r, [int]$g, [int]$b) { [uint32]($r + 256 * $g + 65536 * $b) }
+$colours = [uint32[]]@(
+    (C 11 12 15), (C 70 96 150), (C 86 140 104), (C 78 140 150), (C 170 80 84), (C 138 92 245), (C 180 150 90), (C 200 204 211),
+    (C 86 91 99), (C 120 150 210), (C 130 190 140), (C 120 190 200), (C 225 120 120), (C 167 139 250), (C 220 200 130), (C 232 234 238))
+
+$screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$head = [int](22 * $scale); $w = [int](525 * $scale); $h = [int](560 * $scale) + $head      # as wide as the page's right-hand panels (#right)
+$form = New-Object CmdForm
+$form.FormBorderStyle = 'None'; $form.ShowInTaskbar = $false; $form.StartPosition = 'Manual'
+$form.BackColor = [System.Drawing.Color]::FromArgb(11, 12, 15)
+$form.SetBounds($screen.Right - [int]((24 + 525) * $scale), $screen.Bottom - [int](72 * $scale) - $h, $w, $h)
+$font = New-Object System.Drawing.Font('Segoe UI', 7.5)
+function New-Label([string]$text, [int]$x, [int]$width) {
+    $l = New-Object System.Windows.Forms.Label
+    $l.Text = $text; $l.Font = $font; $l.ForeColor = [System.Drawing.Color]::FromArgb(138, 144, 153)
+    $l.SetBounds($x, 0, $width, $head); $l.TextAlign = 'MiddleLeft'; $form.Controls.Add($l); return $l
+}
+$title = New-Label '' 0 ($w - [int](60 * $scale))       # filled in once the folder is known
+$fold = New-Label ([string][char]0x2212) ($w - [int](52 * $scale)) ([int](24 * $scale)); $fold.Cursor = 'Hand'
+$shut = New-Label ([string][char]0x00D7) ($w - [int](24 * $scale)) ([int](24 * $scale)); $shut.Cursor = 'Hand'
+# one hairline under the heading, like the wallpaper's own panels
+$rule = New-Object System.Windows.Forms.Panel; $rule.BackColor = [System.Drawing.Color]::FromArgb(31, 34, 39); $rule.SetBounds(0, $head - 1, $w, 1); $form.Controls.Add($rule)
+$body = New-Object System.Windows.Forms.Panel
+$body.BackColor = $form.BackColor; $body.SetBounds(0, $head + [int](4 * $scale), $w, $h - $head - [int](4 * $scale))
+$form.Controls.Add($body)
+
+# Which folder, and fresh or carried on. Without a chat id the newest chat in the vault is looked at instead.
+$projects = Join-Path $env:USERPROFILE '.claude\projects'
+function Read-Part([string]$path, [int]$bytes, [bool]$end) {
+    # the first or last part of a transcript, read while Claude Code may still be writing it
+    try {
+        $fs = [System.IO.File]::Open($path, 'Open', 'Read', 'ReadWrite'); $n = [int][Math]::Min($fs.Length, $bytes)
+        if ($end) { [void]$fs.Seek(-$n, 'End') }
+        $buf = New-Object byte[] $n; [void]$fs.Read($buf, 0, $n); $fs.Close(); return [System.Text.Encoding]::UTF8.GetString($buf)
+    } catch { return '' }
+}
+function Test-Running([string]$id, $file) {
+    # Claude Code keeps one small file per running chat in ~\.claude\sessions, named by its process id. If that folder
+    # is there, a chat runs when such a file names it and its process is alive; without the folder, a transcript
+    # written in the last 3 minutes counts as running.
+    $sdir = Join-Path $env:USERPROFILE '.claude\sessions'
+    if (Test-Path -LiteralPath $sdir) {
+        foreach ($sf in Get-ChildItem -LiteralPath $sdir -Filter '*.json' -ErrorAction SilentlyContinue) {
+            $txt = Read-Part $sf.FullName 4000 $false
+            if ($txt -notmatch ('"sessionId":"' + [regex]::Escape($id) + '"')) { continue }
+            $pm = [regex]::Match($txt, '"pid":(\d+)')
+            if ($pm.Success -and (Get-Process -Id ([int]$pm.Groups[1].Value) -ErrorAction SilentlyContinue)) { return $true }
+        }
+        return $false
+    }
+    return ((Get-Date) - $file.LastWriteTime).TotalMinutes -lt 3
+}
+$dir = $vault; $resume = ''; $what = 'fresh'; $file = $null; $run = ''
+$isId = $Session -match '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+$codexDir = Join-Path $env:USERPROFILE '.codex\sessions'
+function Get-CodexCwd([string]$head) { $m = [regex]::Match($head, '"cwd":"((?:[^"\\]|\\.)*)"'); if ($m.Success) { return ($m.Groups[1].Value -replace '\\\\', '\') }; return '' }
+if ($Tool -eq 'codex') {
+    # Codex: "codex" on the path, or the one inside the Codex desktop app (put on the path for the window). Its threads
+    # are rollout files under ~\.codex\sessions, one per thread, whose first lines name the folder it was started in.
+    # A thread written in the last 3 minutes counts as running.
+    $exe = $null
+    if (Get-Command codex -ErrorAction SilentlyContinue) { $exe = 'codex' }
+    else { try { $loc = (Get-AppxPackage -Name OpenAI.Codex -ErrorAction SilentlyContinue | Select-Object -First 1).InstallLocation; if ($loc -and (Test-Path -LiteralPath (Join-Path $loc 'app\resources\codex.exe'))) { $env:Path = (Join-Path $loc 'app\resources') + ';' + $env:Path; $exe = 'codex' } } catch { } }
+    if ($isId) { $file = Get-ChildItem -Path $codexDir -Filter "*$Session.jsonl" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 }
+    elseif (Test-Path -LiteralPath $codexDir) {
+        foreach ($f in (Get-ChildItem -Path $codexDir -Filter 'rollout-*.jsonl' -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 60)) {
+            $idm = [regex]::Match($f.BaseName, '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$'); if (-not $idm.Success) { continue }
+            $head = Read-Part $f.FullName 8000 $false
+            if ($head -match '"thread_source":"(?!user")') { continue }                      # Codex's own review threads are not chats
+            if ((Get-CodexCwd $head).TrimEnd('\').ToLowerInvariant() -ne $vault.TrimEnd('\').ToLowerInvariant()) { continue }
+            if (((Get-Date) - $f.LastWriteTime).TotalMinutes -lt 3) { continue }
+            $file = $f; $Session = $idm.Groups[1].Value; break
+        }
+    }
+    if ($file) {
+        if ($isId) { $c = Get-CodexCwd (Read-Part $file.FullName 8000 $false); if ($c -and (Test-Path -LiteralPath $c -PathType Container)) { $dir = $c } }
+        $tail = Read-Part $file.FullName 400000 $true
+        $u = [regex]::Matches($tail, '"type":"token_usage_record".{0,400}?"usage":\{[^}]*\}'); $ctx = 0
+        if ($u.Count) { $v = [regex]::Match($u[$u.Count - 1].Value, '"input_tokens":(\d+)'); if ($v.Success) { $ctx = [int64]$v.Groups[1].Value } }
+        if ($ctx -lt $LargeTokens -and ((Get-Date) - $file.LastWriteTime).TotalMinutes -ge 3) { $resume = " resume $Session"; $what = 'carried on' }
+    }
+    if ($exe) { $run = 'codex' + $resume } else { $run = 'echo Codex is not installed. Install the Codex app from OpenAI, or run:  npm install -g @openai/codex' }
+}
+elseif ($isId) {
+    $file = Get-ChildItem -Path $projects -Filter "$Session.jsonl" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+} else {
+    # the newest chat started in the vault that is not running now
+    $vdir = Join-Path $projects ($vault -replace '[^A-Za-z0-9]', '-')
+    foreach ($f in (Get-ChildItem -LiteralPath $vdir -Filter '*.jsonl' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 8)) {
+        if ($f.BaseName -notmatch '^[0-9a-f-]{36}$') { continue }
+        if (Test-Running $f.BaseName $f) { continue }
+        $file = $f; $Session = $f.BaseName; break
+    }
+}
+if ($file -and $Tool -eq 'claude') {
+    $tail = Read-Part $file.FullName 400000 $true
+    $top = Read-Part $file.FullName 200000 $false
+    # the folder the chat was started in (it can move about later), from the start of the transcript
+    if ($isId) {
+        $m = [regex]::Match($top + $tail, '"cwd":"((?:[^"\\]|\\.)*)"')
+        if ($m.Success) { $c = $m.Groups[1].Value -replace '\\\\', '\'; if (Test-Path -LiteralPath $c -PathType Container) { $dir = $c } }
+    }
+    $u = [regex]::Matches($tail, '"usage":\{[^}]*\}'); $ctx = 0
+    if ($u.Count) { foreach ($k in 'input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens') { $v = [regex]::Match($u[$u.Count - 1].Value, '"' + $k + '":(\d+)'); if ($v.Success) { $ctx += [int64]$v.Groups[1].Value } } }
+    if ($ctx -lt $LargeTokens -and -not (Test-Running $Session $file)) { $resume = " --resume $Session"; $what = 'carried on' }
+}
+if ($Tool -eq 'claude') { $run = 'claude' + $resume }
+# A plain console window (conhost), never a terminal tab, so it can be set into the panel.
+# The folder is given as the window's starting folder, so no path has to survive being quoted twice.
+$cmdLine = '/k "title ' + $vaultName + ' ' + $Tool + ' & ' + $run + '"'
+$dot = '  ' + [char]0x00B7 + '  '; $title.Text = 'LIVE CHAT' + $dot + $Tool.ToUpper() + $dot + $what.ToUpper() + $dot + (Split-Path -Leaf $dir).ToUpper()
+if ($DryRun) { Write-Output ("heading: " + $title.Text); Write-Output ("folder:  " + $dir); Write-Output ("cmd:     " + $cmdLine); Write-Output ("file:    " + $(if ($file) { $file.FullName } else { '(none)' })); exit 0 }
+$con = Start-Process -FilePath "$env:SystemRoot\System32\conhost.exe" -ArgumentList ("$env:SystemRoot\System32\cmd.exe " + $cmdLine) -WorkingDirectory $dir -WindowStyle Hidden -PassThru
+$script:hwnd = [IntPtr]::Zero
+$script:cmdPid = 0
+function Set-Inside {
+    # The console's scroll bar is pushed just past the panel's right edge, so only the text area shows.
+    $bar = [CmdForm]::GetSystemMetrics(2)
+    if ($script:hwnd -ne [IntPtr]::Zero) { [void][CmdForm]::MoveWindow($script:hwnd, 0, 0, $body.Width + $bar, $body.Height, $true) }
+}
+function Find-Console {
+    if ($script:cmdPid -eq 0) {
+        $c = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($con.Id) AND Name='cmd.exe'" -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $c) { return }
+        $script:cmdPid = [uint32]$c.ProcessId
+    }
+    $hw = [CmdForm]::Style($script:cmdPid, $colours, 'Cascadia Mono', [int16](15 * $scale))
+    if ($hw -eq [IntPtr]::Zero) { return }
+    $style = [CmdForm]::GetWindowLong($hw, -16)
+    $style = ($style -band (-bnot 0x00CF0000)) -bor 0x40000000          # no caption, frame or buttons; a child of the panel
+    [void][CmdForm]::SetWindowLong($hw, -16, $style)
+    [void][CmdForm]::SetParent($hw, $body.Handle)
+    $script:hwnd = $hw
+    Set-Inside
+    [void][CmdForm]::ShowWindow($hw, 5)
+}
+
+function Set-Flag { $open = 'true'; if ($script:folded) { $open = 'false' }; try { [System.IO.File]::WriteAllText($flag, "window.CLAUDEWIN = { open: $open, host: true, cmd: true, tool: `"$Tool`" };") } catch { } }
+$script:folded = $false
+# Folded, it collapses sideways into a thin tab at the right edge with its name running down it, like the
+# wallpaper's own panels; a click on the tab opens it again. The console is never hidden (a hidden console came back
+# broken): the tab only covers it, and on opening the console is nudged in size so it redraws everything.
+$tabW = [int](16 * $scale); $tabH = [int](120 * $scale)
+$side = New-Object System.Windows.Forms.Panel
+$side.BackColor = $form.BackColor; $side.SetBounds(0, 0, $w, $h); $side.Visible = $false; $side.Cursor = 'Hand'
+$side.add_Paint({ param($sender, $e)
+    $g = $e.Graphics; $g.TextRenderingHint = 'ClearTypeGridFit'
+    $g.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(31, 34, 39))), 0, 0, 1, $tabH)
+    $g.TranslateTransform([single]($tabW - 1), [single](8 * $scale)); $g.RotateTransform(90)
+    $g.DrawString('LIVE CHAT', $font, (New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(111, 117, 126))), 0, 0)
+})
+$form.Controls.Add($side)
+function Set-Fold([bool]$f) {
+    $script:folded = $f
+    $right = $screen.Right - [int](24 * $scale); $bottom = $screen.Bottom - [int](72 * $scale)
+    if ($f) { $side.Visible = $true; $side.BringToFront(); $form.SetBounds($right - $tabW, $bottom - $tabH, $tabW, $tabH) }
+    else { $form.SetBounds($right - $w, $bottom - $h, $w, $h); $side.Visible = $false }
+    Set-Flag
+    if (-not $f -and $script:hwnd -ne [IntPtr]::Zero) {
+        $bar = [CmdForm]::GetSystemMetrics(2)
+        [void][CmdForm]::MoveWindow($script:hwnd, 0, 0, $body.Width + $bar - 1, $body.Height - 1, $true); Set-Inside
+        [CmdForm]::FocusChild($script:hwnd)
+    }
+}
+$side.add_Click({ Set-Fold $false })
+$fold.add_Click({ Set-Fold (-not $script:folded) })
+$shut.add_Click({ $form.Close() })
+$body.add_Click({ if ($script:hwnd -ne [IntPtr]::Zero) { [CmdForm]::FocusChild($script:hwnd) } })
+# Clicked back into after another window had the focus, the console gets the keyboard again by itself (before, the
+# focus landed on the heading, so typing went nowhere until the window was closed and opened again).
+$form.add_Activated({ if ($script:hwnd -ne [IntPtr]::Zero) { [CmdForm]::FocusChild($script:hwnd) } })
+
+$script:tries = 0
+# Tokens of the chat in this window, in its heading: how full its context is and how much it has written. Read from
+# its own transcript (the new one in this folder's project, or the one carried on), a few seconds at a time, from where
+# the last read stopped. The figures are what Claude Code logged; nothing else is read from the lines.
+$baseText = $title.Text
+$projDir = Join-Path $env:USERPROFILE ('.claude\projects\' + ($dir -replace '[^A-Za-z0-9]', '-'))
+$script:tFile = $null; $script:tOff = [int64]0; $script:ctxTok = 0; $script:outByMsg = @{}; $script:tTick = 0
+$startedAt = Get-Date
+if ($resume) { $script:tFile = $file }
+function Short([int64]$n) { if ($n -ge 1000000) { return ('{0:0.0}M' -f ($n / 1e6)) }; if ($n -ge 1000) { return ('{0:0}k' -f ($n / 1e3)) }; return [string]$n }
+function Update-Tokens {
+    if (-not $script:tFile) {
+        if ($Tool -eq 'codex') { $script:tFile = Get-ChildItem -Path $codexDir -Filter 'rollout-*.jsonl' -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -ge $startedAt.AddSeconds(-5) } | Sort-Object CreationTime | Select-Object -First 1 }
+        else { $script:tFile = Get-ChildItem -LiteralPath $projDir -Filter '*.jsonl' -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -ge $startedAt.AddSeconds(-5) } | Sort-Object CreationTime | Select-Object -First 1 }
+        if (-not $script:tFile) { return }
+    }
+    try {
+        $fs = [System.IO.File]::Open($script:tFile.FullName, 'Open', 'Read', 'ReadWrite')
+        if ($fs.Length -le $script:tOff) { $fs.Close(); return }
+        [void]$fs.Seek($script:tOff, 'Begin'); $n = [int]($fs.Length - $script:tOff); $buf = New-Object byte[] $n; $got = $fs.Read($buf, 0, $n); $fs.Close()
+        $last = [Array]::LastIndexOf($buf, [byte]10, $got - 1); if ($last -lt 0) { return }
+        $script:tOff += $last + 1
+        foreach ($l in [System.Text.Encoding]::UTF8.GetString($buf, 0, $last).Split("`n")) {
+            if (-not $l.Contains('"usage"')) { continue }
+            if ($Tool -eq 'codex' -and -not $l.Contains('"token_usage_record"')) { continue }     # Codex: one record per reply; its running totals are skipped
+            $u = [regex]::Match($l, '"usage":\{[^}]*\}'); if (-not $u.Success) { continue }
+            $c = 0; foreach ($k in 'input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens') { $v = [regex]::Match($u.Value, '"' + $k + '":(\d+)'); if ($v.Success) { $c += [int64]$v.Groups[1].Value } }
+            $script:ctxTok = $c
+            $o = [regex]::Match($u.Value, '"output_tokens":(\d+)'); $id = [regex]::Match($l, $(if ($Tool -eq 'codex') { '"response_id":"([^"]+)"' } else { '"id":"(msg_[^"]+)"' }))
+            if ($o.Success) { $key = $(if ($id.Success) { $id.Groups[1].Value } else { [string]$script:outByMsg.Count }); $script:outByMsg[$key] = [int64]$o.Groups[1].Value }
+        }
+        $out = [int64]0; foreach ($v in $script:outByMsg.Values) { $out += $v }
+        $title.Text = $baseText + $dot + 'CONTEXT ' + (Short $script:ctxTok) + $dot + 'WRITTEN ' + (Short $out)
+    } catch { }
+}
+$timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 300
+$timer.add_Tick({
+    if ($con.HasExited) { $form.Close(); return }
+    if ($script:hwnd -eq [IntPtr]::Zero) { $script:tries++; if ($script:tries -gt 60) { $form.Close(); return }; Find-Console; return }
+    $script:tTick++; if ($script:tTick % 10 -eq 0) { Update-Tokens }
+    if ($closeEvt.WaitOne(0)) { $form.Close(); return }      # the other tool's window is taking this place
+    if ($evt.WaitOne(0)) { Set-Fold $false; [void][CmdForm]::SetForegroundWindow($form.Handle); [CmdForm]::FocusChild($script:hwnd); return }
+    # behind every other window whenever it is not the one in use (the console counts as part of it); while it is in
+    # use, the keyboard goes to the console whenever it has landed on the heading instead
+    $fg = [CmdForm]::GetForegroundWindow(); $mine = ($fg -eq $form.Handle) -or ($fg -eq $script:hwnd) -or ([CmdForm]::GetAncestor($fg, 2) -eq $form.Handle)
+    if (-not $mine) { [void][CmdForm]::SetWindowPos($form.Handle, [IntPtr]1, 0, 0, 0, 0, 0x0013) }
+    elseif (-not $script:folded) { $f = [CmdForm]::GetFocus(); if ($f -ne [IntPtr]::Zero -and $f -ne $script:hwnd) { [CmdForm]::FocusChild($script:hwnd) } }
+})
+$form.add_Shown({ Set-Flag; $timer.Start(); [void][CmdForm]::SetForegroundWindow($form.Handle) })
+try { [System.Windows.Forms.Application]::Run($form) }
+finally {
+    try { [System.IO.File]::WriteAllText($flag, 'window.CLAUDEWIN = { open: false };') } catch { }
+    if (-not $con.HasExited) { try { & taskkill.exe /PID $con.Id /T /F | Out-Null } catch { } }
+    $evt.Close(); $closeEvt.Close()
+}
