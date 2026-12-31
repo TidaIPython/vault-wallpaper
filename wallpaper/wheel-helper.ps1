@@ -8,6 +8,7 @@
 # /visit accepts only a random key for a recent HTTPS link in live-data.js.
 # The page also asks it to keep what was chosen there (/save?k=<name>&v=<value>: the vault, folded panels, light or dark),
 # in page-data.js, because Lively starts the page with an empty browser profile every time.
+# /front?a=<claude, codex or an assistant's id> brings the window of that assistant's app to the front.
 # /say opens owner-message.ps1, the box for one message to all the assistants; only the place for it (four numbers, and light or dark) is read.
 # It never swallows or delays the wheel for any program: every event is handed on unchanged,
 # and a copy goes to the wallpaper only when the pointer is over the bare desktop. No administrator rights, no port.
@@ -52,7 +53,7 @@ public static class Wheel {
   // The wallpaper sends only an opaque key. Look up the recent page locally.
   public class Feed { public Session[] sessions {get;set;} }
   public class Session { public Page[] pages {get;set;} }
-  public class Helper { public string id {get;set;} public string tool {get;set;} public string url {get;set;} public string @in {get;set;} }
+  public class Helper { public string id {get;set;} public string tool {get;set;} public string url {get;set;} public string @in {get;set;} public string app {get;set;} public string window {get;set;} }
   public class Page { public string key {get;set;} public string url {get;set;} public long t {get;set;} }
   public static string PageForKey(string file, string key) {
     if (!Regex.IsMatch(key, @"\A[a-f0-9]{32}\z")) return null;
@@ -124,15 +125,48 @@ public static class Wheel {
           }
           var sv = Regex.Match(req, @"^GET /save\?k=([A-Za-z]{1,20})&v=([A-Za-z0-9]{0,20})(&t=\d+)? HTTP");
           if (sv.Success && !web) Save(sv.Groups[1].Value, sv.Groups[2].Value);
+          // /front: a click on "needs you" brings the app or browser window of the assistant that asks to the front
+          var fr = Regex.Match(req, @"^GET /front\?a=([a-z]{2,12})(&t=\d+)? HTTP");
+          if (fr.Success && !web) Front(fr.Groups[1].Value);
           // the vault menu's +: new-vault.ps1 asks for a name and makes the vault
           if (!web && Regex.IsMatch(req, @"^GET /newvault(\?t=\d+)? HTTP")) vaultAsked = true;
           // the Handoff panel's bubble: the text field is a window of its own, because the wallpaper gets no keys
-          var say = Regex.Match(req, @"^GET /say\?x=(\d{1,5})&y=(\d{1,5})&w=(\d{1,5})&h=(\d{1,5})&l=([01])(&t=\d+)? HTTP");
-          if (say.Success && !web) { sayAt = " -X " + say.Groups[1].Value + " -Y " + say.Groups[2].Value + " -W " + say.Groups[3].Value + " -H " + say.Groups[4].Value + " -Light " + say.Groups[5].Value; sayAsked = true; }
+          var say = Regex.Match(req, @"^GET /say\?x=(\d{1,5})&y=(\d{1,5})&w=(\d{1,5})&h=(\d{1,5})&l=([01])(&q=(\d{12}h\d{1,10}))?(&t=\d+)? HTTP");
+          if (say.Success && !web) { sayAt = " -X " + say.Groups[1].Value + " -Y " + say.Groups[2].Value + " -W " + say.Groups[3].Value + " -H " + say.Groups[4].Value + " -Light " + say.Groups[5].Value + (say.Groups[7].Success ? " -Q " + say.Groups[7].Value : ""); sayAsked = true; }
           var r = Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"); st.Write(r, 0, r.Length);
         }
       } catch { }
     }
+  }
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr p);
+  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool on);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  // The Claude and Codex apps, or what assistants-data.js names: "app" (a program) or "window" (part of a window's title).
+  // Only windows that are already there are shown; a "web" assistant without one gets its page opened in the browser.
+  static void Front(string id) {
+    try {
+      string app = id == "claude" ? "claude" : id == "codex" ? "ChatGPT" : null, title = null; IntPtr h = IntPtr.Zero;
+      string f = Path.Combine(Path.GetDirectoryName(outFile), "assistants-data.js");
+      if (app == null && File.Exists(f)) {
+        string raw = File.ReadAllText(f); int a = raw.IndexOf('['), b = raw.LastIndexOf(']');
+        foreach (Helper x in new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Helper[]>(raw.Substring(a, b-a+1))) if (x.id == id) { app = x.app; title = x.window; }
+      }
+      if (!String.IsNullOrEmpty(app)) foreach (Process p in Process.GetProcessesByName(app)) if (p.MainWindowHandle != IntPtr.Zero && p.MainWindowTitle != "") { h = p.MainWindowHandle; break; }
+      if (h == IntPtr.Zero && !String.IsNullOrEmpty(title)) EnumWindows((w, l) => {
+        if (!IsWindowVisible(w)) return true; var s = new StringBuilder(300); GetWindowText(w, s, 300);
+        if (s.ToString().IndexOf(title, StringComparison.OrdinalIgnoreCase) < 0) return true; h = w; return false; }, IntPtr.Zero);
+      if (h == IntPtr.Zero) { InBrowser(id); return; }
+      if (IsIconic(h)) ShowWindow(h, 9);
+      uint me = GetCurrentThreadId(), other = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero);
+      bool j = other != 0 && other != me && AttachThreadInput(me, other, true);
+      SetForegroundWindow(h); if (j) AttachThreadInput(me, other, false);
+    } catch { }
   }
   static volatile bool sayAsked = false; static string sayAt = ""; static DateTime lastSay = DateTime.MinValue;
   static void Say() {

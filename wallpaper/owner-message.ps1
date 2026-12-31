@@ -5,6 +5,7 @@
 # in every vault (this one and those in vaults.json), where the assistants read it. message-data.js tells the page whether
 # the field is there. It writes nothing else and sends nothing anywhere.
 param([int]$X = 4000, [int]$Y = 4000, [int]$W = 900, [int]$H = 140, [int]$Light = 0,   # the inside of the bubble, in ten-thousandths of the screen
+      [string]$Q = '',   # the mark of a "needs you" line: what is typed is the answer to it, and goes only to who asked
       [string]$Text = '', [string[]]$To = @())   # for testing: write this without a field; other folders
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -32,10 +33,25 @@ function Add-Line([string]$path, [string]$line) {
     }
     return $false
 }
+# The page names a question only by its time and a number made from its letters; the words come from the note itself.
+function Get-Mark([string]$when, [string]$s) { $h = [int64]0; foreach ($c in ($s -creplace '[^A-Za-z0-9]', '').ToCharArray()) { $h = ($h * 31 + [int]$c) % 1000000007 }; return ($when -replace '\D', '') + 'h' + $h }
+$script:asks = $null
+if ($Q) {
+    $in = @()
+    foreach ($m in Get-Files) {
+        $p = Join-Path (Split-Path -Parent $m) 'In plain words.md'; if (-not (Test-Path -LiteralPath $p)) { continue }
+        foreach ($l in [System.IO.File]::ReadAllLines($p, $utf8)) {
+            $hit = [regex]::Match($l, '^- (\d{4}-\d\d-\d\d \d\d:\d\d) ([^:,]{1,40}), needs you: ?(.+?)\s*$', 'IgnoreCase')
+            if ($hit.Success -and (Get-Mark $hit.Groups[1].Value ($hit.Groups[2].Value + $hit.Groups[3].Value)) -eq $Q) { $in += $m; $script:asks = @($hit.Groups[2].Value.Trim(), $hit.Groups[3].Value) }
+        }
+    }
+    if (-not $script:asks) { exit 1 }      # answered or taken back meanwhile
+    $script:askFiles = @(@(Get-Files)[0]) + $in | Select-Object -Unique      # this vault's note and the one the question stands in
+}
 function Send([string]$t) {
     $t = ($t -replace '\s+', ' ').Trim(); if (-not $t) { return $null }
-    $line = '- ' + (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) + ' Owner to All: ' + $t
-    $files = @(Get-Files); $ok = 0; foreach ($f in $files) { if (Add-Line $f $line) { $ok++ } }
+    $line = '- ' + (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) + $(if ($script:asks) { ' Owner to ' + $script:asks[0] + ': Answer to "' + $script:asks[1] + '": ' } else { ' Owner to All: ' }) + $t
+    $files = $(if ($script:asks) { @($script:askFiles) } else { @(Get-Files) }); $ok = 0; foreach ($f in $files) { if (Add-Line $f $line) { $ok++ } }
     return @($ok, $files.Count)
 }
 if ($Text) { $r = Send $Text; "written to $($r[0]) of $($r[1])"; exit 0 }

@@ -33,7 +33,8 @@
   #handLines::-webkit-scrollbar { width: 6px; } #handLines::-webkit-scrollbar-thumb { background: #24272c; border-radius: 3px; }
   #handLines .claude { color: #b9a6f5; } #handLines .codex { color: #6fd3b0; }
   /* one message to all the assistants: a tiny speech bubble under their lines (owner, 2026-12-31: no box that opens) */
-  #handSay { pointer-events: auto; cursor: text; position: relative; z-index: 2; width: 240px; height: 24px; box-sizing: border-box; padding: 0 11px; margin-top: 8px; line-height: 22px; font-size: 11.5px; color: #565b63; background: #0b0c0f; border: 1px solid #24272c; border-radius: 12px 12px 12px 3px; }
+  #handSay, #handLines .say { pointer-events: auto; cursor: text; position: relative; z-index: 2; width: 240px; height: 24px; box-sizing: border-box; padding: 0 11px; margin-top: 8px; line-height: 22px; font-size: 11.5px; color: #565b63; background: #0b0c0f; border: 1px solid #24272c; border-radius: 12px 12px 12px 3px; }
+  #handLines .say { display: inline-block; vertical-align: middle; margin: 3px 0 4px; } #handLines .say:hover { color: #8a9099; border-color: #3a3d45; } #handLines .say.on { border-color: #6f757e; } #handLines .say.on span { visibility: hidden; }
   #handSay:hover { color: #8a9099; border-color: #3a3d45; } #handSay.on { border-color: #6f757e; } #handSay.on span { visibility: hidden; }
   #handLines b.you { color: #e6e8ec; }
   /* its two versions: Summary (everyday words) and Full (every claim and message) */
@@ -41,7 +42,7 @@
   #handTabs span:hover { color: #b9bec6; } #handTabs span.on { color: #c9cdd4; border-bottom-color: #6f757e; cursor: default; }
   #handLines .t { color: #6f757e; font-size: 10.5px; margin: 9px 0 3px; } #handLines .t:first-child { margin-top: 0; } #handLines .t.ask { color: #e8c26a; }
   #handLines .s { margin-bottom: 5px; color: #a3a9b2; font-size: 12px; overflow-wrap: anywhere; } #handLines .s b, #handLines .m b { font-weight: 600; margin-right: 6px; }
-  #handLines .s i, #handLines .m i, #handLines .a i { font-style: normal; color: #6f757e; font-size: 10.5px; } #handLines .s i { margin-left: 6px; white-space: nowrap; }
+  #handLines .s i, #handLines .m i, #handLines .a i { font-style: normal; color: #6f757e; font-size: 10.5px; } #handLines .s i { margin-left: 6px; white-space: nowrap; } #handLines .s i.go { color: #e8c26a; cursor: pointer; margin-left: 10px; } #handLines .s i.go:hover { text-decoration: underline; }
   #handLines .m .x { display: block; color: #8a9099; } #handLines.full .m { margin-bottom: 9px; }
   #theme { width: 26px; height: 12px; border: 1px solid #3a3d45; border-radius: 7px; position: relative; cursor: pointer; }
   #theme i { position: absolute; left: 2px; top: 2px; width: 8px; height: 8px; border-radius: 50%; background: #7d838c; transition: left .3s; }
@@ -1378,6 +1379,16 @@
   // A folded window waits out of sight with its chat (cmd-host.ps1). Its line says so, and a click shows that same chat
   // again, also when the page shows another vault by now.
   function foldedWin(q) { var w = (window.CMDWIN || {})[q]; return w && !w.open && w.vault !== undefined ? w : null; }
+  // Where a "needs you" can be answered: the asker's own chat. A window of this wallpaper is shown with the chat it has,
+  // or with its last one if it was closed. The others live in an app or the browser, which the helper brings to the front.
+  function answerAt(n) {
+    n = String(n).toLowerCase();
+    var a = ASSISTANTS.filter(function (x) { return x.id === n || String(x.name).toLowerCase() === n || String(x.signs || "").toLowerCase() === n; })[0];
+    if (a && (a.app || a.window) || /\(thread\)/.test(n)) { new Image().src = "http://127.0.0.1:47613/front?a=" + (a ? a.id : /codex/.test(n) ? "codex" : "claude") + "&t=" + Date.now(); return; }
+    var q = a ? a.id : /codex/.test(n) ? "codex" : "claude", w = (window.CMDWIN || {})[q], last = (store("last_" + q) || "").split("|");
+    if (w && w.vault !== undefined) askChat("new", q, w.vault); else if (last[0]) askChat(last[0], q, +last[1] || 0); else askChat("new", q);
+  }
+  setInterval(function () { var W = window.CMDWIN || {}; for (var q in W) if (W[q].chat && W[q].vault !== undefined) { var x = W[q].chat + "|" + W[q].vault; if (store("last_" + q) !== x) store("last_" + q, x); } }, 5000);
   function showChat(q) { var w = foldedWin(q); askChat("new", q, w ? w.vault : undefined); }
   Array.prototype.forEach.call(document.querySelectorAll("#chatAdd span"), function (el) { el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); showChat(el.getAttribute("data-tool")); }); });
   Array.prototype.forEach.call(document.querySelectorAll("#chat .open"), function (el) { el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); showChat(el.getAttribute("data-tool")); }); });
@@ -1879,15 +1890,19 @@
   // text field without any frame exactly inside this bubble (owner-message.ps1), which writes the message to
   // Handoff/Messages.md in every vault. While it is there (message-data.js says so) the bubble keeps its place.
   var sayTop = null, sayAt = 0, saySeen = false;
-  function sayEnd() { sayTop = null; $("handSay").className = ""; $("handSay").style.transform = ""; }
-  $("handSay").addEventListener("mousedown", function (e) {
+  // The same field answers one question: a bubble under it, whose mark (q) tells the script which line it belongs to.
+  var sayEl = $("handSay");
+  function sayEnd() { sayTop = null; sayEl.classList.remove("on"); sayEl.style.transform = ""; handKey = ""; }
+  function mark(date, s) { var h = 0, i; s = s.replace(/[^A-Za-z0-9]/g, ""); for (i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 1000000007; return date.replace(/\D/g, "") + "h" + h; }
+  function sayIn(el, e, q) {
     e.stopPropagation(); e.preventDefault(); if (sayTop !== null && Date.now() - sayAt < 4000) return;
-    sayEnd(); var r = this.getBoundingClientRect(), th = function (v, of) { return Math.max(0, Math.min(10000, Math.round(v / of * 10000))); };
-    sayTop = r.top; sayAt = Date.now(); saySeen = false; window.SAYING = 0; this.className = "on";
-    var img = new Image(); img.src = "http://127.0.0.1:47613/say?x=" + th(r.left + 12, innerWidth) + "&y=" + th(r.top + 2, innerHeight) + "&w=" + th(r.width - 24, innerWidth) + "&h=" + th(r.height - 4, innerHeight) + "&l=" + (document.body.classList.contains("light") ? 1 : 0) + "&t=" + Date.now();
-  });
+    sayEnd(); sayEl = el; if (q) el.scrollIntoView({ block: "nearest" }); var r = el.getBoundingClientRect(), th = function (v, of) { return Math.max(0, Math.min(10000, Math.round(v / of * 10000))); };
+    sayTop = r.top; sayAt = Date.now(); saySeen = false; window.SAYING = 0; el.classList.add("on");
+    var img = new Image(); img.src = "http://127.0.0.1:47613/say?x=" + th(r.left + 12, innerWidth) + "&y=" + th(r.top + 2, innerHeight) + "&w=" + th(r.width - 24, innerWidth) + "&h=" + th(r.height - 4, innerHeight) + "&l=" + (document.body.classList.contains("light") ? 1 : 0) + (q ? "&q=" + q : "") + "&t=" + Date.now();
+  }
+  $("handSay").addEventListener("mousedown", function (e) { sayIn(this, e); });
   setInterval(function () {
-    if (sayTop === null) return; var el = $("handSay"), was = +(/-?[\d.]+/.exec(el.style.transform) || [0])[0], off = sayTop - (el.getBoundingClientRect().top - was);
+    if (sayTop === null) return; var el = sayEl, was = +(/-?[\d.]+/.exec(el.style.transform) || [0])[0], off = sayTop - (el.getBoundingClientRect().top - was);
     if (Math.abs(off - was) > 0.4) el.style.transform = "translateY(" + off + "px)";
   }, 50);
   setInterval(function () {
@@ -1897,6 +1912,7 @@
     document.head.appendChild(s);
   }, 400);
   function setHand() {
+    if (sayTop !== null && sayEl !== $("handSay")) return;      // the answer is being typed: its bubble must stay
     var H = window.HANDOFF || {}, L = vaultList(), names = vaultSel === "all" ? L.map(function (v) { return v.name; }) : [(L[+vaultSel] || L[0]).name], many = names.length > 1;
     var out = Array.isArray(window.USAGE) ? window.USAGE : [], now = new Date();
     var key = JSON.stringify(names.map(function (n) { return H[n] || null; })) + names.join("|") + JSON.stringify(out) + handFull + Math.floor(now / 600000); if (key === handKey) return; handKey = key;
@@ -1933,21 +1949,29 @@
       });
       (h.plain || []).forEach(function (m) {
         var p = /^(\d{4}-\d\d-\d\d \d\d:\d\d) ([^:,]{1,40}), (needs you|now|done): ?(.+)$/i.exec(m); if (!p) return;
-        var x = { d: time(p[1]), i: plain.length, n: name(p[2]), k: p[3].toLowerCase(), x: clean(p[4]) }; plain.push(x); hear(x.n, x.d);
+        var x = { d: time(p[1]), i: plain.length, n: name(p[2]), k: p[3].toLowerCase(), x: clean(p[4]), q: mark(p[1], p[2] + p[4]) }; plain.push(x); hear(x.n, x.d);
       });
     });
     // the owner's own message stands in every vault's note: shown once
-    var once = {}; msgs = msgs.filter(function (m) { if (m.n !== "You") return true; var q = +m.d + m.x; if (once[q]) return false; once[q] = 1; m.v = "every vault"; return true; });
+    var once = {}; msgs = msgs.filter(function (m) { if (m.n !== "You") return true; var q = +m.d + m.x; if (once[q]) return false; once[q] = 1; if (/^all$/i.test(m.to)) m.v = "every vault"; return true; });
     plain.sort(by); msgs.sort(by);
     function outText(u) { var t = time("2000-01-01 " + ((/\d\d:\d\d$/.exec(u.back || "") || [""])[0])); return "out of usage" + (t ? ", back at " + when(new Date(now.getFullYear(), now.getMonth(), now.getDate(), t.getHours(), t.getMinutes())) : ""); }
     function line(n, text, side) { var d = add(lines, "div", "s"); add(d, "b", n === "You" ? "you" : who(n), n); d.appendChild(document.createTextNode(text)); if (side) add(d, "i", "", side); }
 
     if (!handFull) {
       var ask = plain.filter(function (x) { return x.k === "needs you"; }), done = plain.filter(function (x) { return x.k === "done" && now - x.d < 2 * 864e5; }).slice(0, 4);
-      add(lines, "div", ask.length ? "t ask" : "t", ask.length ? "Needs you" : "Nothing needs you right now");
-      ask.forEach(function (x) { line(x.n, x.x, when(x.d)); });
+      var open = ask.some(function (x) { return !msgs.some(function (m) { return m.n === "You" && m.d >= x.d && clean(m.x).indexOf('Answer to "' + x.x + '": ') === 0; }); });
+      add(lines, "div", open ? "t ask" : "t", open ? "Needs you" : "Nothing needs you right now");
+      ask.forEach(function (x) { x.re = 'Answer to "' + x.x + '": '; x.got = msgs.filter(function (m) { return m.n === "You" && m.d >= x.d && clean(m.x).indexOf(x.re) === 0; })[0]; });
+      ask.sort(function (x, y) { return (x.got ? 1 : 0) - (y.got ? 1 : 0) || by(x, y); });
+      ask.forEach(function (x) {
+        line(x.n, x.x, when(x.d)); var d, re = x.re, got = x.got;
+        if (got) { line("You", clean(got.x).slice(re.length), when(got.d) + " \u00B7 " + x.n + " has not read it yet"); return; }
+        d = add(lines, "div", "s"); var b = add(d, "div", "say"); add(b, "span", "", "Answer " + x.n); b.addEventListener("mousedown", function (e) { sayIn(b, e, x.q); });
+        var o = add(d, "i", "go", "open chat \u203A"); o.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); answerAt(x.n); });
+      });
       // the owner's last message, and who has answered it ("... to Owner: ...") since
-      var said = msgs.filter(function (m) { return m.n === "You" && now - m.d < 864e5; })[0];
+      var said = msgs.filter(function (m) { return m.n === "You" && now - m.d < 864e5 && !/^Answer to "/.test(m.x); })[0];
       if (said) {
         var ans = []; msgs.forEach(function (m) { if (/(^|,|&|\band )\s*owner\s*($|,|&| and\b)/i.test(m.to) && m.n && m.d >= said.d && ans.indexOf(m.n) < 0) ans.push(m.n); });
         add(lines, "div", "t", "Your last message"); line("You", said.x.length > 200 ? said.x.slice(0, 197) + "\u2026" : said.x, when(said.d) + " \u00B7 " + (ans.length ? "answered by " + ans.join(", ") : "no answer yet"));
@@ -2009,7 +2033,7 @@
       if (view !== "vault") { view = "vault"; store("view", view); showView(); }
       if (vaultSel !== "all") pickVault("all");
     },
-    note: function (id) { openNote(id, W / 2, H / 2); },
+    note: function (id) { openNote(id, W / 2, H / 2); }, answer: answerAt,
     media: function (file) {
       setOutputs(liveData);
       var index = outs.findIndex(function (o) { return o.url === file.url; });

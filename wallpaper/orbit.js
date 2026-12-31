@@ -65,7 +65,13 @@ window.makeOrbit = function (api) {
   for(const [k,[label,c]] of Object.entries(services)){
     const b=btn[k]=action(el(bar,"button","service "+k),()=>{
       if(k==="fold"){go();toggleBar(!folded);return}
-      if(path[0]===k)go();else go(k);
+      if(path[0]===k)return go();
+      go(k);
+      // The bell goes straight to the chat that asks. With several asking, the list is there to choose from.
+      if(k==="needs"&&api.answer){
+        const who=[...new Set(tasks().filter(t=>t.type==="needs you").map(t=>t.by))];
+        if(who.length===1)api.answer(who[0]);
+      }
     },label);
     b.style.setProperty("--tone",c);icon(b,k);
     badges[k]=el(b,"span","badge");badges[k].hidden=true;
@@ -99,8 +105,12 @@ window.makeOrbit = function (api) {
         const m=/^(\d{4}-\d\d-\d\d \d\d:\d\d) ([^:,]+), (needs you|now|done): (.+)$/i.exec(s);
         if(!m)continue;
         const [,when,name,type,text]=m, key=name+text;
-        if(type==="needs you"){if(questions.has(key))continue;questions.add(key)}
-        items.push({v,name:mapName(name),type,when,text,plain:true});
+        if(type==="needs you"){
+          if(questions.has(key))continue;questions.add(key);
+          // answered on the wallpaper: nothing left for the owner to do
+          if(Object.values(window.HANDOFF||{}).some(o=>(o.messages||[]).some(a=>a.includes(' Owner to ')&&a.includes('Answer to "'+text+'": ')&&a.replace(/^\W+/,"").slice(0,16)>=when)))continue;
+        }
+        items.push({v,name:mapName(name),by:name,type,when,text,plain:true});
       }
     }
     return items.sort((a,b)=>b.when.localeCompare(a.when));
@@ -348,10 +358,11 @@ window.makeOrbit = function (api) {
   function needsPage(work){
     const needs=work.filter(x=>x.type==="needs you");
     if(!needs.length)hint("No requests are marked “needs you” in any vault.");
-    for(const t of needs)row(t.text,t.name+" · "+t.v+" · "+t.when,null,()=>{
+    for(const t of needs)row(t.text,t.by+" · "+t.when,"Answer",()=>{
+      if(api.answer)return api.answer(t.by);
       const i=api.list().findIndex(v=>v.name===t.v);if(i>=0)openNote(i,"In plain words");
     });
-    hint("Open a request to see its handoff note. It stays here until the assistant clears it.");
+    if(needs.length)hint("A click opens the chat that asks. A request stays here until the assistant clears it.");
   }
   function outputPage(){
     const all=api.live().outputs||[],files=data().docs?.files||[];
