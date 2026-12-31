@@ -23,7 +23,8 @@ $epoch = [datetime]'1970-01-01'
 # settings.json beside this script (optional). vaultName: the vault's name; projectWord: a word in the name of the
 # project's other folders (a clone of its code), whose chats then count as the vault's and show under that name;
 # extraOutputFolders: more folders to show pictures and clips from; fileNotes: files outside the vault and the note
-# each belongs to. Without the file the vault folder's own name is used and nothing else is watched.
+# each belongs to; tools: which chat tools to show lines for (otherwise the ones found on this PC). Without the file
+# the vault folder's own name is used and nothing else is watched.
 $settings = $null
 $settingsFile = Join-Path $here 'settings.json'
 if (Test-Path -LiteralPath $settingsFile) { try { $settings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json } catch { $settings = $null } }
@@ -38,6 +39,8 @@ function Test-Codex {
     return (Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.codex'))
 }
 $toolsHave = @{ claude = [bool]((Get-Command claude -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.claude'))); codex = (Test-Codex) }
+# settings.json may name the tools to show lines for ("tools": ["claude"]), which then overrides what was found.
+if ($settings.tools) { $want = @($settings.tools | ForEach-Object { [string]$_ }); $toolsHave = @{ claude = ($want -contains 'claude'); codex = ($want -contains 'codex') } }
 
 $RecentMinutes = 10      # only transcripts modified this recently are followed
 $ShowSeconds = 6 * 3600   # a chat quiet for longer than this is not handed to the page

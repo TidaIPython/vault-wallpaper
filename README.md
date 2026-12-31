@@ -8,6 +8,16 @@ Around the graph: a clock, cpu, gpu and ram, a feed of what the chat and you sai
 
 Everything runs locally. The scripts read the chat transcripts that Claude Code and Codex already write on your PC and the notes in your vault. No AI calls, no network traffic, nothing sent anywhere.
 
+## The quick way: let your AI set it up
+
+Paste this link to Claude Code, Codex or any AI assistant that can run commands on your PC, and say **"set this up for me"**:
+
+```
+https://github.com/TidaIPython/vault-wallpaper/blob/main/SETUP-FOR-AI.md
+```
+
+It will ask you four things (which AI you use, where the vault should live, which project to show, where your pictures and clips land), run the setup, and tell you how it works. One or two minutes.
+
 ## What you need
 
 - Windows 10 or 11.
@@ -50,13 +60,16 @@ The `Systems/` notes carry a **Scripts** table. List your project's files there 
 | `projectWord` | A word in the names of your project's other folders (a clone of its code). Chats there count as the vault's. Empty to turn off. |
 | `extraOutputFolders` | More folders to show pictures and clips from, besides `<vault>\_outputs`. `%USERPROFILE%` and the like are expanded. |
 | `fileNotes` | Files outside the vault and the note each belongs to, for example `{ "HANDOFF.md": "Handoff Index" }`. |
+| `tools` | Which chat lines to show: `["claude"]`, `["codex"]` or both. Left out, the tools found on the PC. |
+| `projectFolder` | Where the project's code lives (written by the setup for reference; the scripts use `projectWord`). |
 
 Near the top of the script in `index.html`: `SHOW_CHAT` and `SHOW_OUTPUTS` turn the chat feed and the outputs strip off; `FADE_SECONDS`, `FEED_SECONDS` and the rest are the timings.
 
 ## What is where
 
 ```
-setup.ps1            the installer (run it again to update)
+setup.ps1            the installer (run it again to update); asks four questions, or takes them as parameters
+SETUP-FOR-AI.md      the steps an AI assistant follows to set it up for someone
 remove.ps1           takes the wallpaper off a PC; the vault stays
 starter-vault/       the vault made for you when your folder has no notes
 wallpaper/

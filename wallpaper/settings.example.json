@@ -1,6 +1,15 @@
 {
   "vaultName": "My Vault",
   "projectWord": "",
-  "extraOutputFolders": ["%USERPROFILE%\\Downloads\\My Project"],
-  "fileNotes": { "HANDOFF.md": "Handoff Index" }
+  "extraOutputFolders": [
+    "%USERPROFILE%\\Downloads\\My Project"
+  ],
+  "fileNotes": {
+    "HANDOFF.md": "Handoff Index"
+  },
+  "tools": [
+    "claude",
+    "codex"
+  ],
+  "projectFolder": "C:\\Users\\me\\code\\my-project"
 }
