@@ -375,28 +375,17 @@ function Find-Console {
 # The flag also names the chat in this window (once its transcript is known), so a click on another chat's core can
 # tell it is a different one.
 $script:chatId = ''
-function Set-Flag { $open = 'true'; if ($script:folded) { $open = 'false' }; try { [System.IO.File]::WriteAllText($flag, "window.CMDWIN = window.CMDWIN || {}; window.CMDWIN.$Who = { open: $open, chat: `"$($script:chatId)`", paired: $($script:paired.ToString().ToLower()), vault: $inVault, w: $([int]($script:w / $scale)) };") } catch { } }
+function Set-Flag { $open = 'true'; if ($script:folded) { $open = 'false' }; try { [System.IO.File]::WriteAllText($flag, "window.CMDWIN = window.CMDWIN || {}; window.CMDWIN.$Who = { open: $open, chat: `"$($script:chatId)`", paired: $($script:paired.ToString().ToLower()), vault: $inVault, w: $([int]($script:w / $scale)), hid: $($script:folded.ToString().ToLower()) };") } catch { } }
 $script:folded = $false
-# Folded, it collapses sideways into a thin tab at the right edge with its name running down it, like the
-# wallpaper's own panels; a click on the tab opens it again. The console is never hidden (a hidden console came back
-# broken): the tab only covers it, and on opening the console is nudged in size so it redraws everything.
-$tabW = [int](16 * $scale); $tabH = [int](120 * $scale)
-$side = New-Object System.Windows.Forms.Panel
-$side.BackColor = $form.BackColor; $side.SetBounds(0, 0, $w, $h); $side.Visible = $false; $side.Cursor = 'Hand'
-$side.add_Paint({ param($sender, $e)
-    $g = $e.Graphics; $g.TextRenderingHint = 'ClearTypeGridFit'
-    $g.FillRectangle((New-Object System.Drawing.SolidBrush $cLine), 0, 0, 1, $tabH)
-    $g.TranslateTransform([single]($tabW - 1), [single](8 * $scale)); $g.RotateTransform(90)
-    $g.DrawString($(if ($own) { ([string]$me.name).ToUpper() } else { 'LIVE CHAT' }), $font, (New-Object System.Drawing.SolidBrush $cTab), 0, 0)
-})
-$form.Controls.Add($side)
+# Folded, it is out of sight: the page's Live chat list says "hidden, click to show" beside its name, and a click there
+# brings it back (owner, 2026-12-31: the tabs it used to leave at the right edge covered that list). The console is never
+# really hidden (a hidden console came back broken): the window only waits far outside the screen, and on opening the
+# console is nudged in size so it redraws everything.
 function Set-Fold([bool]$f, [bool]$quiet) {      # quiet: another window opened or closed, so the keyboard stays where it is
     $script:folded = $f
     $right = $screen.Right - [int](24 * $scale); $bottom = $screen.Bottom - [int](72 * $scale)
     if (-not $f) { $right -= $script:rightOf }        # the open windows to the right of this one
-    $tabBottom = $bottom - $slot * ($tabH + [int](8 * $scale))   # folded tabs stack, Claude Code lowest
-    if ($f) { $side.Visible = $true; $side.BringToFront(); $form.SetBounds($right - $tabW, $tabBottom - $tabH, $tabW, $tabH) }
-    else { $form.SetBounds($right - $w, $bottom - $h, $w, $h); $side.Visible = $false }
+    if ($f) { $form.SetBounds(-30000, -30000, $w, $h) } else { $form.SetBounds($right - $w, $bottom - $h, $w, $h) }
     Set-Flag
     if (-not $f -and $script:hwnd -ne [IntPtr]::Zero) {
         $bar = [CmdForm]::GetSystemMetrics(2)
@@ -404,13 +393,12 @@ function Set-Fold([bool]$f, [bool]$quiet) {      # quiet: another window opened 
         if (-not $quiet) { [CmdForm]::FocusChild($script:hwnd) }
     }
 }
-$side.add_Click({ Set-Fold $false })
 # Alone or paired: the window's width, its heading and the console inside follow whether the other tool's window is open.
 $script:paired = $false
 function Set-Width([bool]$quiet) {
     $script:w = $(if ($script:paired) { $script:pairW } else { $fullW })
     $title.Width = $w - [int](60 * $scale) - $inset; $fold.Left = $w - [int](52 * $scale); $shut.Left = $w - [int](24 * $scale)
-    $rule.Width = $w; $body.Width = $w - 2 * $rim; $side.Width = $w; if ($own) { $form.Invalidate() }
+    $rule.Width = $w; $body.Width = $w - 2 * $rim; if ($own) { $form.Invalidate() }
     Set-Fold $script:folded $quiet
     if ($script:hwnd -ne [IntPtr]::Zero) { Set-Inside }
 }
@@ -423,7 +411,7 @@ function Test-Layout {
     for ($i = 0; $i -lt $order.Count; $i++) {
         if ($i -eq $slot) { continue }
         $s = ''; try { $s = [System.IO.File]::ReadAllText((Join-Path $wall ('window-' + $order[$i] + '.js'))) } catch { }
-        if ($s -match 'open:\s*false,') { $tabs = $tabW + [int](8 * $scale) }      # folded: its tab at the right edge is left free
+        if ($s -match 'open:\s*false,' -and $s -notmatch 'hid:') { $tabs = [int](24 * $scale) }      # folded by older code: its tab at the right edge is left free
         if ($s -notmatch 'open:\s*true') { continue }
         $n++
         if ($i -lt $slot) { $ow = $(if ($s -match '\bw:\s*(\d+)') { [int]([int]$Matches[1] * $scale) } elseif ($s -match 'paired:\s*true') { [int](390 * $scale) } else { $fullW }); $room += $ow + $gapW }
@@ -476,6 +464,7 @@ function Update-Tokens {
         $title.Text = $baseText + $dot + 'CONTEXT ' + (Short $script:ctxTok) + $dot + 'WRITTEN ' + (Short $out)
     } catch { }
 }
+$script:back = $false
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 300
 $timer.add_Tick({
     if ($con.HasExited) { $form.Close(); return }
@@ -487,10 +476,12 @@ $timer.add_Tick({
     if ($script:tTick % 5 -eq 0) { if (Test-Layout) { Set-Width $true } }
     if ($closeEvt.WaitOne(0)) { $form.Close(); return }      # the other tool's window is taking this place
     if ($evt.WaitOne(0)) { Set-Fold $false; [void][CmdForm]::SetForegroundWindow($form.Handle); [CmdForm]::FocusChild($script:hwnd); return }
-    # behind every other window whenever it is not the one in use (the console counts as part of it); while it is in
+    # behind every other window as soon as it is not the one in use (the console counts as part of it): once each time,
+    # because windows that keep pushing each other to the back swap places all the time, seen as blinking; while it is in
     # use, the keyboard goes to the console whenever it has landed on the heading instead
     $fg = [CmdForm]::GetForegroundWindow(); $mine = ($fg -eq $form.Handle) -or ($fg -eq $script:hwnd) -or ([CmdForm]::GetAncestor($fg, 2) -eq $form.Handle)
-    if (-not $mine) { [void][CmdForm]::SetWindowPos($form.Handle, [IntPtr]1, 0, 0, 0, 0, 0x0013) }
+    if ($mine) { $script:back = $false }
+    if (-not $mine) { if (-not $script:back) { $script:back = $true; [void][CmdForm]::SetWindowPos($form.Handle, [IntPtr]1, 0, 0, 0, 0, 0x0013) } }
     elseif (-not $script:folded) { $f = [CmdForm]::GetFocus(); if ($f -ne [IntPtr]::Zero -and $f -ne $script:hwnd -and (-not $web -or $f -eq $form.Handle -or $f -eq $body.Handle)) { [CmdForm]::FocusChild($script:hwnd) } }
 })
 $form.add_Shown({ if (Test-Layout) { Set-Width }; Set-Flag; $timer.Start(); [void][CmdForm]::SetForegroundWindow($form.Handle) })

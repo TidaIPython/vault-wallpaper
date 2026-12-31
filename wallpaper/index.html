@@ -703,6 +703,7 @@
     });
     var w = window.CMDWIN || {}, d = !!((w.claude && w.claude.open) || (w.codex && w.codex.open) || (window.CLAUDEWIN && window.CLAUDEWIN.open) || ASSISTANTS.some(function (a) { return w[a.id] && w[a.id].open; }));
     if (d !== docked) { docked = d; $("chat").classList.toggle("docked", d); chatKey = "x"; openKey = "x"; }
+    Array.prototype.forEach.call(document.querySelectorAll("#chat .open"), function (el) { var f = foldedWin(el.getAttribute("data-tool")), h = el.querySelector(".h"), x = f ? "hidden \u00B7 click to show" : "click to open"; if (h && h.textContent !== x) h.textContent = x; });
     Array.prototype.forEach.call(document.querySelectorAll("#chatAdd span"), function (el) { var q = el.getAttribute("data-tool"); el.classList.toggle("isopen", !!((w[q] && w[q].open) || (q === "claude" && window.CLAUDEWIN && window.CLAUDEWIN.open))); });
   }, 1500);
   var chatMin = fold("chat", "chatBtn", "chatMin"), feedMin = fold("feed", "feedBtn", "feedMin"), handMin = fold("hand", "handBtn", "handMin"), outMin = fold("outs", "outBtn", "outMin");
@@ -1372,10 +1373,14 @@
   // that chat's folder: chat\cmd-host.ps1 carries a small chat on and gives a large, running or cloud one a fresh start.
   // The page cannot start programs, so it asks wheel-helper.ps1, which listens only on this PC.
   var coreDown = null;
-  function askChat(id, tool) { var img = new Image(); img.src = "http://127.0.0.1:47613/open?s=" + id + "&tool=" + (tool === "codex" || ASSISTANTS.some(function (a) { return a.id === tool; }) ? tool : "claude") + "&v=" + (vaultSel === "all" ? 0 : +vaultSel || 0) + "&t=" + Date.now(); }
+  function askChat(id, tool, inVault) { var img = new Image(); img.src = "http://127.0.0.1:47613/open?s=" + id + "&tool=" + (tool === "codex" || ASSISTANTS.some(function (a) { return a.id === tool; }) ? tool : "claude") + "&v=" + (inVault !== undefined ? inVault : vaultSel === "all" ? 0 : +vaultSel || 0) + "&t=" + Date.now(); }
   function openCore(k) { if (/^online:/.test(k.chat.key)) return askChat("new", k.chat.tool); askChat(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(k.chat.key) ? k.chat.key : "cloud", k.chat.tool); }
-  Array.prototype.forEach.call(document.querySelectorAll("#chatAdd span"), function (el) { el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); askChat("new", el.getAttribute("data-tool")); }); });
-  Array.prototype.forEach.call(document.querySelectorAll("#chat .open"), function (el) { el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); askChat("new", el.getAttribute("data-tool")); }); });
+  // A folded window waits out of sight with its chat (cmd-host.ps1). Its line says so, and a click shows that same chat
+  // again, also when the page shows another vault by now.
+  function foldedWin(q) { var w = (window.CMDWIN || {})[q]; return w && !w.open && w.vault !== undefined ? w : null; }
+  function showChat(q) { var w = foldedWin(q); askChat("new", q, w ? w.vault : undefined); }
+  Array.prototype.forEach.call(document.querySelectorAll("#chatAdd span"), function (el) { el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); showChat(el.getAttribute("data-tool")); }); });
+  Array.prototype.forEach.call(document.querySelectorAll("#chat .open"), function (el) { el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); showChat(el.getAttribute("data-tool")); }); });
   window.addEventListener("mouseup", function (e) {
     winDrag = null;
     if (coreDown) { var kc0 = coreDown; coreDown = null; if (performance.now() - downAt < 400 && Math.abs(e.clientX - downX) < 6 && Math.abs(e.clientY - downY) < 6) openCore(kc0); return; }
