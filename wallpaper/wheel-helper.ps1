@@ -40,7 +40,7 @@ public static class Wheel {
   [DllImport("user32.dll")] static extern uint GetDpiForSystem();
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
   [DllImport("kernel32.dll")] static extern bool SetHandleInformation(IntPtr h, uint mask, uint flags);
-  static volatile bool openAsked = false; static volatile string openSession = "", openTool = "claude"; static DateTime lastOpen = DateTime.MinValue; static string hostScript;
+  static volatile bool openAsked = false, vaultAsked = false; static volatile string openSession = "", openTool = "claude", openVault = "0"; static DateTime lastOpen = DateTime.MinValue; static string hostScript;
   // The page's request when a chat's core is clicked. A request carrying a web site's address (Origin or Referer with
   // http or https) is refused, so no page on the internet can open a chat here.
   static void Listen() {
@@ -57,21 +57,33 @@ public static class Wheel {
         using (var c = l.AcceptTcpClient()) {
           c.ReceiveTimeout = 2000; var st = c.GetStream(); var buf = new byte[4096]; int n = st.Read(buf, 0, buf.Length);
           string req = Encoding.ASCII.GetString(buf, 0, Math.Max(0, n));
-          var m = Regex.Match(req, @"^GET /open\?s=([0-9a-f-]{36}|cloud|new)(&tool=(claude|codex))?(&t=\d+)? HTTP");
+          // v: which of the wallpaper's vaults the page is showing (0 = this one, then vaults.json in order), so a new chat
+          // opens in it; only a number is read, and cmd-host.ps1 looks the folder up itself.
+          var m = Regex.Match(req, @"^GET /open\?s=([0-9a-f-]{36}|cloud|new)(&tool=(claude|codex))?(&v=(\d{1,3}))?(&t=\d+)? HTTP");
           bool web = Regex.IsMatch(req, @"(?im)^(origin|referer):\s*https?:");
-          if (m.Success && !web) { openSession = m.Groups[1].Value; openTool = m.Groups[3].Success ? m.Groups[3].Value : "claude"; openAsked = true; }
+          if (m.Success && !web) { openSession = m.Groups[1].Value; openTool = m.Groups[3].Success ? m.Groups[3].Value : "claude"; openVault = m.Groups[5].Success ? m.Groups[5].Value : "0"; openAsked = true; }
+          // the vault menu's +: new-vault.ps1 asks for a name and makes the vault
+          if (!web && Regex.IsMatch(req, @"^GET /newvault(\?t=\d+)? HTTP")) vaultAsked = true;
           var r = Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"); st.Write(r, 0, r.Length);
         }
       } catch { }
     }
   }
+  static DateTime lastVault = DateTime.MinValue;
+  static void NewVault() {
+    if (!vaultAsked) return; vaultAsked = false;
+    if ((DateTime.UtcNow - lastVault).TotalSeconds < 5) return; lastVault = DateTime.UtcNow;
+    string script = Path.Combine(Path.GetDirectoryName(hostScript), "..", "new-vault.ps1"); if (!File.Exists(script)) return;
+    try { var si = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + Path.GetFullPath(script) + "\""); si.UseShellExecute = false; si.CreateNoWindow = true; Process.Start(si); } catch { }
+  }
   static void OpenChat() {
+    NewVault();
     if (!openAsked) return; openAsked = false;
     if ((DateTime.UtcNow - lastOpen).TotalSeconds < 3 || !File.Exists(hostScript)) return;
     lastOpen = DateTime.UtcNow;
     try {
       string sid = openSession, tool = openTool; openSession = "";
-      var si = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + hostScript + "\"" + (sid.Length == 36 ? " -Session " + sid : "") + " -Tool " + tool);
+      var si = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + hostScript + "\"" + (sid.Length == 36 ? " -Session " + sid : "") + " -Tool " + tool + " -VaultIndex " + openVault);
       si.UseShellExecute = false; si.CreateNoWindow = true; Process.Start(si);
     } catch { }
   }

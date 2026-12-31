@@ -11,6 +11,7 @@
 # It only places and colours the window, and reads only the end of that one transcript for its folder and size.
 # It logs and sends nothing, presses and types nothing, opens no port.
 param([string]$Session = '', [string]$Tool = 'claude',   # Tool: claude (Claude Code) or codex (OpenAI's Codex)
+      [int]$VaultIndex = 0,                                # which vault the wallpaper shows: 0 = this one, then vaults.json
       [switch]$DryRun)                                     # testing only: say what would be opened, open nothing
 $ErrorActionPreference = 'Stop'
 if ($Tool -ne 'codex') { $Tool = 'claude' }
@@ -18,6 +19,10 @@ $LargeTokens = 100000     # a chat whose context was at least this many tokens c
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $wall = Split-Path -Parent $here
 $vault = Split-Path -Parent $wall
+# A chat started from the wallpaper opens in the vault it is showing. Only folders listed in vaults.json can be named.
+if ($VaultIndex -gt 0) {
+    try { $vl = @(Get-Content -LiteralPath (Join-Path $wall 'vaults.json') -Raw | ConvertFrom-Json); $vp = [string]$vl[$VaultIndex - 1].path; if ($vp -and (Test-Path -LiteralPath $vp -PathType Container)) { $vault = $vp.TrimEnd('\') } } catch { }
+}
 $flag = Join-Path $wall ('window-' + $Tool + '.js')        # one status file per tool, so both can be open at once
 $otherTool = $(if ($Tool -eq 'codex') { 'claude' } else { 'codex' })
 $otherFlag = Join-Path $wall ('window-' + $otherTool + '.js')
@@ -25,6 +30,7 @@ $otherFlag = Join-Path $wall ('window-' + $otherTool + '.js')
 $settings = $null; $sf = Join-Path $wall 'settings.json'
 if (Test-Path -LiteralPath $sf) { try { $settings = Get-Content -LiteralPath $sf -Raw | ConvertFrom-Json } catch { } }
 $vaultName = [string]$settings.vaultName; if (-not $vaultName) { $vaultName = Split-Path -Leaf $vault }
+if ($VaultIndex -gt 0) { $vaultName = Split-Path -Leaf $vault }      # another vault: its own folder name
 # One window per tool: a Claude Code one and a Codex one can be open at once, side by side. Started again for the same
 # tool and the same chat (or with no chat named), it brings that tool's window back (unfolded, with the focus). For a
 # different chat (a click on another chat's core), that window is asked to close and this one takes its place, unless

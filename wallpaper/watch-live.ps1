@@ -488,6 +488,33 @@ $codexOut = Join-Path $here 'codex-data.js'
 $ioPrev = @{}; $ioAt = Get-Date; $pcLast = ''; $codexLast = ''
 $codex = @{}
 $patchRx = [regex]'\*\*\* (?:Add|Update|Delete) File: ([^\\"\r\n]+(?:\\\\[^\\"\r\n]+)*)'
+# The Handoff feed: what Claude Code and Codex tell each other in each vault's Handoff/Messages.md, and what each
+# has claimed in Handoff/Active work.md, for the wallpaper's Handoff panel. Read only when one of those files changed.
+# The vaults are this one plus those listed in vaults.json beside this script (made by the wallpaper's +).
+$handoffOut = Join-Path $here 'handoff-data.js'; $handoffSig = ''
+function Get-Vaults {
+    $list = @(@{ name = $vaultName; path = $vault })
+    $vf = Join-Path $here 'vaults.json'
+    if (Test-Path -LiteralPath $vf) { try { foreach ($v in @(Get-Content -LiteralPath $vf -Raw | ConvertFrom-Json)) { if ($v.path -and (Test-Path -LiteralPath $v.path)) { $list += @{ name = [string]$v.name; path = [string]$v.path } } } } catch { } }
+    return $list
+}
+function Update-Handoff {
+    $vs = Get-Vaults; $sig = ''
+    foreach ($v in $vs) { foreach ($n in 'Messages.md', 'Active work.md') { $f = Join-Path $v.path ('Handoff\' + $n); if (Test-Path -LiteralPath $f) { $sig += $f + (Get-Item -LiteralPath $f).LastWriteTimeUtc.Ticks } } }
+    if ($sig -eq $script:handoffSig) { return }
+    $script:handoffSig = $sig
+    $all = @{}
+    foreach ($v in $vs) {
+        $msgs = @(); $active = @()
+        $mf = Join-Path $v.path 'Handoff\Messages.md'
+        if (Test-Path -LiteralPath $mf) { foreach ($l in [System.IO.File]::ReadAllLines($mf, [System.Text.Encoding]::UTF8)) { if ($l -match '^\s*-\s+(.+)$') { $msgs += $Matches[1].Trim() } } }
+        $af = Join-Path $v.path 'Handoff\Active work.md'
+        if (Test-Path -LiteralPath $af) { foreach ($l in [System.IO.File]::ReadAllLines($af, [System.Text.Encoding]::UTF8)) { if ($l -match '^\s*\|' -and $l -notmatch '^\s*\|\s*(Who|-{3})') { $c = @($l.Trim().Trim('|') -split '\|' | ForEach-Object { $_.Trim() }); if ($c.Count -ge 2 -and $c[0]) { $active += , @($c) } } } }
+        if ($msgs.Count -gt 60) { $msgs = $msgs[($msgs.Count - 60)..($msgs.Count - 1)] }
+        $all[$v.name] = @{ messages = @($msgs); active = @($active) }
+    }
+    Write-Js $handoffOut ('window.HANDOFF = ' + ($all | ConvertTo-Json -Depth 5 -Compress) + ';')
+}
 function Write-Js([string]$path, [string]$body) { [System.IO.File]::WriteAllText($path + '.tmp', $body, $utf8); Move-Item -LiteralPath ($path + '.tmp') -Destination $path -Force }
 function Update-Pc {
     $now = Get-Date; $secs = [Math]::Max(1, ($now - $script:ioAt).TotalSeconds); $script:ioAt = $now
@@ -646,6 +673,7 @@ try {
                 Move-Item -LiteralPath ($out + '.tmp') -Destination $out -Force
             }
         } catch { if ($ShowAll) { Write-Host ("tick error: " + $_ + "`n" + $_.ScriptStackTrace) } }
+        if ($tick % 2 -eq 0) { try { Update-Handoff } catch { if ($ShowAll) { Write-Host ("handoff error: " + $_) } } }
         $tick++
         if ($RunSeconds -gt 0 -and ((Get-Date) - $started).TotalSeconds -ge $RunSeconds) { break }
         Start-Sleep -Milliseconds 1000

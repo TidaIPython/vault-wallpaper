@@ -2,6 +2,7 @@
 wallpaper/*-data.js
 wallpaper/window-*.js
 wallpaper/settings.json
+wallpaper/vaults.json
 wallpaper/wallpaper-sessions.txt
 wallpaper/wheel-off.txt
 wallpaper/outputs-cache/

@@ -117,3 +117,35 @@ $data = @{
 $json = $data | ConvertTo-Json -Depth 6 -Compress
 [System.IO.File]::WriteAllText($out + '.tmp', 'window.GRAPH = ' + $json + ';', $utf8)
 Move-Item -LiteralPath ($out + '.tmp') -Destination $out -Force
+
+# The other vaults the wallpaper can show (made by its +, listed in vaults.json beside this script): each one's notes,
+# links and note texts, for its own view and for "show all". The same scan as above, without the chat trail extras.
+$vaultsFile = Join-Path $here 'vaults.json'; $vaultsOut = Join-Path $here 'vaults-data.js'
+$others = New-Object System.Collections.ArrayList
+if (Test-Path -LiteralPath $vaultsFile) {
+    try { $listed = @(Get-Content -LiteralPath $vaultsFile -Raw | ConvertFrom-Json) } catch { $listed = @() }
+    foreach ($v in $listed) {
+        $vp = [string]$v.path; if (-not $vp -or -not (Test-Path -LiteralPath $vp)) { continue }
+        $vf = Get-ChildItem -LiteralPath $vp -Recurse -Filter *.md -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -notmatch '\\(\.obsidian|\.trash)\\' } | Sort-Object FullName | Select-Object -First 3000
+        $vIndex = @{}; $vNodes = New-Object System.Collections.ArrayList; $vTexts = @{}; $vRaw = New-Object System.Collections.ArrayList
+        foreach ($f in $vf) {
+            $id = $f.BaseName; if ($vIndex.ContainsKey($id)) { continue }
+            $parts = $f.FullName.Substring($vp.TrimEnd('\').Length + 1) -split '\\'; $group = 'top'; if ($parts.Length -gt 1) { $group = $parts[0] }
+            $vIndex[$id] = $vNodes.Count
+            [void]$vNodes.Add(@{ id = $id; g = $group; m = [int64](($f.LastWriteTimeUtc - $epoch).TotalSeconds); s = [int]$f.Length })
+            $t = [System.IO.File]::ReadAllText($f.FullName, [System.Text.Encoding]::UTF8); [void]$vRaw.Add($t)
+            if ($t.Length -gt 20000) { $t = $t.Substring(0, 20000) + "`n[cut here; open the note in Obsidian for the rest]" }
+            $vTexts[$id] = $t
+        }
+        $vLinks = New-Object System.Collections.ArrayList
+        for ($i = 0; $i -lt $vNodes.Count; $i++) {
+            $seen = @{}
+            foreach ($m in $rx.Matches([string]$vRaw[$i])) { $tg = $m.Groups[1].Value.Trim(); if ($vIndex.ContainsKey($tg) -and -not $seen.ContainsKey($tg)) { $seen[$tg] = 1; $j = $vIndex[$tg]; if ($j -ne $i) { [void]$vLinks.Add(@($i, $j)) } } }
+        }
+        [void]$others.Add(@{ name = [string]$v.name; nodes = @($vNodes); links = @($vLinks); notes = $vTexts })
+    }
+}
+$vjson = (@{ home = $vaultName; list = @($others) } | ConvertTo-Json -Depth 6 -Compress)
+[System.IO.File]::WriteAllText($vaultsOut + '.tmp', 'window.VAULTS = ' + $vjson + ';', $utf8)
+Move-Item -LiteralPath ($vaultsOut + '.tmp') -Destination $vaultsOut -Force

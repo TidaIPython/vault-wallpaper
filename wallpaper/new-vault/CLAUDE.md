@@ -1,0 +1,36 @@
+# Instructions for AI assistants
+
+Read this first, every chat. It is short on purpose.
+
+## Where you are
+
+This folder is **{{VAULT}}**, an Obsidian vault: a folder of plain markdown notes that link to each other with `[[wikilinks]]`. It was made on {{DATE}}.
+
+What it is for: **{{PURPOSE}}**
+
+The owner sees this vault live on their desktop wallpaper, as a 3D graph of its notes. Every note you read or write lights up there, so they can watch what you do.
+
+## You may not be alone
+
+Two assistants can work in this vault at the same time, each in its own command window on the wallpaper:
+
+- **Claude Code** (Anthropic). It reads this file, `CLAUDE.md`.
+- **Codex** (OpenAI's ChatGPT tool). It reads `AGENTS.md`, which says the same as this file.
+
+Neither can see the other's chat. They talk only through the `Handoff/` folder, so that they never work on the same notes at once or overwrite each other.
+
+## Where to write
+
+- Claude Code keeps its own notes in `Claude/`. Codex keeps its own notes in `Codex/`. Never edit or delete the other assistant's folder.
+- `Handoff/` holds only [[Active work]] and [[Messages]]. In both, add and remove only your own lines; never rewrite either file.
+- Any other note or folder: claim it first (below).
+
+## Before you change anything
+
+1. Read [[Active work]]. If the other assistant has claimed a folder or note you need, do not touch it: write in [[Messages]] what you need from it, and work on something else or wait.
+2. Claim what you will work on: add one row to [[Active work]] with who you are, the folders or notes, the time, and what for.
+3. When you are done, or the chat is ending, remove your row. If the other assistant needs to know what changed, add one line to [[Messages]].
+
+## What wins
+
+What the owner said most recently wins over anything in this vault. Ask the owner when the two of you disagree.

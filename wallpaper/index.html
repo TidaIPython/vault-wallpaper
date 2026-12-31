@@ -17,6 +17,20 @@
   #viewBtn:hover, #viewMenu div:hover { color: #d5d8dd; }
   #viewMenu { position: absolute; right: 40px; bottom: 26px; display: none; background: #101216; border: 1px solid #2a2d34; border-radius: 6px; padding: 4px 0; white-space: nowrap; }
   #viewMenu div { padding: 4px 16px; cursor: pointer; }
+  /* Top middle: the vault menu. A small gem; a click lists the vaults, "show all" and + for a new one. */
+  #vaultBar { left: 50%; top: 12px; transform: translateX(-50%); pointer-events: auto; text-align: center; font-size: 11px; }
+  #vaultBtn { display: inline-block; width: 22px; height: 22px; cursor: pointer; opacity: .55; } #vaultBtn:hover { opacity: 1; }
+  #vaultName { display: block; color: #4c5159; font-size: 10px; letter-spacing: .5px; text-transform: uppercase; margin-top: 1px; }
+  #vaultMenu { display: none; margin-top: 4px; background: #101216; border: 1px solid #2a2d34; border-radius: 6px; padding: 4px 0; white-space: nowrap; text-align: left; color: #8a9099; }
+  #vaultMenu div { padding: 4px 18px; cursor: pointer; } #vaultMenu div:hover { color: #d5d8dd; } #vaultMenu div.on { color: #c3b4f5; }
+  #vaultMenu .sep { border-top: 1px solid #1f2227; margin: 4px 0; padding: 0; cursor: default; }
+  /* The Handoff panel, under the feed: what Claude Code and Codex have claimed and what they told each other. */
+  #hand { margin-top: 26px; font-size: 11.5px; color: #666c75; }
+  #handLines { max-height: 22vh; overflow-y: auto; pointer-events: auto; padding-right: 6px; }
+  #handLines .a { color: #8a9099; margin-bottom: 4px; } #handLines .a b { font-weight: 600; margin-right: 6px; }
+  #handLines .m { margin-bottom: 5px; overflow-wrap: anywhere; } #handLines .none { color: #4c5159; }
+  #handLines::-webkit-scrollbar { width: 6px; } #handLines::-webkit-scrollbar-thumb { background: #24272c; border-radius: 3px; }
+  #handLines .claude { color: #b9a6f5; } #handLines .codex { color: #6fd3b0; }
   #theme { width: 26px; height: 12px; border: 1px solid #3a3d45; border-radius: 7px; position: relative; cursor: pointer; }
   #theme i { position: absolute; left: 2px; top: 2px; width: 8px; height: 8px; border-radius: 50%; background: #7d838c; transition: left .3s; }
   body.light #theme i { left: 16px; }
@@ -106,7 +120,7 @@
 <canvas id="c"></canvas>
 <div class="hud" id="clock"></div>
 <div class="hud" id="usage"></div>
-<div class="hud" id="feedBox"><div class="panel" id="feed"><div class="btn" id="feedBtn">&#8722;</div><div class="cap" id="feedHead"></div><div class="body"><div id="chatTabs"></div><div id="chatLines"></div></div></div></div>
+<div class="hud" id="feedBox"><div class="panel" id="feed"><div class="btn" id="feedBtn">&#8722;</div><div class="cap" id="feedHead"></div><div class="body"><div id="chatTabs"></div><div id="chatLines"></div></div></div><div class="panel" id="hand"><div class="btn" id="handBtn">&#8722;</div><div class="cap" id="handHead">Handoff</div><div class="body" id="handLines"></div></div></div>
 <div class="hud" id="left">
   <div id="tokens"><svg id="ring" width="100" height="100" viewBox="0 0 100 100"></svg>
     <div><div id="tokCap">tokens today, this PC</div><table id="tokRows"></table><div id="tokSes"></div></div></div>
@@ -117,6 +131,7 @@
   <div class="panel" id="chat"><div class="btn" id="chatBtn">&#8722;</div><div class="cap" id="chatHead"></div><div class="body"><div class="open" data-tool="claude"><span class="h">click to open</span><span class="p">&rsaquo;</span>claude</div><div class="open codex" data-tool="codex"><span class="h">click to open</span><span class="p">&rsaquo;</span>codex</div></div></div>
 </div>
 <div class="hud" id="msg"></div>
+<div class="hud" id="vaultBar"><svg id="vaultBtn" viewBox="0 0 24 24" aria-label="vaults"><path d="M12 1.8 19.6 7.2 17.4 20.4 12 22.4 6.4 19 4.2 8.4Z" fill="none" stroke="#a78bfa" stroke-width="1.3" stroke-linejoin="round"/><path d="M12 1.8 9.4 10.6 12 22.4M9.4 10.6 4.2 8.4M9.4 10.6 17.4 20.4M12 1.8 19.6 7.2 14.6 12.8 17.4 20.4" fill="none" stroke="#a78bfa" stroke-width=".8" stroke-opacity=".6" stroke-linejoin="round"/></svg><span id="vaultName"></span><div id="vaultMenu"></div></div>
 <div class="hud" id="corner"><span id="viewName"></span><div id="viewMenu"></div><span id="viewBtn" title="switch view">+</span><div id="theme" title="light or dark"><i></i></div></div>
 <div class="hud" id="zoomBtns"><span id="zReset" title="normal view">&#9675;</span></div>
 <div id="win"><div id="winHead"><span class="b" id="winBack" title="back">&#8592;</span><span class="b" id="winPrev" title="previous">&#8249;</span><span class="b" id="winNext" title="next">&#8250;</span>
@@ -142,10 +157,19 @@
 
   // Nearly monochrome: one grey, with a barely visible tint per folder.
   var BASE = [168, 170, 175];
-  var TINT = { top: [182, 178, 168], Systems: [164, 176, 175], Decisions: [180, 168, 166], Inbox: [173, 168, 181], Reference: [163, 171, 183], Sources: [160, 162, 167], Playbooks: [170, 176, 163], Sessions: [192, 194, 198] };
+  var TINT = { top: [182, 178, 168], Systems: [164, 176, 175], Decisions: [180, 168, 166], Inbox: [173, 168, 181], Reference: [163, 171, 183], Sources: [160, 162, 167], Playbooks: [170, 176, 163], Sessions: [192, 194, 198],
+              Claude: [188, 168, 236], Codex: [140, 206, 180], Handoff: [226, 226, 232] };   // the two assistants' folders in their tools' colours
   var HOVER = [138, 92, 245];
   var SHADES = [[150, 110, 248], [118, 126, 250], [184, 108, 236], [136, 150, 252]];   // one purple per active Claude chat
   var CODEX_SHADES = [[64, 200, 160], [52, 178, 150], [96, 214, 170], [40, 190, 130]];   // one green per active Codex chat
+  // Something new (a note that has just appeared, or a chat that has just started) comes in white and passes through pink
+  // and purple to its own colour over about five seconds (BORN_MS).
+  var BORN_MS = 5000, BORN_STOPS = [[0, [246, 246, 250]], [0.3, [236, 150, 220]], [0.62, [150, 104, 245]]];
+  function bornColor(f, own) {
+    var st = BORN_STOPS.concat([[1, own]]);
+    for (var i = 1; i < st.length; i++) if (f <= st[i][0]) return mixc(st[i - 1][1], st[i][1], (f - st[i - 1][0]) / (st[i][0] - st[i - 1][0]));
+    return own;
+  }
   var PINK = [226, 134, 250];                                                           // mixed in for changed notes
   var BG = 12;
 
@@ -189,13 +213,15 @@
     var old = byId, oldOrb = {};
     orbits.forEach(function (o) { oldOrb[o.key] = o; });
     byId = {}; hv = null; cand = null; hAmt = 0; dragNode = null; impulses = []; orbits = [];
+    // a few new names among known ones are new notes; a whole new set (start, another vault) is not
+    var oldN = Object.keys(old).length, fresh = g.nodes.filter(function (n) { return !old[n.id]; }).length, bornAt = oldN && fresh <= 12 ? performance.now() : 0;
     nodes = g.nodes.map(function (n, idx) {
       var o = old[n.id];
       var a = Math.random() * 6.283, u = Math.random() * 2 - 1, q = Math.sqrt(1 - u * u), r = Math.random() * 14;
       var v = { id: n.id, g: n.g, size: n.s || 0, color: TINT[n.g] || BASE, comp: idx,
                 x: o ? o.x : Math.cos(a) * q * r, y: o ? o.y : u * r, z: o ? o.z : Math.sin(a) * q * r, vx: 0, vy: 0, vz: 0,
                 w: n.w, deg: 0, adj: [], lk: [], loose: false, e: 0, ev: 0, useUntil: 0, anchor: null, landed: true, kind: SHADES[0], ph: Math.random() * 6.283,
-                kx: 0, ky: 0, kz: 0, sx: 0, sy: 0, ss: 1, zc: 0, df: 0.5, r: 3 };
+                kx: 0, ky: 0, kz: 0, sx: 0, sy: 0, ss: 1, zc: 0, df: 0.5, r: 3, born: o ? o.born : bornAt };
       byId[n.id] = v; return v;
     });
     // connected parts, to tell the main network from detached notes and small islands
@@ -263,7 +289,9 @@
   function coreFor(c) {
     var k = cores[c.key];
     if (!k) { var a = rnd(0, 6.283); k = cores[c.key] = { x: Math.cos(a) * Rm * 0.3, y: rnd(-0.2, 0.2) * Rm, z: Math.sin(a) * Rm * 0.3, hx: Math.cos(a), hz: Math.sin(a), a: 0, sx: 0, sy: 0, r: 9, lastW: 0 }; }
-    k.chat = c; k.want = 1; k.shade = c.shade; k.name = c.short || c.name;
+    if (k.born === undefined) k.born = performance.now() > 8000 ? performance.now() : 0;      // not the ones there at start
+    var kb = k.born ? (performance.now() - k.born) / BORN_MS : 1; if (kb >= 1) k.born = 0;
+    k.chat = c; k.want = 1; k.shade = kb < 1 ? bornColor(kb, c.shade) : c.shade; k.name = c.short || c.name;
     return k;
   }
   function sizeU(sz) { return Math.max(0, Math.min(1, Math.log(1 + (sz || 0) / 150) / Math.log(1 + 30000 / 150))); }
@@ -323,12 +351,13 @@
       notes.sort(function (p, q) { return p.t - q.t; });
       var cnt = notes.length, lastOf = {};
       notes.forEach(function (e, k) { lastOf[e.id] = k; });
-      // Afterglow: a used note stays clearly lit for about two minutes, then keeps a low tint for the rest of the session.
+      // A used note lights up for two seconds, fades back to dull over the next two and a half, then keeps a faint tint
+      // for the rest of the session (owner, 2026-12-31: "light up for a moment ... then a fade back to dull").
       notes.forEach(function (e, k) {
         localNotes[e.id] = 1;
         if (!byId[e.id] || lastOf[e.id] !== k) return;
         var age = now - e.t;
-        c.items.push({ n: byId[e.id], k: e.k, s: age < 120 ? 1 - 0.45 * Math.max(0, age) / 120 : 0.26 });
+        c.items.push({ n: byId[e.id], k: e.k, s: age < 2 ? 1 : age < 4.5 ? 1 - 0.8 * (age - 2) / 2.5 : 0.2 });
       });
       c.noCur = !cnt || now - notes[cnt - 1].t > 30;
       c.core = coreFor(c);
@@ -475,7 +504,7 @@
     var w = window.CMDWIN || {}, d = !!((w.claude && w.claude.open) || (w.codex && w.codex.open) || (window.CLAUDEWIN && window.CLAUDEWIN.open));
     if (d !== docked) { docked = d; $("chat").classList.toggle("docked", d); chatKey = "x"; openKey = "x"; }
   }, 1500);
-  var chatMin = fold("chat", "chatBtn", "chatMin"), feedMin = fold("feed", "feedBtn", "feedMin"), outMin = fold("outs", "outBtn", "outMin");
+  var chatMin = fold("chat", "chatBtn", "chatMin"), feedMin = fold("feed", "feedBtn", "feedMin"), handMin = fold("hand", "handBtn", "handMin"), outMin = fold("outs", "outBtn", "outMin");
 
   // Bottom right: one line per chat tool on this PC (claude, codex) that opens a new chat of it in a command window in
   // this panel's place (asked of wheel-helper.ps1 like a core click, see openCore). While that window is docked, only the heading stays, to leave it room.
@@ -662,7 +691,7 @@
     });
   }
   function renderNote(id) {
-    var body = $("winBody"), text = (window.NOTES || {})[id];
+    var body = $("winBody"), text = noteText(id);
     body.textContent = "";
     if (typeof text !== "string") { body.textContent = "No text found for this note."; return; }
     text = text.replace(/\r/g, "");
@@ -731,7 +760,7 @@
     if (e.target.className === "b" || e.target.id === "winOpen") return;
     var r = $("win").getBoundingClientRect(); winDrag = [e.clientX - r.left, e.clientY - r.top]; e.preventDefault();
   });
-  function inUI(e) { return !!(e.target && e.target.closest && e.target.closest("#win,#outs,#chatLines,#chatTabs,#chat .open,#zoomBtns,#corner,.btn,.panel.min")); }
+  function inUI(e) { return !!(e.target && e.target.closest && e.target.closest("#win,#outs,#chatLines,#chatTabs,#chat .open,#zoomBtns,#corner,.btn,.panel.min,#vaultBar,#handLines")); }
 
   // ---------- physics ----------
   // A d3-force style simulation in x, y and z, the kind Obsidian's graph uses: every note repels the
@@ -778,6 +807,8 @@
     for (i = 0; i < n; i++) {
       a = main[i];
       if (a === dragNode) { a.vx = a.vy = a.vz = 0; continue; }
+      // Claude Code's and Codex's own folders gather on either side of the cloud, so each has its own node system
+      if (a.g === "Claude") a.vx += (-Rm * 0.55 - a.x) * 0.004; else if (a.g === "Codex") a.vx += (Rm * 0.55 - a.x) * 0.004;
       a.vx *= 0.6; a.vy *= 0.6; a.vz *= 0.6;          // heavy damping: no bounce, no jitter
       d2 = a.vx * a.vx + a.vy * a.vy + a.vz * a.vz;
       if (d2 > 900) { f = 30 / Math.sqrt(d2); a.vx *= f; a.vy *= f; a.vz *= f; }
@@ -1004,7 +1035,7 @@
   // that chat's folder: chat\cmd-host.ps1 carries a small chat on and gives a large, running or cloud one a fresh start.
   // The page cannot start programs, so it asks wheel-helper.ps1, which listens only on this PC.
   var coreDown = null;
-  function askChat(id, tool) { var img = new Image(); img.src = "http://127.0.0.1:47613/open?s=" + id + "&tool=" + (tool === "codex" ? "codex" : "claude") + "&t=" + Date.now(); }
+  function askChat(id, tool) { var img = new Image(); img.src = "http://127.0.0.1:47613/open?s=" + id + "&tool=" + (tool === "codex" ? "codex" : "claude") + "&v=" + (vaultSel === "all" ? 0 : +vaultSel || 0) + "&t=" + Date.now(); }
   function openCore(k) { askChat(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(k.chat.key) ? k.chat.key : "cloud", k.chat.tool); }
   Array.prototype.forEach.call(document.querySelectorAll("#chat .open"), function (el) { el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); askChat("new", el.getAttribute("data-tool")); }); });
   window.addEventListener("mouseup", function (e) {
@@ -1161,6 +1192,10 @@
       n = order[i];
       if (n.sx < -40 || n.sy < -40 || n.sx > W + 40 || n.sy > H + 40) continue;
       var hh = hl[n.id], col = n.color, r = n.r, f = 0.5 + 0.5 * n.df, faded = hv && !isNear[n.id] ? 1 - 0.85 * hAmt : 1;
+      if (n.born) {                                              // a new note: white, pink, purple, then its own grey
+        if (hh && hh.cur) n.born = Math.max(n.born, performance.now() - 800);   // held near white while it is still being opened
+        var bf = (performance.now() - n.born) / BORN_MS; if (bf >= 1) n.born = 0; else { col = bornColor(bf, n.color); f = Math.max(f, 1 - 0.5 * bf); }
+      }
       var ou = n.loose && !n.ghost && !hh ? n.orbit.u : 0;                       // an orbiting note keeps a glow for the tokens spent on it
       if (hh || ou > 0.02) {
         // Activity only: a small soft halo behind a crisp dot, capped in size and brightness.
@@ -1272,7 +1307,7 @@
   function reload() {
     var s = document.createElement("script");
     s.src = "graph-data.js?t=" + Date.now();
-    s.onload = function () { if (view === "vault") apply(window.GRAPH); s.remove(); };
+    s.onload = function () { if (view === "vault") apply(vaultGraph()); s.remove(); };
     s.onerror = function () { s.remove(); };
     document.head.appendChild(s);
   }
@@ -1291,7 +1326,7 @@
   // Views are pluggable: a name, the data file its local script writes, and how to turn that into dots and links.
   function logW(v, lo, hi) { return Math.max(0.05, Math.min(1, Math.log(Math.max(v, lo) / lo) / Math.log(hi / lo))); }
   var VIEWS = {
-    vault: { label: "Vault", graph: function () { return window.GRAPH; } },
+    vault: { label: "Vault", graph: function () { return vaultGraph(); } },
     pc: { label: "This PC", file: "pc-data.js", graph: function () {
       var ps = (window.PC && window.PC.programs) || [], g = { nodes: [{ id: "This PC", g: "top", w: 0.5 }], links: [] };
       ps.forEach(function (p, i) { g.nodes.push({ id: p.n, g: "Sources", w: logW(p.io, 2000, 5e7) }); g.links.push([0, i + 1]); });
@@ -1329,7 +1364,94 @@
   $("viewBtn").addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); var m = $("viewMenu"); m.style.display = m.style.display === "block" ? "none" : "block"; });
   setInterval(loadView, 3000);
 
-  apply(window.GRAPH);
+  // ---------- vaults ----------
+  // This vault (graph-data.js) and the others the + has made (vaults-data.js). One is shown at a time, or all together.
+  var vaultSel = store("vault") || "0";
+  function vaultList() { return [{ name: VAULT_NAME, home: true }].concat(((window.VAULTS || {}).list) || []); }
+  function vaultGraph() {
+    var L = vaultList(), g0 = window.GRAPH || { nodes: [], links: [] };
+    if (vaultSel !== "all") { var v = L[+vaultSel]; if (!v || v.home) return g0; return { nodes: v.nodes || [], links: v.links || [], recent: [], scripts: {}, session: null, name: v.name }; }
+    // all together: every vault its own cloud, each tied by its own name to this vault's busiest note, so they stay near
+    var nodes = g0.nodes.slice(), links = g0.links.slice(), deg = {};
+    g0.links.forEach(function (l) { deg[l[0]] = (deg[l[0]] || 0) + 1; deg[l[1]] = (deg[l[1]] || 0) + 1; });
+    var hub0 = 0; Object.keys(deg).forEach(function (k) { if (deg[k] > (deg[hub0] || 0)) hub0 = +k; });
+    L.slice(1).forEach(function (v) {
+      var at = nodes.length, hub = nodes.length + (v.nodes || []).length;
+      (v.nodes || []).forEach(function (n) { nodes.push({ id: v.name + " \u25B8 " + n.id, g: n.g, m: n.m, s: n.s }); });
+      (v.links || []).forEach(function (l) { links.push([l[0] + at, l[1] + at]); });
+      nodes.push({ id: v.name, g: "top", s: 4000 });
+      for (var k = 0; k < (v.nodes || []).length; k++) if (v.nodes[k].g === "top") links.push([hub, at + k]);
+      if (g0.nodes.length) links.push([hub, hub0]);
+    });
+    return { nodes: nodes, links: links, recent: g0.recent, scripts: g0.scripts, session: g0.session };
+  }
+  function noteText(id) {
+    var L = vaultList(), cut = id.indexOf(" \u25B8 ");
+    if (vaultSel === "all" && cut > 0) { var v = L.filter(function (q) { return q.name === id.slice(0, cut); })[0]; return v && v.notes ? v.notes[id.slice(cut + 3)] : null; }
+    var cur = L[+vaultSel]; if (cur && !cur.home) return (cur.notes || {})[id];
+    return (window.NOTES || {})[id];
+  }
+  function vaultMenu() {
+    var m = $("vaultMenu"), L = vaultList(); m.textContent = "";
+    function item(label, cls, fn) { var d = document.createElement("div"); d.textContent = label; if (cls) d.className = cls; d.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); fn(); }); m.appendChild(d); }
+    L.forEach(function (v, i) { item(v.name, vaultSel === String(i) ? "on" : "", function () { pickVault(String(i)); }); });
+    if (L.length > 1) item("Show all", vaultSel === "all" ? "on" : "", function () { pickVault("all"); });
+    var sp = document.createElement("div"); sp.className = "sep"; m.appendChild(sp);
+    // the page cannot make folders, so it asks the wheel helper, which runs new-vault.ps1 (a small box asks for the name)
+    item("+  New vault", "", function () { m.style.display = "none"; var img = new Image(); img.src = "http://127.0.0.1:47613/newvault?t=" + Date.now(); });
+  }
+  function pickVault(k) { vaultSel = k; store("vault", k); $("vaultMenu").style.display = "none"; showVaultName(); sig = ""; if (view === "vault") apply(vaultGraph()); handKey = ""; }
+  function showVaultName() { var L = vaultList(); if (vaultSel !== "all" && !L[+vaultSel]) vaultSel = "0"; $("vaultName").textContent = vaultSel === "all" ? "All vaults" : (L.length > 1 ? L[+vaultSel].name : ""); }
+  $("vaultBtn").addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); var m = $("vaultMenu"); if (m.style.display === "block") { m.style.display = "none"; return; } vaultMenu(); m.style.display = "block"; });
+  (function loadVaults() {
+    var s = document.createElement("script"); s.src = "vaults-data.js?t=" + Date.now();
+    s.onload = function () { s.remove(); var k = JSON.stringify(((window.VAULTS || {}).list || []).map(function (v) { return [v.name, v.nodes.length, v.links.length]; }));
+      if (k !== loadVaults.k) { loadVaults.k = k; showVaultName(); if (view === "vault" && vaultSel !== "0") { sig = ""; apply(vaultGraph()); } } };
+    s.onerror = function () { s.remove(); };
+    document.head.appendChild(s); setTimeout(loadVaults, 15000);
+  })();
+
+  // ---------- the Handoff panel ----------
+  // What Claude Code and Codex have claimed in the shown vault's Handoff/Active work.md, then what they told each other
+  // in Handoff/Messages.md, newest first. From handoff-data.js, which watch-live.ps1 rewrites when those files change.
+  var handKey = "";
+  function setHand() {
+    var H = window.HANDOFF || {}, L = vaultList(), names = vaultSel === "all" ? L.map(function (v) { return v.name; }) : [(L[+vaultSel] || L[0]).name];
+    var key = JSON.stringify(names.map(function (n) { return H[n] || null; })) + names.join("|"); if (key === handKey) return; handKey = key;
+    var box = $("hand"), lines = $("handLines"), any = names.some(function (n) { return H[n]; });
+    if (!any) { box.style.display = "none"; return; }
+    lines.textContent = ""; $("handHead").textContent = "Handoff" + (names.length > 1 ? " \u00B7 all vaults" : " \u00B7 " + names[0]);
+    // whose line it is: the first of the two names in it ("Claude to Codex: ..." is Claude's)
+    function who(t) { var x = t.search(/codex|chatgpt/i), c = t.search(/claude/i); return c >= 0 && (x < 0 || c < x) ? "claude" : x >= 0 ? "codex" : ""; }
+    var count = 0;
+    names.forEach(function (n) {
+      var h = H[n]; if (!h) return;
+      (h.active || []).forEach(function (r) { var d = document.createElement("div"); d.className = "a"; var b = document.createElement("b"); b.className = who(r[0]); b.textContent = r[0]; d.appendChild(b); d.appendChild(document.createTextNode([r[1], r[2], r[3]].filter(Boolean).join(" \u00B7 ") + (names.length > 1 ? " (" + n + ")" : ""))); lines.appendChild(d); count++; });
+    });
+    var msgs = []; names.forEach(function (n) { var h = H[n]; if (h) (h.messages || []).forEach(function (m) { msgs.push(m + (names.length > 1 ? " (" + n + ")" : "")); }); });
+    msgs.reverse().forEach(function (m) { var d = document.createElement("div"); d.className = "m " + who(m.replace(/^[\d\s:-]+/, "").slice(0, 40)); d.textContent = m; lines.appendChild(d); count++; });
+    if (!count) { var d = document.createElement("div"); d.className = "none"; d.textContent = "Nothing claimed, no messages yet"; lines.appendChild(d); }
+    box.style.display = "block";
+  }
+  setInterval(function () {
+    var s = document.createElement("script"); s.src = "handoff-data.js?t=" + Date.now();
+    s.onload = function () { s.remove(); setHand(); }; s.onerror = function () { s.remove(); };
+    document.head.appendChild(s);
+  }, 2000);
+
+  // The feed and the Handoff panel (top right) never run into the panels below them (bottom right), which grow tall
+  // while a command window is open: their lists shrink to the room that is left.
+  setInterval(function () {
+    var top = $("right").getBoundingClientRect().top, fb = $("feedBox"), room = top - 18 - 24;
+    var hand = $("hand"), hl = $("handLines"), cl = $("chatLines");
+    var fixed = fb.getBoundingClientRect().height - (cl.offsetHeight || 0) - (hl.offsetHeight || 0);
+    var free = Math.max(40, room - fixed), handWant = hand.style.display === "block" && !hand.classList.contains("min") ? Math.min(hl.scrollHeight, innerHeight * 0.22) : 0;
+    var handH = Math.min(handWant, Math.max(30, free * 0.4)), feedH = Math.min(innerHeight * 0.42, Math.max(30, free - handH));
+    cl.style.maxHeight = Math.round(feedH) + "px"; hl.style.maxHeight = Math.round(handH) + "px";
+  }, 1000);
+
+  showVaultName();
+  apply(vaultGraph());
   if (view !== "vault") { showView(); loadView(); }
   // Work out how large the settled cloud will be, then start again as a small tangled ball and let it
   // burst open and unfold on screen.

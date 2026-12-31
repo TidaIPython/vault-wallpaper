@@ -32,6 +32,15 @@ Everything you open is paid for again on every later turn of the thread. Search 
 - New notes start from `Templates/`. File names are plain titles in the owner's words, safe on Windows.
 - Do not reorganize folders or rename notes unless asked.
 
+## Two assistants in this vault
+
+Claude Code and Codex can work here at the same time, each in its own command window on the wallpaper. Codex reads `AGENTS.md`, which sends it to this file. Neither can see the other's chat, so they coordinate only through `Handoff/`.
+
+- Each keeps its own working notes in its own folder: Claude Code in `Claude/`, Codex in `Codex/`. Never edit or delete the other's folder.
+- Before you change any note here, read [[Active work]]. If the other assistant has claimed it, do not touch it: say what you need in [[Messages]] and work on something else or wait.
+- Claim what you will work on with one row in [[Active work]]; remove the row when you are done or the chat ends, and add a line to [[Messages]] if the other one needs to know what changed.
+- In both Handoff files, add and remove only your own lines.
+
 ## Leave a trail: one session note every time
 
 Every session that reads this vault writes one note in `Sessions/`, from the `Session` template, even if it changed nothing. List every note you opened under **Read** and every note you edited or created under **Changed**, each as a `[[wikilink]]`. Write it as soon as you have read your first notes and add to it as you go, so the owner can see what you are looking at. The owner watches these in Obsidian's graph and on a live desktop wallpaper, where the notes of the newest session light up. Name it `YYYY-MM-DD HHmm what you are doing`, in the owner's local time.
