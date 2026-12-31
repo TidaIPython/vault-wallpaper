@@ -11,6 +11,9 @@
 # It logs and sends nothing, presses and types nothing, opens no port.
 # More assistants (assistants-data.js beside the page, optional): each has a name, the tool it runs on and a vault of its
 # own, where its chats always start. -Tool takes its id (duet, dots) as well.
+# An assistant with tool "web" and a url is a web page instead of a console: a browser window of its own (Chrome, else
+# Edge) without its frame, set into the same host. It has its own browser profile under %LOCALAPPDATA%\VaultWallpaper, apart
+# from the everyday browser, so its owner signs in there once; this script reads nothing from the page or the profile.
 param([string]$Session = '', [string]$Tool = 'claude',   # Tool: claude (Claude Code), codex (OpenAI's Codex) or an assistant's id
       [int]$VaultIndex = 0,                                # which vault the wallpaper shows: 0 = this one, then vaults.json
       [switch]$DryRun)                                     # testing only: say what would be opened, open nothing
@@ -21,7 +24,7 @@ $wall = Split-Path -Parent $here
 $vault = Split-Path -Parent $wall
 # Who: whose window this is (claude, codex or an assistant's id). Tool: the program it runs, claude or codex.
 $assist = @()
-try { $assist = @((([System.IO.File]::ReadAllText((Join-Path $wall 'assistants-data.js'))) -replace '^\s*window\.ASSISTANTS\s*=\s*', '' -replace ';\s*$', '') | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.id -match '^[a-z]{2,12}$' -and $_.id -notin 'claude', 'codex' -and $_.tool -in 'claude', 'codex' }) } catch { $assist = @() }
+try { $assist = @((([System.IO.File]::ReadAllText((Join-Path $wall 'assistants-data.js'))) -replace '^\s*window\.ASSISTANTS\s*=\s*', '' -replace ';\s*$', '') | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.id -match '^[a-z]{2,12}$' -and $_.id -notin 'claude', 'codex' -and ($_.tool -in 'claude', 'codex' -or ($_.tool -eq 'web' -and $_.url -match '^https://[^\s"]+$')) }) } catch { $assist = @() }
 $vaultPaths = @($vault); try { $vaultPaths += @(Get-Content -LiteralPath (Join-Path $wall 'vaults.json') -Raw | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { ([string]$_.path).TrimEnd('\') }) } catch { }
 function Get-Home($a) { for ($i = 1; $i -lt $vaultPaths.Count; $i++) { if ((Split-Path -Leaf $vaultPaths[$i]) -eq [string]$a.vault) { return $i } }; return -1 }
 $Who = $Tool.ToLower()
@@ -38,11 +41,15 @@ if ($Who -in 'claude', 'codex' -and $assist.Count -and $Session -match '^[0-9a-f
 $me = $assist | Where-Object { $_.id -eq $Who } | Select-Object -First 1
 if ($me) {
     $Tool = [string]$me.tool; $VaultIndex = Get-Home $me
-    if ($VaultIndex -lt 1) { if ($DryRun) { Write-Output "no vault called $($me.vault)" }; exit 1 }
+    if ($Tool -eq 'web') { $VaultIndex = [Math]::Max(0, $VaultIndex) }
+    elseif ($VaultIndex -lt 1) { if ($DryRun) { Write-Output "no vault called $($me.vault)" }; exit 1 }
 }
 else { if ($Who -ne 'codex') { $Who = 'claude' }; $Tool = $Who }
 $order = @('claude', 'codex') + @($assist | ForEach-Object { [string]$_.id })      # from the right edge to the left
 $slot = [Array]::IndexOf($order, $Who)
+$web = $Tool -eq 'web'
+# An assistant may have colours of its own: "colors": { "main": "#rrggbb", "light": "#rrggbb", "back": "#rrggbb" }
+function Get-Own([string]$k, [int[]]$else) { $c = [string]$me.colors.$k; if ($c -match '^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$') { return @([Convert]::ToInt32($Matches[1], 16), [Convert]::ToInt32($Matches[2], 16), [Convert]::ToInt32($Matches[3], 16)) }; return $else }
 # A chat started from the wallpaper opens in the vault it is showing. Only folders listed in vaults.json can be named.
 if ($VaultIndex -gt 0) {
     try { $vl = @(Get-Content -LiteralPath (Join-Path $wall 'vaults.json') -Raw | ConvertFrom-Json | ForEach-Object { $_ }); $vp = [string]$vl[$VaultIndex - 1].path; if ($vp -and (Test-Path -LiteralPath $vp -PathType Container)) { $vault = $vp.TrimEnd('\') } } catch { }
@@ -143,6 +150,29 @@ public class CmdForm : Form {
     if (joined) AttachThreadInput(me, other, false);
   }
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
+  // For a web page's window: the browser's window, and where in it the page itself lies (below the browser's own title bar).
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc p, IntPtr l);
+  [DllImport("user32.dll", EntryPoint = "GetWindowThreadProcessId")] static extern uint WindowPid(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  static string ClassOf(IntPtr h) { var s = new System.Text.StringBuilder(80); GetClassName(h, s, 80); return s.ToString(); }
+  public static IntPtr FindBrowser(uint pid) {
+    IntPtr r = IntPtr.Zero;
+    EnumWindows((h, l) => { uint p; WindowPid(h, out p); if (p == pid && IsWindowVisible(h) && ClassOf(h) == "Chrome_WidgetWin_1") { r = h; return false; } return true; }, IntPtr.Zero);
+    return r;
+  }
+  // left, top, right and bottom: how much of the browser's window lies around the page; null while there is no page yet
+  public static int[] Around(IntPtr h) {
+    int[] o = null; RECT a; if (!GetWindowRect(h, out a)) return null;
+    EnumChildWindows(h, (c, l) => { RECT b; if (IsWindowVisible(c) && ClassOf(c) == "Chrome_RenderWidgetHostHWND" && GetWindowRect(c, out b) && b.R - b.L > 50 && b.B - b.T > 50) { o = new int[] { b.L - a.L, b.T - a.T, a.R - b.R, a.B - b.B }; return false; } return true; }, IntPtr.Zero);
+    return o;
+  }
   [DllImport("kernel32.dll")] static extern bool FreeConsole();
   [DllImport("kernel32.dll")] static extern bool AttachConsole(uint pid);
   [DllImport("kernel32.dll")] static extern IntPtr GetConsoleWindow();
@@ -193,20 +223,32 @@ $form = New-Object CmdForm
 $form.FormBorderStyle = 'None'; $form.ShowInTaskbar = $false; $form.StartPosition = 'Manual'
 $form.BackColor = [System.Drawing.Color]::FromArgb(11, 12, 15)
 $form.SetBounds($screen.Right - [int](24 * $scale) - $w, $screen.Bottom - [int](72 * $scale) - $h, $w, $h)
+# Colours: the wallpaper's greys, or the assistant's own, which also get a thin frame around the window
+$own = $me -and $me.colors
+function Get-Colour($v) { [System.Drawing.Color]::FromArgb($v[0], $v[1], $v[2]) }
+$cBack = (Get-Colour (Get-Own 'back' @(11, 12, 15))); $cText = (Get-Colour (Get-Own 'light' @(138, 144, 153)))
+$cLine = (Get-Colour (Get-Own 'main' @(31, 34, 39))); $cTab = (Get-Colour (Get-Own 'main' @(111, 117, 126)))
+$rim = $(if ($own) { [Math]::Max(1, [int]$scale) } else { 0 }); $inset = $(if ($own) { [int](8 * $scale) } else { 0 })
+$form.BackColor = $cBack
 $font = New-Object System.Drawing.Font('Segoe UI', 7.5)
 function New-Label([string]$text, [int]$x, [int]$width) {
     $l = New-Object System.Windows.Forms.Label
-    $l.Text = $text; $l.Font = $font; $l.ForeColor = [System.Drawing.Color]::FromArgb(138, 144, 153)
-    $l.SetBounds($x, 0, $width, $head); $l.TextAlign = 'MiddleLeft'; $form.Controls.Add($l); return $l
+    $l.Text = $text; $l.Font = $font; $l.ForeColor = $cText
+    $l.SetBounds($x, $rim, $width, $head - $rim - 1); $l.TextAlign = 'MiddleLeft'; $form.Controls.Add($l); return $l
 }
-$title = New-Label '' 0 ($w - [int](60 * $scale))       # filled in once the folder is known
+$title = New-Label '' $inset ($w - [int](60 * $scale) - $inset)       # filled in once the folder is known
 $fold = New-Label ([string][char]0x2212) ($w - [int](52 * $scale)) ([int](24 * $scale)); $fold.Cursor = 'Hand'
-$shut = New-Label ([string][char]0x00D7) ($w - [int](24 * $scale)) ([int](24 * $scale)); $shut.Cursor = 'Hand'
+$shut = New-Label ([string][char]0x00D7) ($w - [int](24 * $scale)) ([int](24 * $scale) - $rim); $shut.Cursor = 'Hand'
 # one hairline under the heading, like the wallpaper's own panels
-$rule = New-Object System.Windows.Forms.Panel; $rule.BackColor = [System.Drawing.Color]::FromArgb(31, 34, 39); $rule.SetBounds(0, $head - 1, $w, 1); $form.Controls.Add($rule)
+$rule = New-Object System.Windows.Forms.Panel; $rule.BackColor = $cLine; $rule.SetBounds(0, $head - 1, $w, 1); $form.Controls.Add($rule)
 $body = New-Object System.Windows.Forms.Panel
-$body.BackColor = $form.BackColor; $body.SetBounds(0, $head + [int](4 * $scale), $w, $h - $head - [int](4 * $scale))
+$gap = $(if ($web) { 0 } else { [int](4 * $scale) })
+$body.BackColor = $form.BackColor; $body.SetBounds($rim, $head + $gap, $w - 2 * $rim, $h - $head - $gap - $rim)
 $form.Controls.Add($body)
+if ($own) {
+    $form.add_Paint({ param($sender, $e) $pen = New-Object System.Drawing.Pen $cLine, $rim; $pen.Alignment = 'Inset'; $e.Graphics.DrawRectangle($pen, 0, 0, $form.ClientSize.Width - $(if ($rim -eq 1) { 1 } else { 0 }), $form.ClientSize.Height - $(if ($rim -eq 1) { 1 } else { 0 })); $pen.Dispose() })
+    foreach ($b in $fold, $shut) { $b.add_MouseEnter({ $this.ForeColor = $cTab }); $b.add_MouseLeave({ $this.ForeColor = $cText }) }
+}
 
 # Which folder, and fresh or carried on. Only a chat named by its id is carried on.
 $projects = Join-Path $env:USERPROFILE '.claude\projects'
@@ -281,16 +323,39 @@ $inVault = $VaultIndex
 if ($isId) { $i = 0; $roots = @((Split-Path -Parent $wall)); try { $roots += @(Get-Content -LiteralPath (Join-Path $wall 'vaults.json') -Raw | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { [string]$_.path }) } catch { }
     foreach ($r in $roots) { if ($r -and ($dir + '\').StartsWith($r.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { $inVault = $i }; $i++ } }
 $dot = '  ' + [char]0x00B7 + '  '; $title.Text = 'LIVE CHAT' + $dot + $Who.ToUpper() + $dot + $what.ToUpper() + $dot + (Split-Path -Leaf $dir).ToUpper()
+if ($web) { $title.Text = ([string]$me.name).ToUpper() + $dot + ([uri]$me.url).Host.ToUpper() }
+if ($DryRun -and $web) { Write-Output ("heading: " + $title.Text); Write-Output ("page:    " + $me.url); exit 0 }
 if ($DryRun) { Write-Output ("heading: " + $title.Text); Write-Output ("folder:  " + $dir); Write-Output ("cmd:     " + $cmdLine); Write-Output ("file:    " + $(if ($file) { $file.FullName } else { '(none)' })); exit 0 }
-$con = Start-Process -FilePath "$env:SystemRoot\System32\conhost.exe" -ArgumentList ("$env:SystemRoot\System32\cmd.exe " + $cmdLine) -WorkingDirectory $dir -WindowStyle Hidden -PassThru
+if ($web) {
+    $exe = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe",
+        "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $exe) { exit 1 }
+    $profileDir = Join-Path $env:LOCALAPPDATA ('VaultWallpaper\' + $Who + '-browser'); New-Item -ItemType Directory -Force -Path $profileDir | Out-Null
+    # left over from a window that did not end properly: only a browser started on this very profile
+    Get-CimInstance Win32_Process -Filter ("Name='" + (Split-Path -Leaf $exe) + "'") -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($profileDir) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    $con = Start-Process -FilePath $exe -PassThru -ArgumentList "--app=$($me.url)", "--user-data-dir=`"$profileDir`"", '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-background-mode', '--hide-crash-restore-bubble', "--window-position=$($form.Left),$($form.Top + $head)", "--window-size=$([int]($w / $scale)),$([int](($h - $head) / $scale))"
+}
+else { $con = Start-Process -FilePath "$env:SystemRoot\System32\conhost.exe" -ArgumentList ("$env:SystemRoot\System32\cmd.exe " + $cmdLine) -WorkingDirectory $dir -WindowStyle Hidden -PassThru }
 $script:hwnd = [IntPtr]::Zero
 $script:cmdPid = 0
 function Set-Inside {
+    if ($web) {      # the browser's title bar and edges are pushed just outside the panel, so only the page shows
+        if ($script:hwnd -eq [IntPtr]::Zero) { return }
+        $a = [CmdForm]::Around($script:hwnd); $max = [int](60 * $scale)
+        if ($a -and -not ($a | Where-Object { $_ -lt 0 -or $_ -gt $max })) { $script:around = $a }
+        $a = $script:around; [void][CmdForm]::MoveWindow($script:hwnd, -$a[0], -$a[1], $body.Width + $a[0] + $a[2], $body.Height + $a[1] + $a[3], $true); return
+    }
     # The console's scroll bar is pushed just past the panel's right edge, so only the text area shows.
     $bar = [CmdForm]::GetSystemMetrics(2)
     if ($script:hwnd -ne [IntPtr]::Zero) { [void][CmdForm]::MoveWindow($script:hwnd, 0, 0, $body.Width + $bar, $body.Height, $true) }
 }
+$script:around = @(0, 0, 0, 0)
 function Find-Console {
+    if ($web) {
+        $hw = [CmdForm]::FindBrowser([uint32]$con.Id); if ($hw -eq [IntPtr]::Zero) { return }
+        [void][CmdForm]::SetWindowLong($hw, -16, (([CmdForm]::GetWindowLong($hw, -16) -band 0x7F30FFFF) -bor 0x40000000))      # no frame, not a popup; a child of the panel
+        [void][CmdForm]::SetParent($hw, $body.Handle); $script:hwnd = $hw; Set-Inside; [CmdForm]::FocusChild($hw); return
+    }
     if ($script:cmdPid -eq 0) {
         $c = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($con.Id) AND Name='cmd.exe'" -ErrorAction SilentlyContinue | Select-Object -First 1
         if (-not $c) { return }
@@ -320,9 +385,9 @@ $side = New-Object System.Windows.Forms.Panel
 $side.BackColor = $form.BackColor; $side.SetBounds(0, 0, $w, $h); $side.Visible = $false; $side.Cursor = 'Hand'
 $side.add_Paint({ param($sender, $e)
     $g = $e.Graphics; $g.TextRenderingHint = 'ClearTypeGridFit'
-    $g.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(31, 34, 39))), 0, 0, 1, $tabH)
+    $g.FillRectangle((New-Object System.Drawing.SolidBrush $cLine), 0, 0, 1, $tabH)
     $g.TranslateTransform([single]($tabW - 1), [single](8 * $scale)); $g.RotateTransform(90)
-    $g.DrawString('LIVE CHAT', $font, (New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(111, 117, 126))), 0, 0)
+    $g.DrawString($(if ($own) { ([string]$me.name).ToUpper() } else { 'LIVE CHAT' }), $font, (New-Object System.Drawing.SolidBrush $cTab), 0, 0)
 })
 $form.Controls.Add($side)
 function Set-Fold([bool]$f, [bool]$quiet) {      # quiet: another window opened or closed, so the keyboard stays where it is
@@ -335,7 +400,7 @@ function Set-Fold([bool]$f, [bool]$quiet) {      # quiet: another window opened 
     Set-Flag
     if (-not $f -and $script:hwnd -ne [IntPtr]::Zero) {
         $bar = [CmdForm]::GetSystemMetrics(2)
-        [void][CmdForm]::MoveWindow($script:hwnd, 0, 0, $body.Width + $bar - 1, $body.Height - 1, $true); Set-Inside
+        if (-not $web) { [void][CmdForm]::MoveWindow($script:hwnd, 0, 0, $body.Width + $bar - 1, $body.Height - 1, $true) }; Set-Inside
         if (-not $quiet) { [CmdForm]::FocusChild($script:hwnd) }
     }
 }
@@ -344,8 +409,8 @@ $side.add_Click({ Set-Fold $false })
 $script:paired = $false
 function Set-Width([bool]$quiet) {
     $script:w = $(if ($script:paired) { $script:pairW } else { $fullW })
-    $title.Width = $w - [int](60 * $scale); $fold.Left = $w - [int](52 * $scale); $shut.Left = $w - [int](24 * $scale)
-    $rule.Width = $w; $body.Width = $w; $side.Width = $w
+    $title.Width = $w - [int](60 * $scale) - $inset; $fold.Left = $w - [int](52 * $scale); $shut.Left = $w - [int](24 * $scale)
+    $rule.Width = $w; $body.Width = $w - 2 * $rim; $side.Width = $w; if ($own) { $form.Invalidate() }
     Set-Fold $script:folded $quiet
     if ($script:hwnd -ne [IntPtr]::Zero) { Set-Inside }
 }
@@ -354,15 +419,16 @@ function Set-Width([bool]$quiet) {
 # says whether anything changed.
 $script:rightOf = 0; $script:layout = ''
 function Test-Layout {
-    $n = 1; $room = 0
+    $n = 1; $room = 0; $tabs = 0
     for ($i = 0; $i -lt $order.Count; $i++) {
         if ($i -eq $slot) { continue }
         $s = ''; try { $s = [System.IO.File]::ReadAllText((Join-Path $wall ('window-' + $order[$i] + '.js'))) } catch { }
+        if ($s -match 'open:\s*false,') { $tabs = $tabW + [int](8 * $scale) }      # folded: its tab at the right edge is left free
         if ($s -notmatch 'open:\s*true') { continue }
         $n++
         if ($i -lt $slot) { $ow = $(if ($s -match '\bw:\s*(\d+)') { [int]([int]$Matches[1] * $scale) } elseif ($s -match 'paired:\s*true') { [int](390 * $scale) } else { $fullW }); $room += $ow + $gapW }
     }
-    $script:pairW = [Math]::Min([int](390 * $scale), [int](($screen.Width - [int](48 * $scale) - ($n - 1) * $gapW) / $n))
+    $script:pairW = [Math]::Min([int](390 * $scale), [int](($screen.Width - [int](48 * $scale) - ($n - 1) * $gapW - $tabs) / $n)); $room += $tabs
     $key = "$n $room $($script:pairW)"; $changed = $key -ne $script:layout
     $script:layout = $key; $script:rightOf = $room; $script:paired = $n -gt 1
     return $changed
@@ -414,7 +480,10 @@ $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 300
 $timer.add_Tick({
     if ($con.HasExited) { $form.Close(); return }
     if ($script:hwnd -eq [IntPtr]::Zero) { $script:tries++; if ($script:tries -gt 60) { $form.Close(); return }; Find-Console; return }
-    $script:tTick++; if ($script:tTick % 10 -eq 0) { Update-Tokens }
+    $script:tTick++; if (-not $web -and $script:tTick % 10 -eq 0) { Update-Tokens }
+    if ($web) { if (-not [CmdForm]::IsWindow($script:hwnd)) { $form.Close(); return }      # the page closed itself
+        # a pixel either way is only rounding
+        if ($script:tTick % 3 -eq 0 -and -not $script:folded) { $a = [CmdForm]::Around($script:hwnd); if ($a) { $d = 0; for ($i = 0; $i -lt 4; $i++) { $d = [Math]::Max($d, [Math]::Abs($a[$i] - $script:around[$i])) }; if ($d -gt 2) { Set-Inside } } } }
     if ($script:tTick % 5 -eq 0) { if (Test-Layout) { Set-Width $true } }
     if ($closeEvt.WaitOne(0)) { $form.Close(); return }      # the other tool's window is taking this place
     if ($evt.WaitOne(0)) { Set-Fold $false; [void][CmdForm]::SetForegroundWindow($form.Handle); [CmdForm]::FocusChild($script:hwnd); return }
@@ -422,12 +491,24 @@ $timer.add_Tick({
     # use, the keyboard goes to the console whenever it has landed on the heading instead
     $fg = [CmdForm]::GetForegroundWindow(); $mine = ($fg -eq $form.Handle) -or ($fg -eq $script:hwnd) -or ([CmdForm]::GetAncestor($fg, 2) -eq $form.Handle)
     if (-not $mine) { [void][CmdForm]::SetWindowPos($form.Handle, [IntPtr]1, 0, 0, 0, 0, 0x0013) }
-    elseif (-not $script:folded) { $f = [CmdForm]::GetFocus(); if ($f -ne [IntPtr]::Zero -and $f -ne $script:hwnd) { [CmdForm]::FocusChild($script:hwnd) } }
+    elseif (-not $script:folded) { $f = [CmdForm]::GetFocus(); if ($f -ne [IntPtr]::Zero -and $f -ne $script:hwnd -and (-not $web -or $f -eq $form.Handle -or $f -eq $body.Handle)) { [CmdForm]::FocusChild($script:hwnd) } }
 })
 $form.add_Shown({ if (Test-Layout) { Set-Width }; Set-Flag; $timer.Start(); [void][CmdForm]::SetForegroundWindow($form.Handle) })
+# A web page's browser is asked to close and given a moment out of sight, so that it keeps its sign-in; only then is the
+# host gone. Asked for again meanwhile, the window starts anew once the browser has ended.
+$script:again = $false
+if ($web) { $form.add_FormClosing({
+    $timer.Stop(); $form.Hide(); try { [System.IO.File]::WriteAllText($flag, "window.CMDWIN = window.CMDWIN || {}; window.CMDWIN.$Who = { open: false };") } catch { }
+    if ($script:hwnd -ne [IntPtr]::Zero -and -not $con.HasExited) {
+        [void][CmdForm]::PostMessage($script:hwnd, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+        for ($i = 0; $i -lt 50 -and -not $con.HasExited; $i++) { [System.Windows.Forms.Application]::DoEvents(); if ($evt.WaitOne(0)) { $script:again = $true }; Start-Sleep -Milliseconds 100 }
+    }
+}) }
 try { [System.Windows.Forms.Application]::Run($form) }
 finally {
     try { [System.IO.File]::WriteAllText($flag, "window.CMDWIN = window.CMDWIN || {}; window.CMDWIN.$Who = { open: false };") } catch { }
     if (-not $con.HasExited) { try { & taskkill.exe /PID $con.Id /T /F | Out-Null } catch { } }
+    if ($web -and $evt.WaitOne(0)) { $script:again = $true }
     $evt.Close(); $closeEvt.Close()
+    if ($script:again) { Start-Process -FilePath "$PSHOME\powershell.exe" -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$($MyInvocation.MyCommand.Path)`"", '-Tool', $Who }
 }

@@ -620,11 +620,20 @@
   }
   // More assistants than Claude Code and Codex, each with a name, the tool it runs on and a vault of its own:
   // assistants-data.js beside this page, e.g. window.ASSISTANTS = [{"id":"duet","name":"Duet","tool":"claude","vault":"Duet"}];
+  // With "tool":"web" and a "url" its window shows that web page; "colors" (main, light, back) gives it its own colours.
   // Without that file there are just the two. Each gets a line and a + button like theirs; cmd-host.ps1 reads the same file.
-  var ASSISTANTS = (Array.isArray(window.ASSISTANTS) ? window.ASSISTANTS : []).filter(function (a) { return a && /^[a-z]{2,12}$/.test(a.id) && a.id !== "claude" && a.id !== "codex" && (a.tool === "claude" || a.tool === "codex"); });
+  var ASSISTANTS = (Array.isArray(window.ASSISTANTS) ? window.ASSISTANTS : []).filter(function (a) { return a && /^[a-z]{2,12}$/.test(a.id) && a.id !== "claude" && a.id !== "codex" && (a.tool === "claude" || a.tool === "codex" || (a.tool === "web" && /^https:\/\//.test(a.url || ""))); });
+  function ownColor(a, k) { var c = a.colors && a.colors[k]; return /^#[0-9a-f]{6}$/i.test(c || "") ? c : ""; }
   ASSISTANTS.forEach(function (a) {
+    var cm = ownColor(a, "main"), cl = ownColor(a, "light") || "#eef0f3", cb = ownColor(a, "back") || "transparent";
+    if (cm) {
+      var st = document.createElement("style"), at = '[data-tool="' + a.id + '"]';
+      st.textContent = "#chat .open.more" + at + " .p, #handLines .own-" + a.id + " { color: " + cm + "; } #chat .open.more" + at + ":hover { color: " + cl + "; border-bottom-color: " + cm + "; }" +
+        " #chatAdd span.more" + at + " { color: " + cm + "; background: " + cb + "; } #chatAdd span.more" + at + ":hover { color: " + cl + "; border-color: " + cm + "; background: " + cm + "40; }";
+      document.head.appendChild(st);
+    }
     var s = document.createElement("span"), o = document.createElement("div"), h = document.createElement("span"), p = document.createElement("span");
-    s.className = "more"; s.textContent = "+ " + a.id; s.title = "open " + (a.name || a.id) + " beside the others, in its own vault";
+    s.className = "more"; s.textContent = "+ " + a.id; s.title = "open " + (a.name || a.id) + " beside the others" + (a.tool === "web" ? "" : ", in its own vault");
     o.className = "open more"; h.className = "h"; h.textContent = "click to open"; p.className = "p"; p.textContent = "\u203A"; o.appendChild(h); o.appendChild(p); o.appendChild(document.createTextNode(a.id));
     [s, o].forEach(function (el) { el.setAttribute("data-tool", a.id); el.setAttribute("data-on", a.tool); });
     $("chatAdd").appendChild(s); document.querySelector("#chat .body").appendChild(o);
@@ -1799,7 +1808,7 @@
     // whose line it is: the first of the names in it ("Claude to Codex: ..." is Claude's)
     function who(t) {
       var best = "", at = 1e9;
-      [["claude", /\bclaude\b/i], ["codex", /\b(codex|chatgpt)\b/i]].concat(ASSISTANTS.map(function (a) { return ["more-" + a.tool, new RegExp("\\b" + a.id + "\\b", "i")]; })).forEach(function (q) { var i = t.search(q[1]); if (i >= 0 && i < at) { at = i; best = q[0]; } });
+      [["claude", /\bclaude\b/i], ["codex", /\b(codex|chatgpt)\b/i]].concat(ASSISTANTS.map(function (a) { return [ownColor(a, "main") ? "own-" + a.id : "more-" + a.tool, new RegExp("\\b" + a.id + "\\b", "i")]; })).forEach(function (q) { var i = t.search(q[1]); if (i >= 0 && i < at) { at = i; best = q[0]; } });
       return best;
     }
     var count = 0;

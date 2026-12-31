@@ -70,7 +70,7 @@ Click **Browsers** above the token rings to switch between **Claude** and **Code
 | `projectFolder` | Where the project's code lives (written by the setup for reference; the scripts use `projectWord`). |
 | `vaultPurpose` | One line on what this vault is for, shown in the list of vaults (`Vaults.md`) that every vault holds. |
 
-**More assistants.** Besides Claude Code and Codex you can have others with a name and a vault of their own. Make the vault with the +, then put a file `assistants-data.js` beside the page, for example `window.ASSISTANTS = [{"id":"duet","name":"Duet","tool":"claude","vault":"Duet"}];` (`tool` is `claude` or `codex`, `vault` the name of its folder, `id` 2 to 12 small letters). Each gets its own line, + button and window, side by side with the others.
+**More assistants.** Besides Claude Code and Codex you can have others with a name and a vault of their own. Make the vault with the +, then put a file `assistants-data.js` beside the page, for example `window.ASSISTANTS = [{"id":"duet","name":"Duet","tool":"claude","vault":"Duet"}];` (`tool` is `claude` or `codex`, `vault` the name of its folder, `id` 2 to 12 small letters). Each gets its own line, + button and window, side by side with the others. With `"tool":"web"` and a `"url"` (https) the window shows that web page instead of a chat, in a browser of its own (Chrome, else Edge) with a separate profile under `%LOCALAPPDATA%\VaultWallpaper`, where you sign in once. `"colors":{"main":"#D97757","light":"#FAF9F5","back":"#141413"}` gives an assistant its own colours.
 
 **Several vaults.** `Vaults.md` tells every chat what belongs where, so a task for another vault is done in that vault. After changing a `purpose` in `vaults.json`, run `vault-lists.ps1`.
 
