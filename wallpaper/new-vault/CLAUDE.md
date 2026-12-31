@@ -26,6 +26,13 @@ Neither can see the other's chat. They talk only through the `Handoff/` folder, 
 - `Handoff/` holds only [[Active work]] and [[Messages]]. In both, add and remove only your own lines; never rewrite either file.
 - Any other note or folder: claim it first (below).
 
+## Tell the owner in plain words
+
+The wallpaper's Handoff panel has a Summary and a Full version. The Summary shows the lines of `Handoff/In plain words.md`; the Full version shows [[Messages]] and [[Active work]].
+
+- When you claim something, add a `now` line there. When you finish, add a `done` line. When only the owner can answer or approve, add a `needs you` line, and delete it as soon as it is answered.
+- One sentence in everyday words, under 120 characters: no file names, commit ids, branch names or task numbers. The note shows the form.
+
 ## Who is out of usage
 
 `Handoff/Usage.md` in the main vault (the one with the wallpaper) says who is out; on the PC `usage.cmd` beside the wallpaper shows and sets it. Read it before you wait for another assistant or give it work. Never hold work for one that is out, or silent for 30 minutes: take over its part or park it, say so in Messages, and go on. Mark yourself out when you run low.

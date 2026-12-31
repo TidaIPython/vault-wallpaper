@@ -594,18 +594,21 @@ function Get-Vaults {
 }
 function Update-Handoff {
     $vs = Get-Vaults; $sig = ''
-    foreach ($v in $vs) { foreach ($n in 'Messages.md', 'Active work.md') { $f = Join-Path $v.path ('Handoff\' + $n); if (Test-Path -LiteralPath $f) { $sig += $f + (Get-Item -LiteralPath $f).LastWriteTimeUtc.Ticks } } }
+    foreach ($v in $vs) { foreach ($n in 'Messages.md', 'Active work.md', 'In plain words.md') { $f = Join-Path $v.path ('Handoff\' + $n); if (Test-Path -LiteralPath $f) { $sig += $f + (Get-Item -LiteralPath $f).LastWriteTimeUtc.Ticks } } }
     if ($sig -eq $script:handoffSig) { return }
     $script:handoffSig = $sig
     $all = @{}
     foreach ($v in $vs) {
-        $msgs = @(); $active = @()
+        $msgs = @(); $active = @(); $plain = @()
         $mf = Join-Path $v.path 'Handoff\Messages.md'
         if (Test-Path -LiteralPath $mf) { foreach ($l in [System.IO.File]::ReadAllLines($mf, [System.Text.Encoding]::UTF8)) { if ($l -match '^\s*-\s+(.+)$') { $msgs += $Matches[1].Trim() } } }
         $af = Join-Path $v.path 'Handoff\Active work.md'
         if (Test-Path -LiteralPath $af) { foreach ($l in [System.IO.File]::ReadAllLines($af, [System.Text.Encoding]::UTF8)) { if ($l -match '^\s*\|' -and $l -notmatch '^\s*\|\s*(Who|-{3})') { $c = @($l.Trim().Trim('|') -split '\|' | ForEach-Object { $_.Trim() }); if ($c.Count -ge 2 -and $c[0]) { $active += , @($c) } } } }
+        $pf = Join-Path $v.path 'Handoff\In plain words.md'   # short lines in everyday words, for the panel's Summary
+        if (Test-Path -LiteralPath $pf) { foreach ($l in [System.IO.File]::ReadAllLines($pf, [System.Text.Encoding]::UTF8)) { if ($l -match '^\s*-\s+(\d{4}-.+)$') { $plain += $Matches[1].Trim() } } }
+        if ($plain.Count -gt 60) { $plain = $plain[($plain.Count - 60)..($plain.Count - 1)] }
         if ($msgs.Count -gt 60) { $msgs = $msgs[($msgs.Count - 60)..($msgs.Count - 1)] }
-        $all[$v.name] = @{ messages = @($msgs); active = @($active) }
+        $all[$v.name] = @{ messages = @($msgs); active = @($active); plain = @($plain) }
     }
     Write-Js $handoffOut ('window.HANDOFF = ' + ($all | ConvertTo-Json -Depth 5 -Compress) + ';')
 }

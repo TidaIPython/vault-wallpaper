@@ -26,11 +26,18 @@
   #vaultMenu .sep { border-top: 1px solid #1f2227; margin: 4px 0; padding: 0; cursor: default; }
   /* The Handoff panel, under the feed: what Claude Code and Codex have claimed and what they told each other. */
   #hand { margin-top: 26px; font-size: 11.5px; color: #666c75; }
-  #handLines { max-height: 22vh; overflow-y: auto; pointer-events: auto; padding-right: 6px; }
+  #handLines { max-height: 34vh; overflow-y: auto; pointer-events: auto; padding-right: 6px; }
   #handLines .a { color: #8a9099; margin-bottom: 4px; } #handLines .a b { font-weight: 600; margin-right: 6px; }
   #handLines .m { margin-bottom: 5px; overflow-wrap: anywhere; } #handLines .none { color: #4c5159; } #handLines .grey { color: #8a9099; }
   #handLines::-webkit-scrollbar { width: 6px; } #handLines::-webkit-scrollbar-thumb { background: #24272c; border-radius: 3px; }
   #handLines .claude { color: #b9a6f5; } #handLines .codex { color: #6fd3b0; }
+  /* its two versions: Summary (everyday words) and Full (every claim and message) */
+  #handTabs { pointer-events: auto; margin-bottom: 6px; } #handTabs span { display: inline-block; cursor: pointer; padding: 2px 0; margin-right: 14px; color: #6f757e; font-size: 11px; border-bottom: 1px solid transparent; }
+  #handTabs span:hover { color: #b9bec6; } #handTabs span.on { color: #c9cdd4; border-bottom-color: #6f757e; cursor: default; }
+  #handLines .t { color: #6f757e; font-size: 10.5px; margin: 9px 0 3px; } #handLines .t:first-child { margin-top: 0; } #handLines .t.ask { color: #e8c26a; }
+  #handLines .s { margin-bottom: 5px; color: #a3a9b2; font-size: 12px; overflow-wrap: anywhere; } #handLines .s b, #handLines .m b { font-weight: 600; margin-right: 6px; }
+  #handLines .s i, #handLines .m i, #handLines .a i { font-style: normal; color: #6f757e; font-size: 10.5px; } #handLines .s i { margin-left: 6px; white-space: nowrap; }
+  #handLines .m .x { display: block; color: #8a9099; } #handLines.full .m { margin-bottom: 9px; }
   #theme { width: 26px; height: 12px; border: 1px solid #3a3d45; border-radius: 7px; position: relative; cursor: pointer; }
   #theme i { position: absolute; left: 2px; top: 2px; width: 8px; height: 8px; border-radius: 50%; background: #7d838c; transition: left .3s; }
   body.light #theme i { left: 16px; }
@@ -183,7 +190,7 @@
 <canvas id="c"></canvas>
 <div class="hud" id="clock"></div>
 <div class="hud" id="usage"></div>
-<div class="hud" id="feedBox"><div class="panel" id="feed"><div class="btn" id="feedBtn">&#8722;</div><div class="cap" id="feedHead"></div><div class="body"><div id="chatTabs"></div><div id="chatLines"></div></div></div><div class="panel" id="hand"><div class="btn" id="handBtn">&#8722;</div><div class="cap" id="handHead">Handoff</div><div class="body" id="handLines"></div></div></div>
+<div class="hud" id="feedBox"><div class="panel" id="feed"><div class="btn" id="feedBtn">&#8722;</div><div class="cap" id="feedHead"></div><div class="body"><div id="chatTabs"></div><div id="chatLines"></div></div></div><div class="panel" id="hand"><div class="btn" id="handBtn">&#8722;</div><div class="cap" id="handHead">Handoff</div><div class="body"><div id="handTabs"><span data-v="0">Summary</span><span data-v="1">Full</span></div><div id="handLines"></div></div></div></div>
 <div class="hud" id="left">
   <section id="browsers" aria-label="Assistant browsers">
     <button id="browserToggle" aria-expanded="false" aria-controls="browserPanel" title="Recent browser activity">
@@ -649,6 +656,7 @@
   function ownColor(a, k) { var c = a.colors && a.colors[k]; return /^#[0-9a-f]{6}$/i.test(c || "") ? c : ""; }
   ASSISTANTS.forEach(function (a) {
     var cm = ownColor(a, "main"), cl = ownColor(a, "light") || "#eef0f3", cb = ownColor(a, "back") || "transparent";
+    if (/^#[0-9a-f]{6}$/i.test(a.handColor || "")) { var hs = document.createElement("style"); hs.textContent = "#handLines .hand-" + a.id + " { color: " + a.handColor + "; }"; document.head.appendChild(hs); }   // the colour of its name in the Handoff panel only
     if (cm) {
       var st = document.createElement("style"), at = '[data-tool="' + a.id + '"]';
       st.textContent = "#chat .open.more" + at + " .p, #handLines .own-" + a.id + " { color: " + cm + "; } #chat .open.more" + at + ":hover { color: " + cl + "; border-bottom-color: " + cm + "; }" +
@@ -1058,7 +1066,7 @@
     if (e.target.className === "b" || e.target.id === "winOpen") return;
     var r = $("win").getBoundingClientRect(); winDrag = [e.clientX - r.left, e.clientY - r.top]; e.preventDefault();
   });
-  function inUI(e) { return !!(e.target && e.target.closest && e.target.closest("#browsers,#win,#outs,#chatLines,#chatTabs,#chat .open,#chatAdd,#zoomBtns,#corner,.btn,.panel.min,#vaultBar,#handLines")); }
+  function inUI(e) { return !!(e.target && e.target.closest && e.target.closest("#browsers,#win,#outs,#chatLines,#chatTabs,#chat .open,#chatAdd,#zoomBtns,#corner,.btn,.panel.min,#vaultBar,#handTabs,#handLines")); }
 
   // ---------- physics ----------
   // A d3-force style simulation in x, y and z, the kind Obsidian's graph uses: every note repels the
@@ -1819,53 +1827,94 @@
   loadVaults();
 
   // ---------- the Handoff panel ----------
-  // What Claude Code and Codex have claimed in the shown vault's Handoff/Active work.md, then what they told each other
-  // in Handoff/Messages.md, newest first. From handoff-data.js, which watch-live.ps1 rewrites when those files change.
-  var handKey = "";
+  // Two versions, switched above the text; the last one picked is kept (owner, 2026-12-31).
+  // Summary, for the owner: what needs them, who works on what, what was finished. The words are the ones the assistants
+  // write in Handoff/In plain words.md ("- 2026-12-31 11:50 Codex, done: ..."; also "now" and "needs you").
+  // Full: every claim in Handoff/Active work.md and every message in Handoff/Messages.md, newest first.
+  // All from handoff-data.js, which watch-live.ps1 rewrites when those files change.
+  var handKey = "", handFull = store("handFull") === "1";
+  Array.prototype.forEach.call(document.querySelectorAll("#handTabs span"), function (el) {
+    el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); handFull = el.getAttribute("data-v") === "1"; store("handFull", handFull ? "1" : "0"); setHand(); $("handLines").scrollTop = 0; });
+  });
   function setHand() {
-    var H = window.HANDOFF || {}, L = vaultList(), names = vaultSel === "all" ? L.map(function (v) { return v.name; }) : [(L[+vaultSel] || L[0]).name];
-    var key = JSON.stringify(names.map(function (n) { return H[n] || null; })) + names.join("|") + JSON.stringify(window.USAGE || []); if (key === handKey) return; handKey = key;
-    var box = $("hand"), lines = $("handLines"), any = names.some(function (n) { return H[n]; });
-    if (!any) { box.style.display = "none"; return; }
-    lines.textContent = ""; $("handHead").textContent = "Handoff" + (names.length > 1 ? " \u00B7 all vaults" : " \u00B7 " + names[0]);
-    // whose line it is: the first of the names in it ("Claude to Codex: ..." is Claude's)
+    var H = window.HANDOFF || {}, L = vaultList(), names = vaultSel === "all" ? L.map(function (v) { return v.name; }) : [(L[+vaultSel] || L[0]).name], many = names.length > 1;
+    var out = Array.isArray(window.USAGE) ? window.USAGE : [], now = new Date();
+    var key = JSON.stringify(names.map(function (n) { return H[n] || null; })) + names.join("|") + JSON.stringify(out) + handFull + Math.floor(now / 600000); if (key === handKey) return; handKey = key;
+    var box = $("hand"), lines = $("handLines"), keep = lines.scrollTop;
+    if (!names.some(function (n) { return H[n]; })) { box.style.display = "none"; return; }
+    lines.textContent = ""; lines.className = handFull ? "full" : ""; $("handHead").textContent = "Handoff" + (many ? " \u00B7 all vaults" : " \u00B7 " + names[0]);
+    Array.prototype.forEach.call(document.querySelectorAll("#handTabs span"), function (el) { el.className = (el.getAttribute("data-v") === "1") === handFull ? "on" : ""; });
+    // whose line it is, for the colour of the name: the first of the names in it. Only names are coloured, the words stay
+    // grey (owner, 2026-12-31: whole lines in red look like errors).
     function who(t) {
       var best = "", at = 1e9;
-      [["claude", /\bclaude\b/i], ["codex", /\b(codex|chatgpt)\b/i]].concat(ASSISTANTS.map(function (a) { return [ownColor(a, "main") ? "own-" + a.id : "more-" + a.tool, new RegExp("\\b" + a.id + "\\b", "i")]; })).forEach(function (q) { var i = t.search(q[1]); if (i >= 0 && i < at) { at = i; best = q[0]; } });
+      [["claude", /\bclaude\b/i], ["codex", /\b(codex|chatgpt)\b/i]].concat(ASSISTANTS.map(function (a) { return [/^#[0-9a-f]{6}$/i.test(a.handColor || "") ? "hand-" + a.id : ownColor(a, "main") ? "own-" + a.id : "more-" + a.tool, new RegExp("\\b(" + a.id + (/^\w+$/.test(a.signs || "") ? "|" + a.signs : "") + ")\\b", "i")]; })).forEach(function (q) { var i = t.search(q[1]); if (i >= 0 && i < at) { at = i; best = q[0]; } });
       return best;
     }
-    var count = 0;
-    // who is out of usage (usage.py), so nobody waits for them
-    (Array.isArray(window.USAGE) ? window.USAGE : []).forEach(function (u) {
-      var d = document.createElement("div"), b = document.createElement("b"), t = /(\d\d):(\d\d)$/.exec(u.back || "");
-      d.className = "a"; b.className = who(u.name); b.textContent = u.name; d.appendChild(b);
-      d.appendChild(document.createTextNode("out of usage" + (t ? ", back " + ((+t[1] + 11) % 12 + 1) + ":" + t[2] + (+t[1] < 12 ? " AM" : " PM") : ""))); lines.appendChild(d); count++;
-    });
+    function add(p, tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; p.appendChild(e); return e; }
+    function name(n) { return String(n).replace(/\bClaude Code\b/, "Claude").trim(); }
+    function time(s) { var m = /(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)/.exec(s || ""); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) : null; }
+    function when(d) {   // "11:50 AM", "yesterday 9:10 PM", "Dec 28"
+      if (!d) return ""; var h = d.getHours(), c = (h + 11) % 12 + 1 + ":" + ("0" + d.getMinutes()).slice(-2) + (h < 12 ? " AM" : " PM");
+      var days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+      return days <= 0 ? c : days === 1 ? "yesterday " + c : d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    }
+    function clean(t) { return String(t || "").replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/`|\*\*/g, "").trim(); }
+    function by(x, y) { return (y.d || 0) - (x.d || 0) || y.i - x.i; }   // newest first
+    var claims = [], msgs = [], plain = [], heard = {};
+    function hear(n, d) { if (d && (!heard[n] || d > heard[n])) heard[n] = d; }
     names.forEach(function (n) {
-      var h = H[n]; if (!h) return;
-      (h.active || []).forEach(function (r) { var d = document.createElement("div"); d.className = "a"; var b = document.createElement("b"); b.className = who(r[0]); b.textContent = r[0]; d.appendChild(b); d.appendChild(document.createTextNode([r[1], r[2], r[3]].filter(Boolean).join(" \u00B7 ") + (names.length > 1 ? " (" + n + ")" : ""))); lines.appendChild(d); count++; });
+      var h = H[n], last = null; if (!h) return;
+      (h.active || []).forEach(function (r) { var c = { n: name(r[0]), what: r[1], d: time(r[2]), since: r[2], why: r[3], v: n }; claims.push(c); hear(c.n, c.d); });
+      (h.messages || []).forEach(function (m) {
+        last = time(m.slice(0, 20)) || last;
+        var b = m.replace(/^\s*\d{4}-\d\d-\d\d( \d\d:\d\d)?\s*/, ""), p = /^([^:]{1,40}?) to ([^:]{1,60}): ?/.exec(b), x = { d: last, i: msgs.length, v: n, n: p ? name(p[1]) : "", to: p ? p[2].replace(/\bClaude Code\b/g, "Claude") : "", x: p ? b.slice(p[0].length) : b };
+        msgs.push(x); if (x.n) hear(x.n, x.d);
+      });
+      (h.plain || []).forEach(function (m) {
+        var p = /^(\d{4}-\d\d-\d\d \d\d:\d\d) ([^:,]{1,40}), (needs you|now|done): ?(.+)$/i.exec(m); if (!p) return;
+        var x = { d: time(p[1]), i: plain.length, n: name(p[2]), k: p[3].toLowerCase(), x: clean(p[4]) }; plain.push(x); hear(x.n, x.d);
+      });
     });
-    var msgs = []; names.forEach(function (n) { var h = H[n]; var last = ""; (h ? h.messages || [] : []).forEach(function (m) { var t = /^\s*(\d{4}-\d\d-\d\d \d\d:\d\d)/.exec(m); if (t) last = t[1]; msgs.push([last, msgs.length, m + (names.length > 1 ? " (" + n + ")" : "")]); }); });
-    if (names.length > 1) msgs.sort(function (x, y) { return x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] - y[1]; });   // all vaults: by time, not vault after vault
-    msgs = msgs.map(function (x) { return x[2]; });
-    msgs.reverse().forEach(function (m) { 
-      // The sender decides the colour. Claude Code's and Codex's lines are coloured whole; an assistant with a colour of its
-      // own has only its name in it and grey words (owner, 2026-12-31: whole lines in red look like errors).
-      var d = document.createElement("div"), p = /^([\d\s:-]*)(.{1,40}?)(?= to )/.exec(m), w = who(p ? p[2] : m.replace(/^[\d\s:-]+/, "").slice(0, 40));
-      if (p && (!w || /^own-/.test(w))) {
-        var nm = document.createElement("span"); nm.className = w; nm.textContent = p[2]; d.className = "m grey";
-        d.appendChild(document.createTextNode(p[1])); d.appendChild(nm); d.appendChild(document.createTextNode(m.slice(p[0].length)));
-      } else { d.className = "m " + w; d.textContent = m; }
-      lines.appendChild(d); count++; });
-    if (!count) { var d = document.createElement("div"); d.className = "none"; d.textContent = "Nothing claimed, no messages yet"; lines.appendChild(d); }
-    box.style.display = "block";
+    plain.sort(by); msgs.sort(by);
+    function outText(u) { var t = time("2000-01-01 " + ((/\d\d:\d\d$/.exec(u.back || "") || [""])[0])); return "out of usage" + (t ? ", back at " + when(new Date(now.getFullYear(), now.getMonth(), now.getDate(), t.getHours(), t.getMinutes())) : ""); }
+    function line(n, text, side) { var d = add(lines, "div", "s"); add(d, "b", who(n), n); d.appendChild(document.createTextNode(text)); if (side) add(d, "i", "", side); }
+
+    if (!handFull) {
+      var ask = plain.filter(function (x) { return x.k === "needs you"; }), done = plain.filter(function (x) { return x.k === "done" && now - x.d < 2 * 864e5; }).slice(0, 4);
+      add(lines, "div", ask.length ? "t ask" : "t", ask.length ? "Needs you" : "Nothing needs you right now");
+      ask.forEach(function (x) { line(x.n, x.x, when(x.d)); });
+      add(lines, "div", "t", claims.length || out.length ? "Working now" : "Nobody is working right now");
+      out.forEach(function (u) { line(name(u.name), outText(u)); });
+      // One line for each assistant with a claim: its newest "now" line, else what its newest claim says it is for.
+      var seen = {};
+      claims.slice().sort(function (x, y) { return (y.d || 0) - (x.d || 0); }).forEach(function (c) {
+        if (seen[c.n]) return; seen[c.n] = 1;
+        var mine = plain.filter(function (x) { return x.n === c.n && x.k !== "needs you"; })[0], t = mine && mine.k === "now" ? mine.x : clean(c.why || c.what), h = heard[c.n];
+        if (!(mine && mine.k === "now") && (t.match(/\b[A-Z]\d{1,2}\b/g) || []).length > 1) t = "several jobs from the task list";   // only task numbers: say it in words
+        if (t.length > 150) t = t.slice(0, 147).replace(/\s+\S*$/, "") + "\u2026";
+        line(c.n, t, h && now - h > 2 * 36e5 ? "quiet since " + when(h) : c.d ? "since " + when(c.d) : "");
+      });
+      if (done.length) { add(lines, "div", "t", "Finished lately"); done.forEach(function (x) { line(x.n, x.x, when(x.d)); }); }
+    } else {
+      out.forEach(function (u) { line(name(u.name), outText(u)); });
+      if (claims.length) add(lines, "div", "t", "Claimed now");
+      claims.forEach(function (c) { var d = add(lines, "div", "m"); add(d, "b", who(c.n), c.n); add(d, "i", "", [c.d ? "since " + when(c.d) : c.since, many ? c.v : ""].filter(Boolean).join(" \u00B7 ")); add(d, "span", "x", clean([c.why, c.what].filter(Boolean).join(" \u00B7 "))); });
+      add(lines, "div", "t", msgs.length ? "Messages, newest first" : "No messages yet");
+      msgs.forEach(function (m) {
+        var d = add(lines, "div", "m"); if (m.n) { add(d, "b", who(m.n), m.n); }
+        add(d, "i", "", [m.to ? "to " + m.to : "", when(m.d), many ? m.v : ""].filter(Boolean).join(" \u00B7 ")); add(d, "span", "x", clean(m.x));
+      });
+    }
+    box.style.display = "block"; lines.scrollTop = keep;
   }
-  setInterval(function () {
+  function loadHand() {
     var us = document.createElement("script"); us.src = "usage-data.js?t=" + Date.now(); us.onload = us.onerror = function () { us.remove(); }; document.head.appendChild(us);
     var s = document.createElement("script"); s.src = "handoff-data.js?t=" + Date.now();
     s.onload = function () { s.remove(); setHand(); }; s.onerror = function () { s.remove(); };
     document.head.appendChild(s);
-  }, 2000);
+  }
+  loadHand(); setInterval(loadHand, 2000);   // at once too: Lively pauses the page soon after a start when a window covers the desktop
 
   // The feed and the Handoff panel (top right) never run into the panels below them (bottom right), which grow tall
   // while a command window is open: their lists shrink to the room that is left.
@@ -1873,8 +1922,8 @@
     var top = $("right").getBoundingClientRect().top, fb = $("feedBox"), room = top - 18 - 24;
     var hand = $("hand"), hl = $("handLines"), cl = $("chatLines");
     var fixed = fb.getBoundingClientRect().height - (cl.offsetHeight || 0) - (hl.offsetHeight || 0);
-    var free = Math.max(40, room - fixed), handWant = hand.style.display === "block" && !hand.classList.contains("min") ? Math.min(hl.scrollHeight, innerHeight * 0.22) : 0;
-    var handH = Math.min(handWant, Math.max(30, free * 0.4)), feedH = Math.min(innerHeight * 0.42, Math.max(30, free - handH));
+    var free = Math.max(40, room - fixed), handWant = hand.style.display === "block" && !hand.classList.contains("min") ? Math.min(hl.scrollHeight, innerHeight * 0.34) : 0;
+    var handH = Math.min(handWant, Math.max(30, free * 0.5)), feedH = Math.min(innerHeight * 0.42, Math.max(30, free - handH));
     cl.style.maxHeight = Math.round(feedH) + "px"; hl.style.maxHeight = Math.round(handH) + "px";
   }, 1000);
 

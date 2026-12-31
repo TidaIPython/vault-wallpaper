@@ -41,6 +41,13 @@ Claude Code and Codex can work here at the same time, each in its own command wi
 - Claim what you will work on with one row in [[Active work]]; remove the row when you are done or the chat ends, and add a line to [[Messages]] if the other one needs to know what changed.
 - In both Handoff files, add and remove only your own lines.
 
+## Tell the owner in plain words
+
+The wallpaper's Handoff panel has a Summary and a Full version. The Summary shows the lines of `Handoff/In plain words.md`; the Full version shows [[Messages]] and [[Active work]].
+
+- When you claim something, add a `now` line there. When you finish, add a `done` line. When only the owner can answer or approve, add a `needs you` line, and delete it as soon as it is answered.
+- One sentence in everyday words, under 120 characters: no file names, commit ids, branch names or task numbers. The note shows the form.
+
 ## Leave a trail: one session note every time
 
 Every session that reads this vault writes one note in `Sessions/`, from the `Session` template, even if it changed nothing. List every note you opened under **Read** and every note you edited or created under **Changed**, each as a `[[wikilink]]`. Write it as soon as you have read your first notes and add to it as you go, so the owner can see what you are looking at. The owner watches these in Obsidian's graph and on a live desktop wallpaper, where the notes of the newest session light up. Name it `YYYY-MM-DD HHmm what you are doing`, in the owner's local time.

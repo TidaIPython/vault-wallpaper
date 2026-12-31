@@ -133,7 +133,7 @@ class Sync:
         if run('git', 'merge-base', '--is-ancestor', theirs, mine, ok=False)[0] == 0: return True
         names = set(vaults()); base = git('merge-base', mine, theirs).strip()
         # lists that everybody only adds lines to: added on both sides at once, both additions stay in the one file
-        write(os.path.join(REPO, '.git', 'info', 'attributes'), b'Messages.md merge=union\nLog.md merge=union\n')
+        write(os.path.join(REPO, '.git', 'info', 'attributes'), b'Messages.md merge=union\nLog.md merge=union\n\"In plain words.md\" merge=union\n')
         try:
             if run('git', 'merge', '-q', '--no-edit', 'origin/main', ok=False)[0]:
                 bad = paths('diff', '--name-only', '--diff-filter=U', '-z')
