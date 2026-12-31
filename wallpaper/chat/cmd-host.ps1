@@ -182,12 +182,14 @@ $isId = $Session -match '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 $codexDir = Join-Path $env:USERPROFILE '.codex\sessions'
 function Get-CodexCwd([string]$head) { $m = [regex]::Match($head, '"cwd":"((?:[^"\\]|\\.)*)"'); if ($m.Success) { return ($m.Groups[1].Value -replace '\\\\', '\') }; return '' }
 if ($Tool -eq 'codex') {
-    # Codex: "codex" on the path, or the one inside the Codex desktop app (put on the path for the window). Its threads
+    # Codex: the "codex" command on the path (npm install -g @openai/codex), or else the copy inside the Codex desktop app,
+    # which needs --no-daemon (without it, it only says "install a packaged Codex CLI" and stops). Its threads
     # are rollout files under ~\.codex\sessions, one per thread, whose first lines name the folder it was started in.
     # A thread written in the last 3 minutes counts as running.
     $exe = $null
+    $alone = ''
     if (Get-Command codex -ErrorAction SilentlyContinue) { $exe = 'codex' }
-    else { try { $loc = (Get-AppxPackage -Name OpenAI.Codex -ErrorAction SilentlyContinue | Select-Object -First 1).InstallLocation; if ($loc -and (Test-Path -LiteralPath (Join-Path $loc 'app\resources\codex.exe'))) { $env:Path = (Join-Path $loc 'app\resources') + ';' + $env:Path; $exe = 'codex' } } catch { } }
+    else { try { $loc = (Get-AppxPackage -Name OpenAI.Codex -ErrorAction SilentlyContinue | Select-Object -First 1).InstallLocation; if ($loc -and (Test-Path -LiteralPath (Join-Path $loc 'app\resources\codex.exe'))) { $env:Path = (Join-Path $loc 'app\resources') + ';' + $env:Path; $exe = 'codex'; $alone = ' --no-daemon' } } catch { } }
     if ($isId) { $file = Get-ChildItem -Path $codexDir -Filter "*$Session.jsonl" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 }
     elseif (Test-Path -LiteralPath $codexDir) {
         foreach ($f in (Get-ChildItem -Path $codexDir -Filter 'rollout-*.jsonl' -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 60)) {
@@ -206,7 +208,7 @@ if ($Tool -eq 'codex') {
         if ($u.Count) { $v = [regex]::Match($u[$u.Count - 1].Value, '"input_tokens":(\d+)'); if ($v.Success) { $ctx = [int64]$v.Groups[1].Value } }
         if ($ctx -lt $LargeTokens -and ((Get-Date) - $file.LastWriteTime).TotalMinutes -ge 3) { $resume = " resume $Session"; $what = 'carried on' }
     }
-    if ($exe) { $run = 'codex' + $resume } else { $run = 'echo Codex is not installed. Install the Codex app from OpenAI, or run:  npm install -g @openai/codex' }
+    if ($exe) { $run = 'codex' + $resume + $alone } else { $run = 'echo Codex is not installed. Install the Codex app from OpenAI, or run:  npm install -g @openai/codex' }
 }
 elseif ($isId) {
     $file = Get-ChildItem -Path $projects -Filter "$Session.jsonl" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1

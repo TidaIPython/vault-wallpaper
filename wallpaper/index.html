@@ -81,7 +81,9 @@
   #chatAdd span[data-tool="codex"] { color: #4ec9a4; } #chatAdd span[data-tool="claude"] { color: #a78bfa; }
   #chatAdd span:hover { color: #eef0f3; background: rgba(78, 201, 164, .14); }
   #chat.cl-open #chatAdd span[data-tool="claude"], #chat.cx-open #chatAdd span[data-tool="codex"] { display: none; }
-  #chat.docked .body { height: 560px; }   /* room for the real Claude window */
+  #chat.docked .body { height: 588px; }   /* room for the real window: 560 and its 22 heading, so the row with + codex sits just above it, not behind it */
+  #chat.docked:not(.min) #chatHead, #chat.docked:not(.min) #chatBtn { visibility: hidden; }   /* the window has its own heading and fold button */
+  #chat.docked #chatAdd { right: 0; top: -9px; }
   #chatTabs { pointer-events: auto; margin-bottom: 2px; } #chatTabs span { cursor: pointer; margin-right: 12px; color: #565b63; font-size: 10px; letter-spacing: .5px; text-transform: uppercase; }
   #chatTabs span.on { color: #a9aeb7; }
   #feed .w { color: #8a9099; margin-right: 6px; }
@@ -136,7 +138,7 @@
 </div>
 <div class="hud" id="right">
   <div class="panel" id="outs"><div class="btn" id="outBtn">&#8722;</div><div class="cap"><span id="outCap">Outputs</span> &nbsp;<span class="lnk" id="outAll">show all</span></div><div class="body" id="thumbs"></div></div>
-  <div class="panel" id="chat"><div class="btn" id="chatBtn">&#8722;</div><div class="cap" id="chatHead"></div><div id="chatAdd"><span data-tool="codex" title="open a Codex window beside it">+ codex</span><span data-tool="claude" title="open a Claude Code window beside it">+ claude</span></div><div class="body"><div class="open" data-tool="claude"><span class="h">click to open</span><span class="p">&rsaquo;</span>claude</div><div class="open codex" data-tool="codex"><span class="h">click to open</span><span class="p">&rsaquo;</span>codex</div></div></div>
+  <div class="panel" id="chat"><div class="btn" id="chatBtn">&#8722;</div><div class="cap" id="chatHead"></div><div id="chatAdd"><span data-tool="codex" title="open a Codex window beside Claude's">+ codex</span><span data-tool="claude" title="open a Claude Code window beside Codex's">+ claude</span></div><div class="body"><div class="open" data-tool="claude"><span class="h">click to open</span><span class="p">&rsaquo;</span>claude</div><div class="open codex" data-tool="codex"><span class="h">click to open</span><span class="p">&rsaquo;</span>codex</div></div></div>
 </div>
 <div class="hud" id="msg"></div>
 <div class="hud" id="vaultBar"><svg id="vaultBtn" viewBox="0 0 24 24" aria-label="vaults"><path d="M12 1.8 19.6 7.2 17.4 20.4 12 22.4 6.4 19 4.2 8.4Z" fill="none" stroke="#a78bfa" stroke-width="1.3" stroke-linejoin="round"/><path d="M12 1.8 9.4 10.6 12 22.4M9.4 10.6 4.2 8.4M9.4 10.6 17.4 20.4M12 1.8 19.6 7.2 14.6 12.8 17.4 20.4" fill="none" stroke="#a78bfa" stroke-width=".8" stroke-opacity=".6" stroke-linejoin="round"/></svg><span id="vaultName"></span><div id="vaultMenu"></div></div>
