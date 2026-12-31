@@ -50,6 +50,12 @@ A chat started in another folder also shows, if it names the vault, or if its fo
 
 The `Systems/` notes carry a **Scripts** table. List your project's files there and work on a file lights the note it belongs to.
 
+## Browser tabs
+
+Click **Browsers** above the token rings to switch between **Claude** and **Codex**. The dots brighten for a minute after a web tool is used. A tab lists up to eight recent destinations from the local vault chats in the feed, across vaults. Scroll to see older entries. Click outside or press Escape to close.
+
+**Browser request** means a tool requested that address. **Shared in reply** is a link the assistant cited. A search or an internal interaction may expose no usable address. There is no live screen capture. Opening a link uses your own default browser and its current login.
+
 ## Settings
 
 `<vault>\_wallpaper\settings.json`, made by the setup:
@@ -76,8 +82,9 @@ wallpaper/
   index.html         the page Lively shows: the graph, the panels, the mouse
   update-graph.ps1   scans the notes and writes graph-data.js and notes-data.js, every minute
   watch-live.ps1     follows the chat transcripts and writes live-data.js, about once a second
+  browser-pages.ps1  filters recent web tool destinations and links in assistant replies
   wheel-helper.ps1   passes the mouse wheel and middle button to the wallpaper (Lively does not),
-                     and opens a chat window when a line or a core is clicked
+                     and handles local clicks for chats, vaults, preferences and recent pages
   chat/claude-limits.ps1  keeps Claude's 5-hour and weekly usage for the token panel (see "Usage left")
   chat/cmd-host.ps1  the chat window: a plain console running claude or codex, set into the panel
   run-hidden.vbs     what the scheduled task runs
@@ -89,10 +96,10 @@ The `*-data.js` files beside the page are written by the scripts and are the onl
 ## Privacy
 
 - Only transcripts under `%USERPROFILE%\.claude\projects` (Claude Code) and `%USERPROFILE%\.codex\sessions` (Codex) are read, and only ones written in the last few minutes are followed. They are never changed or copied.
-- From each tool call only the kind, a file or note name, and a size are kept. Commands, arguments and file contents never leave the transcript.
+- The browser tabs read web tool navigation requests and Markdown links from assistant replies. Simple HTTPS hosts and paths are kept for up to six hours in local live-data.js. Query strings and fragments are removed, so some links may open a more general page. URLs can include sensitive paths. Keep this file private. The panel does not inspect your personal browser history, cookies or tool output, and never preloads the sites.
 - The feed shows text you typed and replies the assistant wrote, with keys and passwords masked. Tool results are never shown.
 - The chat window is a real console: what you type there goes to Claude Code or Codex as it always does, not to the wallpaper.
-- The wheel helper is a mouse hook that counts wheel turns and middle-button drags over the bare desktop. It keeps no keys, clicks or positions, and hands every event on unchanged. It listens at `127.0.0.1:47613` for the page's "open a chat" request only, refuses requests from any web site, and reads nothing from a request but a chat id and the tool's name.
+- The wheel helper is a mouse hook that counts wheel turns and middle-button drags over the bare desktop. It keeps no keys, clicks or positions, and hands every event on unchanged. It listens on the loopback interface at 127.0.0.1:47613. A browser click sends a random key. The helper resolves it against the current local feed and opens the matching HTTPS link. The request cannot supply an arbitrary URL.
 
 ## Stopping and removing
 

@@ -44,6 +44,51 @@
   #usage .bar i { position: absolute; left: 0; top: 0; height: 1px; width: 0; background: #7d838c; transition: width 1.6s ease; }
   #usage .num { width: 20px; text-align: right; }
   #left { left: 24px; bottom: 72px; display: flex; flex-direction: column; gap: 14px; }
+  /* The drawer floats above the token rings. Opening it never moves them. */
+  #browsers { position: relative; align-self: flex-start; pointer-events: auto; color: #aeb5c1; font-size: 12px; }
+  #browsers .claude { --tint: #b099ff; --wash: #a78bfa1a; }
+  #browsers .codex { --tint: #57d5b2; --wash: #4ec9a419; }
+  #browsers button { color: inherit; background: transparent; font: inherit; cursor: pointer; border: 0; padding: 0; display: flex; align-items: center; }
+  #browsers button:focus-visible { outline: 1px solid #b5abed; outline-offset: -2px; }
+  #browsers svg { stroke: currentColor; fill: none; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; width: 15px; height: 15px; }
+  #browsers #browserToggle { height: 30px; gap: 8px; padding: 0 11px; border: 1px solid #323741; background: #14171df5; border-radius: 9px; font-size: 11px; font-weight: 500; letter-spacing: .3px; transition: border-color .2s, color .2s; }
+  #browsers #browserToggle:hover, #browsers #browserToggle[aria-expanded=true] { color: #f1f3f8; border-color: #555e70; }
+  #browserToggle .up { width: 11px; margin-left: 3px; color: #868e9e; transition: transform .2s; }
+  #browserToggle[aria-expanded=true] .up { transform: rotate(180deg); }
+  #browsers .signals { display: flex; gap: 4px; }
+  #browsers i { width: 6px; height: 6px; border-radius: 50%; background: var(--tint); display: inline-block; }
+  #browsers .signals i { opacity: .47; width: 5px; height: 5px; }
+  #browsers .signals i.recent { opacity: 1; box-shadow: 0 0 7px var(--tint); }
+  #browserPanel { position: absolute; bottom: 38px; left: 0; width: min(300px, calc(100vw - 48px)); border-radius: 13px; border: 1px solid #353a46; background: #101319fa; box-shadow: 0 12px 34px #0006; overflow: hidden; }
+  #browserPanel:not([hidden]) { animation: showBrowser .16s ease-out; }
+  @keyframes showBrowser { from { opacity: 0; transform: translateY(5px); } }
+  @media (prefers-reduced-motion: reduce) { #browserPanel:not([hidden]) { animation: none; } }
+  .browserTools { display: flex; border-bottom: 1px solid #2b303a; background: #14171d; }
+  #browsers .browserTools button { flex: 1; gap: 8px; padding: 12px 14px; font-weight: 500; color: #9ba4b3; }
+  #browsers .browserTools button[aria-selected=true] { background: var(--wash); box-shadow: inset 0 -2px var(--tint); color: var(--tint); }
+  #browsers .browserTools button:hover { color: #fff; }
+  .browserTools span { margin-left: auto; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .browserMeta, #browserHint { font-size: 10.5px; color: #939dab; padding: 10px 14px; }
+  .browserMeta { display: flex; justify-content: space-between; padding-bottom: 6px; }
+  .browserMeta span:first-child { text-transform: uppercase; font-size: 10px; letter-spacing: 1px; }
+  #browserList { margin: 0 6px 6px; overflow-y: auto; max-height: clamp(64px, calc(100vh - 630px), 208px); scrollbar-width: thin; scrollbar-color: #353b46 transparent; }
+  #browserList .empty { color: #aeb7c6; padding: 10px 8px 15px; line-height: 1.55; }
+  #browsers .browserPage { width: 100%; padding: 8px; gap: 10px; text-align: left; border-radius: 7px; }
+  #browsers .browserPage:hover { background: var(--wash); color: var(--tint); }
+  .browserPage b { flex: none; width: 28px; height: 28px; line-height: 28px; text-align: center; border-radius: 7px; background: var(--wash); color: var(--tint); font-weight: 600; }
+  .browserPage div { flex: 1; min-width: 0; }
+  .browserPage strong, .browserPage small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .browserPage strong { font-weight: 500; color: #e1e6ef; }
+  .browserPage small { margin-top: 2px; color: #929bac; font-size: 10.5px; }
+  .browserPage em { font-style: normal; font-size: 16px; }
+  #browserHint { border-top: 1px solid #262b34; }
+  @media (max-height: 930px) {
+    #browserList { max-height: 154px; }
+  }
+  #browserPanel.beside { top: -10px; bottom: auto; left: 322px; }
+  #browserPanel.beside #browserList { max-height: 154px; }
+  #browserPanel.compact { left: 0; bottom: 38px; }
+  #browserPanel.compact #browserList { max-height: 65px; }
   #tokens { display: none; flex-direction: column; gap: 14px; font-size: 11px; }
   .tokTool { display: flex; align-items: center; gap: 16px; } #tokens .dim td { color: #5f656e; font-size: 10px; }
   .lim { display: flex; align-items: center; height: 15px; white-space: nowrap; color: #8a9099; } .lim .ln { width: 44px; color: #6f757e; }
@@ -136,6 +181,24 @@
 <div class="hud" id="usage"></div>
 <div class="hud" id="feedBox"><div class="panel" id="feed"><div class="btn" id="feedBtn">&#8722;</div><div class="cap" id="feedHead"></div><div class="body"><div id="chatTabs"></div><div id="chatLines"></div></div></div><div class="panel" id="hand"><div class="btn" id="handBtn">&#8722;</div><div class="cap" id="handHead">Handoff</div><div class="body" id="handLines"></div></div></div>
 <div class="hud" id="left">
+  <section id="browsers" aria-label="Assistant browsers">
+    <button id="browserToggle" aria-expanded="false" aria-controls="browserPanel" title="Recent browser activity">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.6" ry="8"/><path d="M2 10h16M4 5.3q6 2.2 12 0M4 14.7q6-2.2 12 0"/></svg>
+      Browsers <span class="signals"><i class="claude"></i><i class="codex"></i></span>
+      <svg class="up" viewBox="0 0 12 12" aria-hidden="true"><path d="m2 8 4-4 4 4"/></svg>
+    </button>
+    <div id="browserPanel" hidden>
+      <div class="browserTools" role="tablist" aria-label="Assistant">
+        <button role="tab" class="claude" id="tabClaude" aria-controls="browserBody"><i></i>Claude<span></span></button>
+        <button role="tab" class="codex" id="tabCodex" aria-controls="browserBody"><i></i>Codex<span></span></button>
+      </div>
+      <div id="browserBody" role="tabpanel">
+        <div class="browserMeta"><span>Recent pages</span><span id="browserTime"></span></div>
+        <div id="browserList"></div>
+        <div id="browserHint" role="status"></div>
+      </div>
+    </div>
+  </section>
   <div id="tokens"></div>
   <div id="info"></div>
 </div>
@@ -630,6 +693,115 @@
   // One counter per chat tool: a ring with today's new work, what it was made of, and how much of the plan's 5-hour and
   // weekly limits is left. The limits are what each tool itself last reported (Codex in its transcript, Claude Code
   // through chat\claude-limits.ps1); without a figure the row says so instead of guessing.
+  // Separate tabs for the destinations actually exposed by each assistant's local feed.
+  (function () {
+    var root = $("browsers"), panel = $("browserPanel"), toggle = $("browserToggle");
+    var tabs = { claude: $("tabClaude"), codex: $("tabCodex") }, tools = Object.keys(tabs);
+    var selected = "", lastRows = "", feedback, noticeUntil = 0;
+    function age(t, now) {
+      var d = Math.max(0, now - t);
+      return d < 60 ? "now" : d < 3600 ? Math.floor(d / 60) + "m ago" : Math.floor(d / 3600) + "h ago";
+    }
+    function openPage(row) {
+      if (feedback) return;
+      var status = $("browserHint"), img = feedback = new Image();
+      function finish(ok) {
+        if (feedback !== img) return;
+        feedback = null;
+        noticeUntil = Date.now() + 3000;
+        status.textContent = ok ? "Sent to your browser" : "Page expired or helper unavailable";
+      }
+      img.onload = function () { finish(true); };
+      img.onerror = function () { finish(false); };
+      setTimeout(function () { finish(false); }, 4000);
+      img.src = "http://127.0.0.1:47613/visit?key=" + row.key + "&t=" + Date.now();
+    }
+    function draw() {
+      var now = Math.floor(Date.now()/1000), pages = {claude: [], codex: []}, seen = {claude: 0, codex: 0};
+      ((liveData && liveData.sessions) || []).forEach(function (s) {
+        var tool = s.tool;
+        if (tools.indexOf(tool) < 0) return;
+        seen[tool] = Math.max(seen[tool], s.webAt || 0);
+        (s.pages || []).forEach(function (p) {
+          if (p.t > now-21600 && p.t <= now+60 && /^[a-f0-9]{32}$/.test(p.key) && /^https:\/\//.test(p.url)) pages[tool].push(p);
+        });
+      });
+      tools.forEach(function (tool) {
+        var urls = new Set();
+        pages[tool] = pages[tool].sort(function (a,b) { return b.t-a.t; }).filter(function (p) {
+          if (urls.has(p.url)) return false;
+          urls.add(p.url); return true;
+        }).slice(0,8);
+        root.querySelector(".signals ."+tool).classList.toggle("recent", now-seen[tool] < 60);
+        var count = tabs[tool].querySelector("span"), text = String(pages[tool].length);
+        if (count.textContent !== text) count.textContent = text;
+      });
+      if (panel.hidden) return;
+      var room = toggle.getBoundingClientRect().top - 38;
+      panel.classList.toggle("beside", room < 275 && innerWidth > 670);
+      panel.classList.toggle("compact", room < 275 && innerWidth <= 670);
+      if (!selected) selected = Math.max(seen.codex,(pages.codex[0] || {}).t || 0) > Math.max(seen.claude,(pages.claude[0] || {}).t || 0) ? "codex" : "claude";
+      var rows = pages[selected], last = seen[selected], body = $("browserBody"), list = $("browserList");
+      tools.forEach(function (tool) {
+        tabs[tool].setAttribute("aria-selected", String(tool === selected));
+        tabs[tool].tabIndex = tool === selected ? 0 : -1;
+      });
+      body.className = selected;
+      body.setAttribute("aria-labelledby",tabs[selected].id);
+      $("browserTime").textContent = last > now-21600 ? "Web activity " + age(last,now) : "Last 6 hours";
+      if (Date.now() >= noticeUntil) $("browserHint").textContent = rows.length ? "Links open in your browser" : "Only reported pages appear here";
+      var key = selected + rows.map(function (p) { return p.key; }).join("") + (last > now-21600);
+      if (key === lastRows) {
+        rows.forEach(function(p,i) { list.children[i].querySelector("small").textContent = detail(p); });
+        return;
+      }
+      lastRows = key;
+      list.textContent = "";
+      function detail(p) { return (p.kind === "reply" ? "Shared in reply" : "Browser request") + " · " + age(p.t,now); }
+      function add(parent, tag, text) {
+        var node = document.createElement(tag);
+        if (text) node.textContent = text;
+        parent.appendChild(node); return node;
+      }
+      if (!rows.length) {
+        var name = selected === "claude" ? "Claude" : "Codex";
+        add(list,"div", last > now-21600 ? name + " used a web tool without a shareable address." : "No recent pages from " + name + ".").className = "empty";
+      }
+      rows.forEach(function (p) {
+        var url = new URL(p.url), host = url.hostname.replace(/^www\./,"");
+        var item = add(list,"button");
+        item.className = "browserPage";
+        item.title = p.url;
+        item.setAttribute("aria-label", "Open " + p.url + " in your browser");
+        add(item,"b",host.charAt(0).toUpperCase());
+        var text = add(item,"div");
+        add(text,"strong",host + (url.pathname === "/" ? "" : url.pathname));
+        add(text,"small",detail(p));
+        add(item,"em","↗");
+        item.addEventListener("click",function () { openPage(p); });
+      });
+      list.scrollTop = 0;
+    }
+    function expand(open) {
+      panel.hidden = !open;
+      toggle.setAttribute("aria-expanded",String(open));
+      if (open) { noticeUntil = 0; draw(); }
+    }
+    toggle.addEventListener("click",function () { expand(panel.hidden); });
+    tools.forEach(function (tool) {
+      tabs[tool].addEventListener("click",function () { selected = tool; noticeUntil = 0; draw(); });
+      tabs[tool].addEventListener("keydown",function (e) {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          var next = tabs[tool === "claude" ? "codex" : "claude"]; next.click(); next.focus(); e.preventDefault();
+        }
+      });
+    });
+    document.addEventListener("mousedown",function (e) { if (!panel.hidden && !root.contains(e.target)) expand(false); },true);
+    document.addEventListener("keydown",function (e) { if (!panel.hidden && e.key === "Escape") { expand(false); toggle.focus(); } });
+    window.addEventListener("resize", draw);
+    setInterval(draw,2000);
+    draw();
+  })();
   var TOOL_COL = { claude: ["#a78bfa", "#7c62cf", "#53448a"], codex: ["#4ec9a4", "#349a7b", "#25614f"] };
   function limitText(w) {
     if (!w) return ["not known yet", null];
@@ -839,7 +1011,7 @@
     if (e.target.className === "b" || e.target.id === "winOpen") return;
     var r = $("win").getBoundingClientRect(); winDrag = [e.clientX - r.left, e.clientY - r.top]; e.preventDefault();
   });
-  function inUI(e) { return !!(e.target && e.target.closest && e.target.closest("#win,#outs,#chatLines,#chatTabs,#chat .open,#chatAdd,#zoomBtns,#corner,.btn,.panel.min,#vaultBar,#handLines")); }
+  function inUI(e) { return !!(e.target && e.target.closest && e.target.closest("#browsers,#win,#outs,#chatLines,#chatTabs,#chat .open,#chatAdd,#zoomBtns,#corner,.btn,.panel.min,#vaultBar,#handLines")); }
 
   // ---------- physics ----------
   // A d3-force style simulation in x, y and z, the kind Obsidian's graph uses: every note repels the
@@ -1078,7 +1250,7 @@
       var d = wheelSeen === null ? 0 : v - wheelSeen; wheelSeen = v;
       if (!d || Math.abs(d) > 6000) return;
       wheelAt = performance.now();
-      var box = overEl && overEl.closest ? overEl.closest("#winBody") : null;
+      var box = overEl && overEl.closest ? overEl.closest("#winBody,#browserList") : null;
       if (box) { box.scrollTop -= d * 0.6; return; }
       if (overUI) return;
       zoomAt(Math.exp(d * 0.001), mouseX < 0 ? W / 2 : mouseX, mouseX < 0 ? H / 2 : mouseY);                 // about 12% for each notch

@@ -114,17 +114,19 @@ function Set-Cwd($s, [string]$cwd) {
     if (In-Vault $cwd) { $s.usesVault = $true }
     elseif (Test-ProjectFolder $cwd) { $s.usesVault = $true; $s.short = $projectWord }
 }
+. (Join-Path $here 'browser-pages.ps1')
 function New-Session([string]$path, [string]$id, [string]$tool) {
     return @{
         path = $path; id = $id; tool = $tool; offset = [int64]-1; cwd = ''; title = ''; skip = $false; hasItems = $false
         usesVault = $false; last = [int64]0; phase = ''; lineAt = [int64]0; pending = @{}; est = @{}
+        pages = (New-Object System.Collections.ArrayList); webAt = 0
         seq = 0; act = ''; short = ''; pendingEv = @{}; events = (New-Object System.Collections.ArrayList)
         chat = (New-Object System.Collections.ArrayList); notes = (New-Object System.Collections.ArrayList)
     }
 }
 
 # One entry per tool call, so the page can show a pulse for every piece of real work.
-# Only the kind, a file name or note name, and a size are kept: never commands, arguments or contents.
+# The event stores kind, file or note name and size. Browser destinations are filtered separately.
 function Add-Event($s, $b, [int64]$ts) {
     $name = [string]$b.name
     $path = [string]$b.input.file_path
@@ -245,11 +247,12 @@ function Process-Line($s, [string]$line) {
     foreach ($b in @($content)) {
         if ($b.type -eq 'text') {
             $text = Clean-Text ([string]$b.text)
+            Add-BrowserReply $s ([string]$b.text) $ts
             if ($text) { Add-Capped $s.chat @{ who = 'claude'; text = $text; t = $ts } $MaxChat; $s.last = $ts; $s.phase = 'writing'; $s.lineAt = $ts; $changed = $true }
         }
         elseif ($b.type -eq 'tool_use' -and $b.input) {
             $s.last = $ts; $s.phase = 'tool'; $s.lineAt = $ts; $changed = $true
-            try { Add-Event $s $b $ts } catch { }
+            try { Add-BrowserCall $s $b.name $b.input $ts; Add-Event $s $b $ts } catch { }
             # A reply posted through a message tool is also text the assistant wrote to the person (not a status checklist).
             if ($b.name -match '(?i)(send_message|post_message)$' -and $b.input.message -and -not $b.input.live_status -and [string]$b.input.visibility -ne 'sent_to_shared_agent') {
                 $text = Clean-Text ([string]$b.input.message)
@@ -309,10 +312,16 @@ function Process-CodexLine($s, [string]$line) {
                 return $false
             }
             if ($p.role -eq 'assistant') {
+                Add-BrowserReply $s $text $ts
                 $text = Clean-Text $text
                 if ($text) { Add-Capped $s.chat @{ who = 'codex'; text = $text; t = $ts } $MaxChat; $s.last = $ts; $s.phase = 'writing'; $s.lineAt = $ts; return $true }
             }
             return $false
+        }
+        if ($pt -eq 'web_search_call') { Add-BrowserCall $s $pt $p $ts; $s.last = $ts; return $true }
+        if ($pt -eq 'function_call' -or $pt -eq 'custom_tool_call') {
+            $payload = if ($p.arguments) { $p.arguments } else { $p.input }
+            Add-BrowserCall $s ([string]$p.name) $payload $ts
         }
         if ($pt -eq 'reasoning') { $s.last = $ts; $s.phase = 'thinking'; $s.lineAt = $ts; return $true }
         if (($pt -eq 'function_call' -or $pt -eq 'custom_tool_call') -and -not $s.hasItems) {
@@ -340,6 +349,7 @@ function Process-CodexLine($s, [string]$line) {
             Add-CommandWork $s 'edit' 'editing files' ($paths -join ' ') $ts '' 0
         }
         elseif ($kind -eq 'McpToolCall') {
+            Add-BrowserCall $s ('mcp__' + $it.server + '__' + $it.tool) $it.arguments $ts
             $k = 'other'; $act = 'using ' + ([string]$it.server -replace '_', ' ')
             if (([string]$it.server + ' ' + [string]$it.tool) -match '(?i)browser|chrome') { $k = 'web'; $act = 'using the browser' }
             Push-Event $s $k $act $null $null 0 $ts '' $false
@@ -728,7 +738,7 @@ try {
                 # Today's token figures of this vault session, each reply counted once: new work, cache reads, replies.
                 $fd = $fileDay[$_.path]; $st = $null
                 if ($fd) { $st = @{ new = $fd[0] + $fd[1] + $fd[2]; cr = $fd[3]; n = $fd[4] } }
-                @{ tok = $st; id = $_.id; tool = $_.tool; title = $title; short = $short; last = $_.last; phase = $_.phase; lineAt = $_.lineAt; act = $_.act; est = $_.est; chat = @($_.chat); notes = @($_.notes); events = @($_.events) }
+                @{ webAt = $_.webAt; pages = @($_.pages | Where-Object { $nowS - $_.t -lt $ShowSeconds }); tok = $st; id = $_.id; tool = $_.tool; title = $title; short = $short; last = $_.last; phase = $_.phase; lineAt = $_.lineAt; act = $_.act; est = $_.est; chat = @($_.chat); notes = @($_.notes); events = @($_.events) }
             })
             # Only totals are written. The one session named is a vault session already shown above.
             $sesTok = $null

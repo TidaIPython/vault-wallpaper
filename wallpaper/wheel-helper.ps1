@@ -5,6 +5,7 @@
 # for a chat at http://127.0.0.1:47613/open?s=<chat id, or new>&tool=<claude or codex>, and this starts chat\cmd-host.ps1
 # (that chat in a command window in the panel's place). Only this PC can reach that address, only the wallpaper's own
 # page (no web site) is listened to, and nothing but a chat id and the tool's name is read from the request.
+# /visit accepts only a random key for a recent HTTPS link in live-data.js.
 # The page also asks it to keep what was chosen there (/save?k=<name>&v=<value>: the vault, folded panels, light or dark),
 # in page-data.js, because Lively starts the page with an empty browser profile every time.
 # It never swallows or delays the wheel for any program: every event is handed on unchanged,
@@ -18,7 +19,7 @@ if ((Test-Path -LiteralPath $off) -and -not $TestSteps) { exit 0 }
 $created = $false
 $mutex = New-Object System.Threading.Mutex($true, 'Local\VaultWallpaperWheel', [ref]$created)
 if (-not $created -and -not $TestSteps) { exit 0 }
-Add-Type -ReferencedAssemblies System.Windows.Forms @"
+Add-Type -ReferencedAssemblies System.Windows.Forms,System.Web.Extensions @"
 using System; using System.Text; using System.IO; using System.Diagnostics; using System.Net; using System.Net.Sockets; using System.Text.RegularExpressions; using System.Runtime.InteropServices; using System.Windows.Forms;
 public static class Wheel {
   delegate IntPtr HookProc(int code, IntPtr w, IntPtr l);
@@ -47,6 +48,43 @@ public static class Wheel {
   // http or https) is refused, so no page on the internet can open a chat here.
   static System.Collections.Generic.SortedDictionary<string, string> saved = new System.Collections.Generic.SortedDictionary<string, string>();
   static string savedFile { get { return Path.Combine(Path.GetDirectoryName(outFile), "page-data.js"); } }
+  // The wallpaper sends only an opaque key. Look up the recent page locally.
+  public class Feed { public Session[] sessions {get;set;} }
+  public class Session { public Page[] pages {get;set;} }
+  public class Page { public string key {get;set;} public string url {get;set;} public long t {get;set;} }
+  public static string PageForKey(string file, string key) {
+    if (!Regex.IsMatch(key, @"\A[a-f0-9]{32}\z")) return null;
+    string raw = File.ReadAllText(file).Trim();
+    const string prefix = "window.LIVE = ";
+    if (!raw.StartsWith(prefix) || !raw.EndsWith(";")) return null;
+    var json = new System.Web.Script.Serialization.JavaScriptSerializer();
+    json.MaxJsonLength = 8 * 1024 * 1024;
+    var data = json.Deserialize<Feed>(raw.Substring(prefix.Length, raw.Length-prefix.Length-1));
+    if (data == null || data.sessions == null) return null;
+    long now = (long)(DateTime.UtcNow-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalSeconds;
+    foreach (Session s in data.sessions) {
+      if (s.pages == null) continue;
+      foreach (Page p in s.pages) {
+        if (p.key != key || p.t < now-21600 || p.t > now+60 || String.IsNullOrEmpty(p.url) || p.url.Length > 240) continue;
+        Uri u;
+        if (Regex.IsMatch(p.url, @"\Ahttps://(?:[a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,24}/[A-Za-z0-9_./~-]*\z")
+            && !p.url.Contains("..") && Uri.TryCreate(p.url, UriKind.Absolute, out u)
+            && u.HostNameType == UriHostNameType.Dns && !u.IsLoopback) return u.AbsoluteUri;
+      }
+    }
+    return null;
+  }
+  static DateTime lastVisit = DateTime.MinValue;
+  static bool Visit(string key) {
+    if ((DateTime.UtcNow - lastVisit).TotalMilliseconds < 700) return false;
+    try {
+      string url = PageForKey(Path.Combine(Path.GetDirectoryName(outFile),"live-data.js"),key);
+      if (url == null) return false;
+      lastVisit = DateTime.UtcNow;
+      Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+      return true;
+    } catch { return false; }
+  }
   static void LoadSaved() {
     try { foreach (Match m in Regex.Matches(File.ReadAllText(savedFile), "\"([A-Za-z]{1,20})\":\"([A-Za-z0-9]{0,20})\"")) saved[m.Groups[1].Value] = m.Groups[2].Value; } catch { }
   }
@@ -76,6 +114,12 @@ public static class Wheel {
           var m = Regex.Match(req, @"^GET /open\?s=([0-9a-f-]{36}|cloud|new)(&tool=(claude|codex))?(&v=(\d{1,3}))?(&t=\d+)? HTTP");
           bool web = Regex.IsMatch(req, @"(?im)^(origin|referer):\s*https?:");
           if (m.Success && !web) { openSession = m.Groups[1].Value; openTool = m.Groups[3].Success ? m.Groups[3].Value : "claude"; openVault = m.Groups[5].Success ? m.Groups[5].Value : "0"; openAsked = true; }
+          var visit = Regex.Match(req, @"^GET /visit\?key=([a-f0-9]{32})&t=\d+ HTTP");
+          if (visit.Success && !web && Regex.IsMatch(req, @"(?im)^Host:\s*127\.0\.0\.1:47613\r?$") && Visit(visit.Groups[1].Value)) {
+            var gif = Convert.FromBase64String("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==");
+            var hdr = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: image/gif\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: "+gif.Length+"\r\n\r\n");
+            st.Write(hdr,0,hdr.Length); st.Write(gif,0,gif.Length); continue;
+          }
           var sv = Regex.Match(req, @"^GET /save\?k=([A-Za-z]{1,20})&v=([A-Za-z0-9]{0,20})(&t=\d+)? HTTP");
           if (sv.Success && !web) Save(sv.Groups[1].Value, sv.Groups[2].Value);
           // the vault menu's +: new-vault.ps1 asks for a name and makes the vault
