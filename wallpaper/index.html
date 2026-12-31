@@ -1,3 +1,4 @@
+<!-- VACANT | Codex -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -227,6 +228,8 @@
 <div class="hud" id="zoomBtns"><span id="zReset" title="normal view">&#9675;</span></div>
 <div id="win"><div id="winHead"><span class="b" id="winBack" title="back">&#8592;</span><span class="b" id="winPrev" title="previous">&#8249;</span><span class="b" id="winNext" title="next">&#8250;</span>
   <span id="winTitle"></span><span id="winOpen">Open in Obsidian</span><span class="b" id="winX" title="close">&#215;</span></div><div id="winBody"></div></div>
+<link rel="stylesheet" href="orbit.css">
+<script src="orbit.js"></script>
 <script src="graph-data.js"></script>
 <script src="page-data.js"></script>
 <script src="assistants-data.js"></script>
@@ -323,7 +326,7 @@
     nodes = g.nodes.map(function (n, idx) {
       var o = old[n.id];
       var a = Math.random() * 6.283, u = Math.random() * 2 - 1, q = Math.sqrt(1 - u * u), r = Math.random() * 14;
-      var v = { id: n.id, g: n.g, size: n.s || 0, color: TINT[n.g] || BASE, comp: idx,
+      var v = { id: n.id, g: n.g, orbitHub: n.orbitHub, orbitGroup: n.orbitGroup, size: n.s || 0, color: TINT[n.g] || BASE, comp: idx,
                 x: o ? o.x : Math.cos(a) * q * r, y: o ? o.y : u * r, z: o ? o.z : Math.sin(a) * q * r, vx: 0, vy: 0, vz: 0,
                 w: n.w, deg: 0, adj: [], lk: [], loose: false, e: 0, ev: 0, useUntil: 0, anchor: null, landed: true, kind: SHADES[0], ph: Math.random() * 6.283,
                 kx: 0, ky: 0, kz: 0, sx: 0, sy: 0, ss: 1, zc: 0, df: 0.5, r: 3, born: o ? o.born : bornAt };
@@ -1086,7 +1089,7 @@
     if (e.target.className === "b" || e.target.id === "winOpen") return;
     var r = $("win").getBoundingClientRect(); winDrag = [e.clientX - r.left, e.clientY - r.top]; e.preventDefault();
   });
-  function inUI(e) { return !!(e.target && e.target.closest && e.target.closest("#browsers,#win,#outs,#chatLines,#chatTabs,#chat .open,#chatAdd,#zoomBtns,#corner,.btn,.panel.min,#vaultBar,#handSay,#handTabs,#handLines")); }
+  function inUI(e) { return !!(e.target && e.target.closest && e.target.closest("#orbit,#browsers,#win,#outs,#chatLines,#chatTabs,#chat .open,#chatAdd,#zoomBtns,#corner,.btn,.panel.min,#vaultBar,#handSay,#handTabs,#handLines")); }
 
   // ---------- physics ----------
   // A d3-force style simulation in x, y and z, the kind Obsidian's graph uses: every note repels the
@@ -1100,6 +1103,13 @@
     alpha += ((dragNode ? 0.14 : alphaFloor) - alpha) * 0.02;
     for (i = 0; i < n; i++) {
       a = main[i];
+      // Pull each satellite vault gently toward its own center.
+      if (a.orbitGroup) {
+        var gk = k * (a.orbitHub ? 0.67 : 0.16);
+        a.vx += (a.orbitGroup[0] - a.x) * gk;
+        a.vy += (a.orbitGroup[1] - a.y) * gk;
+        a.vz += (a.orbitGroup[2] - a.z) * gk;
+      }
       for (j = i + 1; j < n; j++) {
         b = main[j]; dx = a.x - b.x; dy = a.y - b.y; dz = a.z - b.z; d2 = dx * dx + dy * dy + dz * dz;
         if (d2 < 36) { if (d2 < 0.01) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; dz = Math.random() - 0.5; } d2 = 36; }
@@ -1250,6 +1260,7 @@
       n = nodes[i]; p = pt(n.x, n.y, n.z);
       n.sx = p[0]; n.sy = p[1]; n.zc = p[2]; n.ss = p[3] / proj.s0; n.df = Math.max(0, Math.min(1, (p[2] + Rm) / (2 * Rm)));
       n.r = (2.1 + 8.5 * (n.w !== undefined ? Math.sqrt(n.w) : n.su >= 0 ? n.su : Math.sqrt(n.deg / maxDeg))) * n.ss * zoom * grow;
+      if (n.orbitHub) n.r = Math.max(9, n.r + 4);
     }
     for (var key in cores) { var k = cores[key]; p = pt(k.x, k.y, k.z); k.sx = p[0]; k.sy = p[1]; k.zc = p[2]; k.r = Math.max(7, 10.5 * p[3] / proj.s0 * zoom * grow); }
   }
@@ -1325,7 +1336,7 @@
       var d = wheelSeen === null ? 0 : v - wheelSeen; wheelSeen = v;
       if (!d || Math.abs(d) > 6000) return;
       wheelAt = performance.now();
-      var box = overEl && overEl.closest ? overEl.closest("#winBody,#browserList") : null;
+      var box = overEl && overEl.closest ? overEl.closest("#orbitScroll,#winBody,#browserList") : null;
       if (box) { box.scrollTop -= d * 0.6; return; }
       if (overUI) return;
       zoomAt(Math.exp(d * 0.001), mouseX < 0 ? W / 2 : mouseX, mouseX < 0 ? H / 2 : mouseY);                 // about 12% for each notch
@@ -1371,6 +1382,7 @@
     // A press and release on a dot without moving is a click: it opens the note.
     var n = dragNode, click = n && performance.now() - downAt < 300 && Math.abs(e.clientX - downX) < 5 && Math.abs(e.clientY - downY) < 5;
     endDrag();
+    if (click && n.orbitHub) return orbit.openVault(n.orbitHub.name);
     if (click && !n.ghost) openNote(n.id, e.clientX, e.clientY);
   });
   window.addEventListener("blur", function () { winDrag = null; endDrag(); });
@@ -1681,6 +1693,7 @@
     project();
     findHover(t);
     draw(t);
+    if (orbit && view === "vault" && vaultSel === "all") orbit.labels(ctx, byId, W, H, hv);
   }
 
   // ---------- clock and system usage ----------
@@ -1777,10 +1790,11 @@
 
   // ---------- vaults ----------
   // This vault (graph-data.js) and the others the + has made (vaults-data.js). One is shown at a time, or all together.
-  var vaultSel = store("vault") || "0";
+  var vaultSel = store("vault") || "all", orbit;
   function vaultList() { return [{ name: VAULT_NAME, home: true }].concat(((window.VAULTS || {}).list) || []); }
   function vaultGraph() {
     var L = vaultList(), g0 = window.GRAPH || { nodes: [], links: [] };
+    if (orbit && vaultSel === "all" && L.length > 1) return orbit.graph(L, g0);
     if (vaultSel !== "all") { var v = L[+vaultSel]; if (!v || v.home) return g0; return { nodes: v.nodes || [], links: v.links || [], recent: [], scripts: {}, session: null, name: v.name }; }
     // all together: every vault its own cloud, each tied by its own name to this vault's busiest note, so they stay near
     var nodes = g0.nodes.slice(), links = g0.links.slice(), deg = {};
@@ -1977,6 +1991,43 @@
     cl.style.maxHeight = Math.round(feedH) + "px"; hl.style.maxHeight = Math.round(handH) + "px";
   }, 1000);
 
+  if (window.makeOrbit) orbit = window.makeOrbit({
+    list: vaultList, vault: function () { return vaultSel; },
+    live: function () { return liveData || {}; }, limit: limitText,
+    refresh: function (all) {
+      if (view !== "vault" || dragNode || spinning) return false;
+      if (all && vaultSel !== "all") pickVault("all");
+      else if (vaultSel === "all") apply(vaultGraph());
+      return true;
+    },
+    overview: function () {
+      if (view !== "vault") { view = "vault"; store("view", view); showView(); }
+      if (vaultSel !== "all") pickVault("all");
+    },
+    note: function (id) { openNote(id, W / 2, H / 2); },
+    media: function (file) {
+      setOutputs(liveData);
+      var index = outs.findIndex(function (o) { return o.url === file.url; });
+      if (index >= 0) openMedia(index);
+    },
+    pulse: function (files, start, source) {
+      if (view !== "vault") return;
+      var seen = {}, ct = 0, t = performance.now();
+      files.forEach(function (file) {
+        var id = null, vs = vaultList();
+        if (source === "project" && (vaultSel === "all" || vaultSel === "0")) id = scriptNote(file);
+        if (source === "vaults" && /\.md$/i.test(file)) {
+          var parts = file.split("/"), vault = vs.find(function (v) { return v.name === parts[0]; });
+          if (vault) id = hereId((vault.home ? "" : vault.name + " ▸ ") + parts.pop().slice(0, -3));
+        }
+        var n = id && byId[id]; if (!n || seen[id] || ct >= 6) return;
+        seen[id] = true;
+        var at = t + ct++ * 90, col = [174, 192, 245];
+        pulses.push({ a: start, b: n, t0: at, dur: 950, col: col, rad: 2.4, al: .9 });
+        rings.push({ k: n, t0: at + 950, kind: "disk", u: .4, col: col });
+      });
+    }
+  });
   showVaultName();
   apply(vaultGraph());
   if (view !== "vault") { showView(); loadView(); }
