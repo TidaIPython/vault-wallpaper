@@ -28,7 +28,7 @@
   #hand { margin-top: 26px; font-size: 11.5px; color: #666c75; }
   #handLines { max-height: 22vh; overflow-y: auto; pointer-events: auto; padding-right: 6px; }
   #handLines .a { color: #8a9099; margin-bottom: 4px; } #handLines .a b { font-weight: 600; margin-right: 6px; }
-  #handLines .m { margin-bottom: 5px; overflow-wrap: anywhere; } #handLines .none { color: #4c5159; }
+  #handLines .m { margin-bottom: 5px; overflow-wrap: anywhere; } #handLines .none { color: #4c5159; } #handLines .grey { color: #8a9099; }
   #handLines::-webkit-scrollbar { width: 6px; } #handLines::-webkit-scrollbar-thumb { background: #24272c; border-radius: 3px; }
   #handLines .claude { color: #b9a6f5; } #handLines .codex { color: #6fd3b0; }
   #theme { width: 26px; height: 12px; border: 1px solid #3a3d45; border-radius: 7px; position: relative; cursor: pointer; }
@@ -1840,7 +1840,15 @@
       (h.active || []).forEach(function (r) { var d = document.createElement("div"); d.className = "a"; var b = document.createElement("b"); b.className = who(r[0]); b.textContent = r[0]; d.appendChild(b); d.appendChild(document.createTextNode([r[1], r[2], r[3]].filter(Boolean).join(" \u00B7 ") + (names.length > 1 ? " (" + n + ")" : ""))); lines.appendChild(d); count++; });
     });
     var msgs = []; names.forEach(function (n) { var h = H[n]; if (h) (h.messages || []).forEach(function (m) { msgs.push(m + (names.length > 1 ? " (" + n + ")" : "")); }); });
-    msgs.reverse().forEach(function (m) { var d = document.createElement("div"); d.className = "m " + who(m.replace(/^[\d\s:-]+/, "").slice(0, 40)); d.textContent = m; lines.appendChild(d); count++; });
+    msgs.reverse().forEach(function (m) { 
+      // The sender decides the colour. Claude Code's and Codex's lines are coloured whole; an assistant with a colour of its
+      // own has only its name in it and grey words (owner, 2026-12-31: whole lines in red look like errors).
+      var d = document.createElement("div"), p = /^([\d\s:-]*)(.{1,40}?)(?= to )/.exec(m), w = who(p ? p[2] : m.replace(/^[\d\s:-]+/, "").slice(0, 40));
+      if (p && (!w || /^own-/.test(w))) {
+        var nm = document.createElement("span"); nm.className = w; nm.textContent = p[2]; d.className = "m grey";
+        d.appendChild(document.createTextNode(p[1])); d.appendChild(nm); d.appendChild(document.createTextNode(m.slice(p[0].length)));
+      } else { d.className = "m " + w; d.textContent = m; }
+      lines.appendChild(d); count++; });
     if (!count) { var d = document.createElement("div"); d.className = "none"; d.textContent = "Nothing claimed, no messages yet"; lines.appendChild(d); }
     box.style.display = "block";
   }
