@@ -2007,6 +2007,9 @@
     function once(l) { var had = {}; return l.filter(function (m) { if (m.n !== "You") return true; var q = +m.d + m.x; if (had[q]) return false; had[q] = 1; return true; }); }
     msgs = once(msgs);
     plain.sort(by); msgs.sort(by);
+    // a question asked again word for word stands there once, the newest
+    function first(l, key) { var had = {}; return l.filter(function (x) { var q = key(x); if (!q) return true; if (had[q]) return false; had[q] = 1; return true; }); }
+    plain = first(plain, function (x) { return x.k === "needs you" ? x.n.replace(/ \(.*/, "") + clean(x.x).toLowerCase() : ""; });
     function outText(u) { var t = time("2000-01-01 " + ((/\d\d:\d\d$/.exec(u.back || "") || [""])[0])); return "out of usage" + (t ? ", back at " + when(new Date(now.getFullYear(), now.getMonth(), now.getDate(), t.getHours(), t.getMinutes())) : ""); }
     function line(n, text, side) { var d = add(lines, "div", "s"); add(d, "b", n === "You" ? "you" : who(n), n); d.appendChild(document.createTextNode(text)); if (side) add(d, "i", "", side); }
 
@@ -2065,6 +2068,7 @@
         if (!T) return true;
         return m.n === "You" ? m.on[T.id] || m.to.split(/,|&| and /).some(function (t) { return T.re.test(t.trim()); }) || /^all$/i.test(m.to) && ASKED.indexOf(T.id) < 0 : T.re.test(m.n);
       }).sort(by);
+      items = first(items, function (m) { return m.k === "ask" ? m.n + clean(m.x).toLowerCase() : ""; });
       if (!items.length) add(lines, "div", "none", T ? "Nothing between you and " + T.name + " yet" : "No messages yet");
       // under the owner's last message: who has answered it since, and whose chat is still on it
       var said = items.filter(function (m) { return m.n === "You" && now - m.d < 864e5; })[0], state = "";

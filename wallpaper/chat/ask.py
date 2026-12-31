@@ -245,8 +245,10 @@ class Ask:
         elif text: self.note(self.name, text, 'last')
         if text or not q: self.notes.add('Messages.md', f'- {now()} {self.name} to Owner: ' + textwrap.shorten(one_line(text), 500, placeholder=' ...'))
         if q:
-            q = textwrap.shorten(q, 160, placeholder=' ...'); line = f'- {now()} {self.name}, needs you: {q}'
-            if self.notes.add('In plain words.md', line): self.state['asks'].append({'q': q, 'line': line, 'session': self.state.get('session'), 'dir': self.state['dir']})
+            same = False; q = textwrap.shorten(q, 160, placeholder=' ...'); line = f'- {now()} {self.name}, needs you: {q}'
+            # asked before and still open: the older line goes, so that a question stands there once
+            for a in [x for x in self.state['asks'] if x['q'].lower() == q.lower()]: self.state['asks'].remove(a); self.drops += [a['line']] if a['line'] != line else []; same = a['line'] == line
+            if same or self.notes.add('In plain words.md', line): self.state['asks'].append({'q': q, 'line': line, 'session': self.state.get('session'), 'dir': self.state['dir']})
             self.note(self.name, q, 'ask'); self.say('Needs you', q, GOLD, 'answer here or at the bell')
         self.save()
 
