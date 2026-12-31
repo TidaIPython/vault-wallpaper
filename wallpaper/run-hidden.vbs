@@ -6,6 +6,13 @@ Set sh = CreateObject("WScript.Shell")
 sh.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -File """ & here & "\update-graph.ps1""", 0, False
 ' The watcher exits at once if another copy is already running, so starting it every minute is safe.
 sh.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -File """ & here & "\watch-live.ps1""", 0, False
+' Optional: a private GitHub copy of the vaults for an online assistant (vault-sync.py, set up in vault-sync.json).
+' It exits at once if it is already running or if a file "sync-off.txt" lies beside it.
+If fso.FileExists(here & "\vault-sync.json") Then
+    On Error Resume Next
+    sh.Run "pythonw.exe """ & here & "\vault-sync.py""", 0, False
+    On Error Goto 0
+End If
 ' The wheel helper passes mouse-wheel steps over the desktop to the wallpaper. It also exits at once if it is
 ' already running, if Lively is not running, or if a file "wheel-off.txt" lies beside it.
 sh.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -File """ & here & "\wheel-helper.ps1""", 0, False

@@ -9,3 +9,5 @@ wallpaper/outputs-cache/
 wallpaper/backup-*/
 Thumbs.db
 desktop.ini
+wallpaper/vault-sync.json
+wallpaper/sync-off.txt
