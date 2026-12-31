@@ -9,22 +9,45 @@
 # Started again while open, it brings the window back instead of opening a second one. The X ends that chat.
 # It only places and colours the window, and reads only the end of that one transcript for its folder and size.
 # It logs and sends nothing, presses and types nothing, opens no port.
-param([string]$Session = '', [string]$Tool = 'claude',   # Tool: claude (Claude Code) or codex (OpenAI's Codex)
+# More assistants (assistants-data.js beside the page, optional): each has a name, the tool it runs on and a vault of its
+# own, where its chats always start. -Tool takes its id (duet, dots) as well.
+param([string]$Session = '', [string]$Tool = 'claude',   # Tool: claude (Claude Code), codex (OpenAI's Codex) or an assistant's id
       [int]$VaultIndex = 0,                                # which vault the wallpaper shows: 0 = this one, then vaults.json
       [switch]$DryRun)                                     # testing only: say what would be opened, open nothing
 $ErrorActionPreference = 'Stop'
-if ($Tool -ne 'codex') { $Tool = 'claude' }
 $LargeTokens = 100000     # a chat whose context was at least this many tokens counts as large and gets a fresh one
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $wall = Split-Path -Parent $here
 $vault = Split-Path -Parent $wall
+# Who: whose window this is (claude, codex or an assistant's id). Tool: the program it runs, claude or codex.
+$assist = @()
+try { $assist = @((([System.IO.File]::ReadAllText((Join-Path $wall 'assistants-data.js'))) -replace '^\s*window\.ASSISTANTS\s*=\s*', '' -replace ';\s*$', '') | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.id -match '^[a-z]{2,12}$' -and $_.id -notin 'claude', 'codex' -and $_.tool -in 'claude', 'codex' }) } catch { $assist = @() }
+$vaultPaths = @($vault); try { $vaultPaths += @(Get-Content -LiteralPath (Join-Path $wall 'vaults.json') -Raw | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { ([string]$_.path).TrimEnd('\') }) } catch { }
+function Get-Home($a) { for ($i = 1; $i -lt $vaultPaths.Count; $i++) { if ((Split-Path -Leaf $vaultPaths[$i]) -eq [string]$a.vault) { return $i } }; return -1 }
+$Who = $Tool.ToLower()
+# A chat named by its id belongs to the assistant in whose vault it was started.
+if ($Who -in 'claude', 'codex' -and $assist.Count -and $Session -match '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') {
+    $cr = $(if ($Who -eq 'codex') { Join-Path $env:USERPROFILE '.codex\sessions' } else { Join-Path $env:USERPROFILE '.claude\projects' })
+    $cf = Get-ChildItem -Path $cr -Filter "*$Session.jsonl" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cf) {
+        $cwd = ''
+        try { $sr = New-Object System.IO.StreamReader([System.IO.File]::Open($cf.FullName, 'Open', 'Read', 'ReadWrite, Delete')); try { for ($i = 0; $i -lt 60 -and -not $cwd; $i++) { $ln = $sr.ReadLine(); if ($null -eq $ln) { break }; $cm = [regex]::Match($ln, '"cwd":"((?:[^"\\]|\\.)*)"'); if ($cm.Success) { $cwd = $cm.Groups[1].Value -replace '\\\\', '\' } } } finally { $sr.Close() } } catch { }
+        foreach ($a in $assist) { $ho = Get-Home $a; if ($a.tool -eq $Who -and $ho -gt 0 -and ($cwd + '\').StartsWith($vaultPaths[$ho] + '\', [StringComparison]::OrdinalIgnoreCase)) { $Who = [string]$a.id; break } }
+    }
+}
+$me = $assist | Where-Object { $_.id -eq $Who } | Select-Object -First 1
+if ($me) {
+    $Tool = [string]$me.tool; $VaultIndex = Get-Home $me
+    if ($VaultIndex -lt 1) { if ($DryRun) { Write-Output "no vault called $($me.vault)" }; exit 1 }
+}
+else { if ($Who -ne 'codex') { $Who = 'claude' }; $Tool = $Who }
+$order = @('claude', 'codex') + @($assist | ForEach-Object { [string]$_.id })      # from the right edge to the left
+$slot = [Array]::IndexOf($order, $Who)
 # A chat started from the wallpaper opens in the vault it is showing. Only folders listed in vaults.json can be named.
 if ($VaultIndex -gt 0) {
     try { $vl = @(Get-Content -LiteralPath (Join-Path $wall 'vaults.json') -Raw | ConvertFrom-Json | ForEach-Object { $_ }); $vp = [string]$vl[$VaultIndex - 1].path; if ($vp -and (Test-Path -LiteralPath $vp -PathType Container)) { $vault = $vp.TrimEnd('\') } } catch { }
 }
-$flag = Join-Path $wall ('window-' + $Tool + '.js')        # one status file per tool, so both can be open at once
-$otherTool = $(if ($Tool -eq 'codex') { 'claude' } else { 'codex' })
-$otherFlag = Join-Path $wall ('window-' + $otherTool + '.js')
+$flag = Join-Path $wall ('window-' + $Who + '.js')         # one status file for each, so all can be open at once
 # The vault's name for the window's title, from settings.json beside the page when there is one.
 $settings = $null; $sf = Join-Path $wall 'settings.json'
 if (Test-Path -LiteralPath $sf) { try { $settings = Get-Content -LiteralPath $sf -Raw | ConvertFrom-Json } catch { } }
@@ -64,7 +87,7 @@ function Test-Busy([string]$id) {
     return $false
 }
 $mine = $DryRun
-$showName = 'Local\VaultWallpaperCmdShow-' + $Tool; $closeName = 'Local\VaultWallpaperCmdClose-' + $Tool
+$showName = 'Local\VaultWallpaperCmdShow-' + $Who; $closeName = 'Local\VaultWallpaperCmdClose-' + $Who
 if (-not $DryRun) { $evt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', $showName, [ref]$mine) }
 $closeEvt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', $closeName)
 if (-not $mine) {
@@ -75,7 +98,7 @@ if (-not $mine) {
         # which vault the open window works in: from its status file, or for an older window from how it was started
         $openVault = $null; if ($fl -match 'vault:\s*(\d+)') { $openVault = [int]$Matches[1] }
         else {
-            $op = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match 'cmd-host\.ps1' -and $_.CommandLine -match ('-Tool ' + $Tool) } | Sort-Object CreationDate | Select-Object -First 1
+            $op = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match 'cmd-host\.ps1' -and $_.CommandLine -match ('-Tool ' + $Who + '\b') } | Sort-Object CreationDate | Select-Object -First 1
             if ($op) { $openVault = $(if ($op.CommandLine -match '-VaultIndex (\d+)') { [int]$Matches[1] } else { 0 }) }
         }
         $other = $null -ne $openVault -and $openVault -ne $VaultIndex
@@ -162,8 +185,8 @@ $colours = [uint32[]]@(
     (C 86 91 99), (C 120 150 210), (C 130 190 140), (C 120 190 200), (C 225 120 120), (C 167 139 250), (C 220 200 130), (C 232 234 238))
 
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-# Alone, a window is as wide as the page's right-hand panels (#right, 525). With the other tool's window open too, each
-# is 390 wide, side by side: Claude Code on the right, Codex to its left, 10 apart.
+# Alone, a window is as wide as the page's right-hand panels (#right, 525). With others open too, each is 390 wide (less
+# on a small screen), side by side, 10 apart: Claude Code on the right, then Codex, then the assistants in their order.
 $fullW = [int](525 * $scale); $pairW = [int](390 * $scale); $gapW = [int](10 * $scale)
 $head = [int](22 * $scale); $w = $fullW; $h = [int](560 * $scale) + $head
 $form = New-Object CmdForm
@@ -252,12 +275,12 @@ if ($file -and $Tool -eq 'claude') {
 if ($Tool -eq 'claude') { $run = 'claude' + $resume }
 # A plain console window (conhost), never a terminal tab, so it can be set into the panel.
 # The folder is given as the window's starting folder, so no path has to survive being quoted twice.
-$cmdLine = '/k "title ' + $vaultName + ' ' + $Tool + ' & ' + $run + '"'
+$cmdLine = '/k "title ' + $vaultName + ' ' + $Who + ' & ' + $run + '"'
 # the vault this window works in, for the next click: the chat's own folder when it was named by its id
 $inVault = $VaultIndex
-if ($isId) { $i = 0; $roots = @((Split-Path -Parent $wall)); try { $roots += @(Get-Content -LiteralPath (Join-Path $wall 'vaults.json') -Raw | ConvertFrom-Json | ForEach-Object { [string]$_.path }) } catch { }
+if ($isId) { $i = 0; $roots = @((Split-Path -Parent $wall)); try { $roots += @(Get-Content -LiteralPath (Join-Path $wall 'vaults.json') -Raw | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { [string]$_.path }) } catch { }
     foreach ($r in $roots) { if ($r -and ($dir + '\').StartsWith($r.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { $inVault = $i }; $i++ } }
-$dot = '  ' + [char]0x00B7 + '  '; $title.Text = 'LIVE CHAT' + $dot + $Tool.ToUpper() + $dot + $what.ToUpper() + $dot + (Split-Path -Leaf $dir).ToUpper()
+$dot = '  ' + [char]0x00B7 + '  '; $title.Text = 'LIVE CHAT' + $dot + $Who.ToUpper() + $dot + $what.ToUpper() + $dot + (Split-Path -Leaf $dir).ToUpper()
 if ($DryRun) { Write-Output ("heading: " + $title.Text); Write-Output ("folder:  " + $dir); Write-Output ("cmd:     " + $cmdLine); Write-Output ("file:    " + $(if ($file) { $file.FullName } else { '(none)' })); exit 0 }
 $con = Start-Process -FilePath "$env:SystemRoot\System32\conhost.exe" -ArgumentList ("$env:SystemRoot\System32\cmd.exe " + $cmdLine) -WorkingDirectory $dir -WindowStyle Hidden -PassThru
 $script:hwnd = [IntPtr]::Zero
@@ -287,7 +310,7 @@ function Find-Console {
 # The flag also names the chat in this window (once its transcript is known), so a click on another chat's core can
 # tell it is a different one.
 $script:chatId = ''
-function Set-Flag { $open = 'true'; if ($script:folded) { $open = 'false' }; try { [System.IO.File]::WriteAllText($flag, "window.CMDWIN = window.CMDWIN || {}; window.CMDWIN.$Tool = { open: $open, chat: `"$($script:chatId)`", paired: $($script:paired.ToString().ToLower()), vault: $inVault };") } catch { } }
+function Set-Flag { $open = 'true'; if ($script:folded) { $open = 'false' }; try { [System.IO.File]::WriteAllText($flag, "window.CMDWIN = window.CMDWIN || {}; window.CMDWIN.$Who = { open: $open, chat: `"$($script:chatId)`", paired: $($script:paired.ToString().ToLower()), vault: $inVault, w: $([int]($script:w / $scale)) };") } catch { } }
 $script:folded = $false
 # Folded, it collapses sideways into a thin tab at the right edge with its name running down it, like the
 # wallpaper's own panels; a click on the tab opens it again. The console is never hidden (a hidden console came back
@@ -302,37 +325,47 @@ $side.add_Paint({ param($sender, $e)
     $g.DrawString('LIVE CHAT', $font, (New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(111, 117, 126))), 0, 0)
 })
 $form.Controls.Add($side)
-function Set-Fold([bool]$f) {
+function Set-Fold([bool]$f, [bool]$quiet) {      # quiet: another window opened or closed, so the keyboard stays where it is
     $script:folded = $f
     $right = $screen.Right - [int](24 * $scale); $bottom = $screen.Bottom - [int](72 * $scale)
-    if (-not $f -and $script:paired -and $Tool -eq 'codex') { $right -= $script:otherW + $gapW }        # Codex sits left of Claude Code
-    $tabBottom = $bottom; if ($Tool -eq 'codex') { $tabBottom -= $tabH + [int](8 * $scale) }   # folded tabs stack, Codex above
+    if (-not $f) { $right -= $script:rightOf }        # the open windows to the right of this one
+    $tabBottom = $bottom - $slot * ($tabH + [int](8 * $scale))   # folded tabs stack, Claude Code lowest
     if ($f) { $side.Visible = $true; $side.BringToFront(); $form.SetBounds($right - $tabW, $tabBottom - $tabH, $tabW, $tabH) }
     else { $form.SetBounds($right - $w, $bottom - $h, $w, $h); $side.Visible = $false }
     Set-Flag
     if (-not $f -and $script:hwnd -ne [IntPtr]::Zero) {
         $bar = [CmdForm]::GetSystemMetrics(2)
         [void][CmdForm]::MoveWindow($script:hwnd, 0, 0, $body.Width + $bar - 1, $body.Height - 1, $true); Set-Inside
-        [CmdForm]::FocusChild($script:hwnd)
+        if (-not $quiet) { [CmdForm]::FocusChild($script:hwnd) }
     }
 }
 $side.add_Click({ Set-Fold $false })
 # Alone or paired: the window's width, its heading and the console inside follow whether the other tool's window is open.
 $script:paired = $false
-function Set-Width {
-    $script:w = $(if ($script:paired) { $pairW } else { $fullW })
+function Set-Width([bool]$quiet) {
+    $script:w = $(if ($script:paired) { $script:pairW } else { $fullW })
     $title.Width = $w - [int](60 * $scale); $fold.Left = $w - [int](52 * $scale); $shut.Left = $w - [int](24 * $scale)
     $rule.Width = $w; $body.Width = $w; $side.Width = $w
-    Set-Fold $script:folded
+    Set-Fold $script:folded $quiet
     if ($script:hwnd -ne [IntPtr]::Zero) { Set-Inside }
 }
-# The other window's width: 390 when it pairs too, 525 when it is a Claude window started by the older code, which
-# writes only window-data.js and stays full width (then Codex sits left of all of it).
-$script:otherW = $pairW
-function Test-Paired {
-    try { if ((Get-Content -LiteralPath $otherFlag -Raw) -match 'open:\s*true') { $script:otherW = $pairW; return $true } } catch { }
-    if ($Tool -eq 'codex') { try { if ((Get-Content -LiteralPath (Join-Path $wall 'window-data.js') -Raw) -match 'open:\s*true') { $script:otherW = $fullW; return $true } } catch { } }
-    return $false
+# Which other windows are open, from their status files, and how much room those to the right of this one take. A window
+# started by older code does not say how wide it is: 390 when paired, or else 525. Sets the width and the room, and
+# says whether anything changed.
+$script:rightOf = 0; $script:layout = ''
+function Test-Layout {
+    $n = 1; $room = 0
+    for ($i = 0; $i -lt $order.Count; $i++) {
+        if ($i -eq $slot) { continue }
+        $s = ''; try { $s = [System.IO.File]::ReadAllText((Join-Path $wall ('window-' + $order[$i] + '.js'))) } catch { }
+        if ($s -notmatch 'open:\s*true') { continue }
+        $n++
+        if ($i -lt $slot) { $ow = $(if ($s -match '\bw:\s*(\d+)') { [int]([int]$Matches[1] * $scale) } elseif ($s -match 'paired:\s*true') { [int](390 * $scale) } else { $fullW }); $room += $ow + $gapW }
+    }
+    $script:pairW = [Math]::Min([int](390 * $scale), [int](($screen.Width - [int](48 * $scale) - ($n - 1) * $gapW) / $n))
+    $key = "$n $room $($script:pairW)"; $changed = $key -ne $script:layout
+    $script:layout = $key; $script:rightOf = $room; $script:paired = $n -gt 1
+    return $changed
 }
 $fold.add_Click({ Set-Fold (-not $script:folded) })
 $shut.add_Click({ $form.Close() })
@@ -353,7 +386,7 @@ if ($resume) { $script:tFile = $file; $script:chatId = $Session }
 function Short([int64]$n) { if ($n -ge 1000000) { return ('{0:0.0}M' -f ($n / 1e6)) }; if ($n -ge 1000) { return ('{0:0}k' -f ($n / 1e3)) }; return [string]$n }
 function Update-Tokens {
     if (-not $script:tFile) {
-        if ($Tool -eq 'codex') { $script:tFile = Get-ChildItem -Path $codexDir -Filter 'rollout-*.jsonl' -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -ge $startedAt.AddSeconds(-5) } | Sort-Object CreationTime | Select-Object -First 1 }
+        if ($Tool -eq 'codex') { $script:tFile = Get-ChildItem -Path $codexDir -Filter 'rollout-*.jsonl' -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -ge $startedAt.AddSeconds(-5) -and (Get-CodexCwd (Read-Part $_.FullName 8000 $false)) -eq $dir } | Sort-Object CreationTime | Select-Object -First 1 }      # Dots and Codex may start at the same moment: the one in this folder
         else { $script:tFile = Get-ChildItem -LiteralPath $projDir -Filter '*.jsonl' -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -ge $startedAt.AddSeconds(-5) } | Sort-Object CreationTime | Select-Object -First 1 }
         if (-not $script:tFile) { return }
         $m = [regex]::Match($script:tFile.BaseName, '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'); if ($m.Success) { $script:chatId = $m.Value; Set-Flag }
@@ -382,7 +415,7 @@ $timer.add_Tick({
     if ($con.HasExited) { $form.Close(); return }
     if ($script:hwnd -eq [IntPtr]::Zero) { $script:tries++; if ($script:tries -gt 60) { $form.Close(); return }; Find-Console; return }
     $script:tTick++; if ($script:tTick % 10 -eq 0) { Update-Tokens }
-    if ($script:tTick % 5 -eq 0) { $p = Test-Paired; if ($p -ne $script:paired) { $script:paired = $p; Set-Width } }
+    if ($script:tTick % 5 -eq 0) { if (Test-Layout) { Set-Width $true } }
     if ($closeEvt.WaitOne(0)) { $form.Close(); return }      # the other tool's window is taking this place
     if ($evt.WaitOne(0)) { Set-Fold $false; [void][CmdForm]::SetForegroundWindow($form.Handle); [CmdForm]::FocusChild($script:hwnd); return }
     # behind every other window whenever it is not the one in use (the console counts as part of it); while it is in
@@ -391,10 +424,10 @@ $timer.add_Tick({
     if (-not $mine) { [void][CmdForm]::SetWindowPos($form.Handle, [IntPtr]1, 0, 0, 0, 0, 0x0013) }
     elseif (-not $script:folded) { $f = [CmdForm]::GetFocus(); if ($f -ne [IntPtr]::Zero -and $f -ne $script:hwnd) { [CmdForm]::FocusChild($script:hwnd) } }
 })
-$form.add_Shown({ $script:paired = Test-Paired; if ($script:paired) { Set-Width }; Set-Flag; $timer.Start(); [void][CmdForm]::SetForegroundWindow($form.Handle) })
+$form.add_Shown({ if (Test-Layout) { Set-Width }; Set-Flag; $timer.Start(); [void][CmdForm]::SetForegroundWindow($form.Handle) })
 try { [System.Windows.Forms.Application]::Run($form) }
 finally {
-    try { [System.IO.File]::WriteAllText($flag, "window.CMDWIN = window.CMDWIN || {}; window.CMDWIN.$Tool = { open: false };") } catch { }
+    try { [System.IO.File]::WriteAllText($flag, "window.CMDWIN = window.CMDWIN || {}; window.CMDWIN.$Who = { open: false };") } catch { }
     if (-not $con.HasExited) { try { & taskkill.exe /PID $con.Id /T /F | Out-Null } catch { } }
     $evt.Close(); $closeEvt.Close()
 }

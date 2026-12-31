@@ -2,7 +2,7 @@
 # messages posted to it. So the turned amount is written as one number to wheel-data.js, which the page reads. No keys,
 # no clicks and no positions are kept (a middle-button drag over the bare desktop is kept only as how far it moved).
 # One thing besides the wheel: when the chat panel's "claude" or "codex" line or a chat's core is clicked, the page asks
-# for a chat at http://127.0.0.1:47613/open?s=<chat id, or new>&tool=<claude or codex>, and this starts chat\cmd-host.ps1
+# for a chat at http://127.0.0.1:47613/open?s=<chat id, or new>&tool=<claude, codex or the id of an assistant from assistants-data.js>, and this starts chat\cmd-host.ps1
 # (that chat in a command window in the panel's place). Only this PC can reach that address, only the wallpaper's own
 # page (no web site) is listened to, and nothing but a chat id and the tool's name is read from the request.
 # /visit accepts only a random key for a recent HTTPS link in live-data.js.
@@ -111,7 +111,7 @@ public static class Wheel {
           string req = Encoding.ASCII.GetString(buf, 0, Math.Max(0, n));
           // v: which of the wallpaper's vaults the page is showing (0 = this one, then vaults.json in order), so a new chat
           // opens in it; only a number is read, and cmd-host.ps1 looks the folder up itself.
-          var m = Regex.Match(req, @"^GET /open\?s=([0-9a-f-]{36}|cloud|new)(&tool=(claude|codex))?(&v=(\d{1,3}))?(&t=\d+)? HTTP");
+          var m = Regex.Match(req, @"^GET /open\?s=([0-9a-f-]{36}|cloud|new)(&tool=([a-z]{2,12}))?(&v=(\d{1,3}))?(&t=\d+)? HTTP");
           bool web = Regex.IsMatch(req, @"(?im)^(origin|referer):\s*https?:");
           if (m.Success && !web) { openSession = m.Groups[1].Value; openTool = m.Groups[3].Success ? m.Groups[3].Value : "claude"; openVault = m.Groups[5].Success ? m.Groups[5].Value : "0"; openAsked = true; }
           var visit = Regex.Match(req, @"^GET /visit\?key=([a-f0-9]{32})&t=\d+ HTTP");

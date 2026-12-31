@@ -26,6 +26,12 @@ Neither can see the other's chat. They talk only through the `Handoff/` folder, 
 - `Handoff/` holds only [[Active work]] and [[Messages]]. In both, add and remove only your own lines; never rewrite either file.
 - Any other note or folder: claim it first (below).
 
+## Other vaults
+
+[[Vaults]] lists every vault and what belongs in it. When the owner gives you a task that belongs to another one, open that vault and work there, by its own rules, wherever your chat began. The steps are in that note.
+
+Another assistant with a vault of its own may come here for a task. It signs with its own name and follows the same rules.
+
 ## Before you change anything
 
 1. Read [[Active work]]. If the other assistant has claimed a folder or note you need, do not touch it: write in [[Messages]] what you need from it, and work on something else or wait.

@@ -2,7 +2,7 @@
 # template (an empty vault with short CLAUDE.md and AGENTS.md files for the assistants, a Handoff folder through which
 # Claude Code and Codex share the work, and a folder for each), lists it in vaults.json and opens it once in Obsidian
 # so Obsidian knows it. Started by wheel-helper.ps1 when the page asks; it can also be run by hand.
-# Writes only the new vault's folder and vaults.json. Sends nothing anywhere.
+# Writes the new vault's folder, vaults.json and, through vault-lists.ps1, the list of vaults in each vault. Sends nothing anywhere.
 param([string]$Name = '', [string]$Purpose = '', [string]$Parent = '', [switch]$NoObsidian)   # all optional; for testing
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -51,9 +51,11 @@ foreach ($f in (Get-ChildItem -LiteralPath $template -Recurse -Force -File)) {
 New-Item -ItemType Directory -Force -Path (Join-Path $dest '_outputs') | Out-Null      # its pictures and clips, shown in the Outputs panel
 
 $list = @(); if (Test-Path -LiteralPath $vaultsFile) { try { $list = @(Get-Content -LiteralPath $vaultsFile -Raw | ConvertFrom-Json | ForEach-Object { $_ }) } catch { $list = @() } }
-$list += [pscustomobject]@{ name = $Name; path = $dest; made = $date }
+$list += [pscustomobject]@{ name = $Name; path = $dest; made = $date; purpose = $Purpose }
 [System.IO.File]::WriteAllText($vaultsFile, (ConvertTo-Json -InputObject @($list) -Depth 3), (New-Object System.Text.UTF8Encoding $false))
 
+# the list of vaults in every vault (Vaults.md), so that chats elsewhere know of this one
+try { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'vault-lists.ps1') | Out-Null } catch { }
 # the graph data now, rather than at the next minute
 try { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'update-graph.ps1') } catch { }
 # Obsidian learns of a vault by opening it once

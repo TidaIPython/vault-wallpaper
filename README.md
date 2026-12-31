@@ -68,6 +68,11 @@ Click **Browsers** above the token rings to switch between **Claude** and **Code
 | `fileNotes` | Files outside the vault and the note each belongs to, for example `{ "HANDOFF.md": "Handoff Index" }`. |
 | `tools` | Which chat lines to show: `["claude"]`, `["codex"]` or both. Left out, the tools found on the PC. |
 | `projectFolder` | Where the project's code lives (written by the setup for reference; the scripts use `projectWord`). |
+| `vaultPurpose` | One line on what this vault is for, shown in the list of vaults (`Vaults.md`) that every vault holds. |
+
+**More assistants.** Besides Claude Code and Codex you can have others with a name and a vault of their own. Make the vault with the +, then put a file `assistants-data.js` beside the page, for example `window.ASSISTANTS = [{"id":"duet","name":"Duet","tool":"claude","vault":"Duet"}];` (`tool` is `claude` or `codex`, `vault` the name of its folder, `id` 2 to 12 small letters). Each gets its own line, + button and window, side by side with the others.
+
+**Several vaults.** `Vaults.md` tells every chat what belongs where, so a task for another vault is done in that vault. After changing a `purpose` in `vaults.json`, run `vault-lists.ps1`.
 
 Near the top of the script in `index.html`: `SHOW_CHAT` and `SHOW_OUTPUTS` turn the chat feed and the outputs strip off; `FADE_SECONDS`, `FEED_SECONDS` and the rest are the timings.
 
@@ -83,6 +88,7 @@ wallpaper/
   update-graph.ps1   scans the notes and writes graph-data.js and notes-data.js, every minute
   watch-live.ps1     follows the chat transcripts and writes live-data.js, about once a second
   browser-pages.ps1  filters recent web tool destinations and links in assistant replies
+  vault-lists.ps1    writes the list of all vaults (`Vaults.md`) into each vault, and lets Claude Code open the others
   wheel-helper.ps1   passes the mouse wheel and middle button to the wallpaper (Lively does not),
                      and handles local clicks for chats, vaults, preferences and recent pages
   chat/claude-limits.ps1  keeps Claude's 5-hour and weekly usage for the token panel (see "Usage left")

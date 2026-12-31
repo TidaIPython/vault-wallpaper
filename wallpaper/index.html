@@ -129,7 +129,11 @@
   #chatAdd span { margin-left: 10px; cursor: pointer; padding: 2px 9px; border: 1px solid currentColor; border-radius: 4px; font-size: 12px; }
   #chatAdd span[data-tool="codex"] { color: #4ec9a4; } #chatAdd span[data-tool="claude"] { color: #a78bfa; }
   #chatAdd span:hover { color: #eef0f3; background: rgba(78, 201, 164, .14); }
-  #chat.cl-open #chatAdd span[data-tool="claude"], #chat.cx-open #chatAdd span[data-tool="codex"] { display: none; }
+  #chatAdd span.isopen { display: none !important; }      /* its window is open already */
+  /* More assistants (assistants-data.js): Claude ones in rose, Codex ones in blue green, so they are told from the first two */
+  #chat .open.more[data-on="claude"] .p, #chatAdd span.more[data-on="claude"], #handLines .more-claude { color: #e39ac4; }
+  #chat .open.more[data-on="codex"] .p, #chatAdd span.more[data-on="codex"], #handLines .more-codex { color: #63bfe0; }
+  #chat .open.more:hover { border-bottom-color: currentColor; }
   #chat.docked .body { height: 588px; }   /* room for the real window: 560 and its 22 heading, so the row with + codex sits just above it, not behind it */
   #chat.docked:not(.min) #chatHead, #chat.docked:not(.min) #chatBtn { visibility: hidden; }   /* the window has its own heading and fold button */
   #chat.docked #chatAdd { right: 0; top: -9px; }
@@ -214,6 +218,7 @@
   <span id="winTitle"></span><span id="winOpen">Open in Obsidian</span><span class="b" id="winX" title="close">&#215;</span></div><div id="winBody"></div></div>
 <script src="graph-data.js"></script>
 <script src="page-data.js"></script>
+<script src="assistants-data.js"></script>
 <script src="vaults-data.js"></script>
 <script>
 (function () {
@@ -613,19 +618,29 @@
     show();
     return function () { return min; };
   }
+  // More assistants than Claude Code and Codex, each with a name, the tool it runs on and a vault of its own:
+  // assistants-data.js beside this page, e.g. window.ASSISTANTS = [{"id":"duet","name":"Duet","tool":"claude","vault":"Duet"}];
+  // Without that file there are just the two. Each gets a line and a + button like theirs; cmd-host.ps1 reads the same file.
+  var ASSISTANTS = (Array.isArray(window.ASSISTANTS) ? window.ASSISTANTS : []).filter(function (a) { return a && /^[a-z]{2,12}$/.test(a.id) && a.id !== "claude" && a.id !== "codex" && (a.tool === "claude" || a.tool === "codex"); });
+  ASSISTANTS.forEach(function (a) {
+    var s = document.createElement("span"), o = document.createElement("div"), h = document.createElement("span"), p = document.createElement("span");
+    s.className = "more"; s.textContent = "+ " + a.id; s.title = "open " + (a.name || a.id) + " beside the others, in its own vault";
+    o.className = "open more"; h.className = "h"; h.textContent = "click to open"; p.className = "p"; p.textContent = "\u203A"; o.appendChild(h); o.appendChild(p); o.appendChild(document.createTextNode(a.id));
+    [s, o].forEach(function (el) { el.setAttribute("data-tool", a.id); el.setAttribute("data-on", a.tool); });
+    $("chatAdd").appendChild(s); document.querySelector("#chat .body").appendChild(o);
+  });
   // While the real Claude window is docked in the chat panel's place, the read-only feed is hidden and only its heading stays.
   var docked = false;
   setInterval(function () {
     // One status file per tool's window (window-claude.js, window-codex.js); window-data.js is from older windows.
-    ["window-claude.js", "window-codex.js", "window-data.js"].forEach(function (f) {
+    ["window-claude.js", "window-codex.js", "window-data.js"].concat(ASSISTANTS.map(function (a) { return "window-" + a.id + ".js"; })).forEach(function (f) {
       var s = document.createElement("script"); s.src = f + "?t=" + Date.now();
       s.onload = s.onerror = function () { s.remove(); };
       document.head.appendChild(s);
     });
-    var w = window.CMDWIN || {}, d = !!((w.claude && w.claude.open) || (w.codex && w.codex.open) || (window.CLAUDEWIN && window.CLAUDEWIN.open));
+    var w = window.CMDWIN || {}, d = !!((w.claude && w.claude.open) || (w.codex && w.codex.open) || (window.CLAUDEWIN && window.CLAUDEWIN.open) || ASSISTANTS.some(function (a) { return w[a.id] && w[a.id].open; }));
     if (d !== docked) { docked = d; $("chat").classList.toggle("docked", d); chatKey = "x"; openKey = "x"; }
-    $("chat").classList.toggle("cl-open", !!((w.claude && w.claude.open) || (window.CLAUDEWIN && window.CLAUDEWIN.open)));
-    $("chat").classList.toggle("cx-open", !!(w.codex && w.codex.open));
+    Array.prototype.forEach.call(document.querySelectorAll("#chatAdd span"), function (el) { var q = el.getAttribute("data-tool"); el.classList.toggle("isopen", !!((w[q] && w[q].open) || (q === "claude" && window.CLAUDEWIN && window.CLAUDEWIN.open))); });
   }, 1500);
   var chatMin = fold("chat", "chatBtn", "chatMin"), feedMin = fold("feed", "feedBtn", "feedMin"), handMin = fold("hand", "handBtn", "handMin"), outMin = fold("outs", "outBtn", "outMin");
 
@@ -640,7 +655,7 @@
     if (k !== openKey) {
       openKey = k; $("chatHead").textContent = "Live chat"; box.style.display = k ? "block" : "none";
       // one line for each chat tool that is on this PC (the watcher says which)
-      Array.prototype.forEach.call(document.querySelectorAll("#chat .open, #chatAdd span"), function (el) { el.style.display = tools[el.getAttribute("data-tool")] === false ? "none" : ""; });
+      Array.prototype.forEach.call(document.querySelectorAll("#chat .open, #chatAdd span"), function (el) { el.style.display = tools[el.getAttribute("data-on") || el.getAttribute("data-tool")] === false ? "none" : ""; });
     }
     var all = ((liveData && liveData.sessions) || []).filter(function (q) { return q.chat && q.chat.length; });
     ls = all.filter(function (q) { return q.id === chatSel; })[0] || all[0] || null;
@@ -1286,7 +1301,7 @@
   // that chat's folder: chat\cmd-host.ps1 carries a small chat on and gives a large, running or cloud one a fresh start.
   // The page cannot start programs, so it asks wheel-helper.ps1, which listens only on this PC.
   var coreDown = null;
-  function askChat(id, tool) { var img = new Image(); img.src = "http://127.0.0.1:47613/open?s=" + id + "&tool=" + (tool === "codex" ? "codex" : "claude") + "&v=" + (vaultSel === "all" ? 0 : +vaultSel || 0) + "&t=" + Date.now(); }
+  function askChat(id, tool) { var img = new Image(); img.src = "http://127.0.0.1:47613/open?s=" + id + "&tool=" + (tool === "codex" || ASSISTANTS.some(function (a) { return a.id === tool; }) ? tool : "claude") + "&v=" + (vaultSel === "all" ? 0 : +vaultSel || 0) + "&t=" + Date.now(); }
   function openCore(k) { askChat(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(k.chat.key) ? k.chat.key : "cloud", k.chat.tool); }
   Array.prototype.forEach.call(document.querySelectorAll("#chatAdd span"), function (el) { el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); askChat("new", el.getAttribute("data-tool")); }); });
   Array.prototype.forEach.call(document.querySelectorAll("#chat .open"), function (el) { el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); askChat("new", el.getAttribute("data-tool")); }); });
@@ -1781,8 +1796,12 @@
     var box = $("hand"), lines = $("handLines"), any = names.some(function (n) { return H[n]; });
     if (!any) { box.style.display = "none"; return; }
     lines.textContent = ""; $("handHead").textContent = "Handoff" + (names.length > 1 ? " \u00B7 all vaults" : " \u00B7 " + names[0]);
-    // whose line it is: the first of the two names in it ("Claude to Codex: ..." is Claude's)
-    function who(t) { var x = t.search(/codex|chatgpt/i), c = t.search(/claude/i); return c >= 0 && (x < 0 || c < x) ? "claude" : x >= 0 ? "codex" : ""; }
+    // whose line it is: the first of the names in it ("Claude to Codex: ..." is Claude's)
+    function who(t) {
+      var best = "", at = 1e9;
+      [["claude", /\bclaude\b/i], ["codex", /\b(codex|chatgpt)\b/i]].concat(ASSISTANTS.map(function (a) { return ["more-" + a.tool, new RegExp("\\b" + a.id + "\\b", "i")]; })).forEach(function (q) { var i = t.search(q[1]); if (i >= 0 && i < at) { at = i; best = q[0]; } });
+      return best;
+    }
     var count = 0;
     names.forEach(function (n) {
       var h = H[n]; if (!h) return;
