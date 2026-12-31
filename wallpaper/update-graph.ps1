@@ -127,7 +127,7 @@ if (Test-Path -LiteralPath $vaultsFile) {
     foreach ($v in $listed) {
         $vp = [string]$v.path; if (-not $vp -or -not (Test-Path -LiteralPath $vp)) { continue }
         $vf = Get-ChildItem -LiteralPath $vp -Recurse -Filter *.md -File -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -notmatch '\\(\.obsidian|\.trash)\\' } | Sort-Object FullName | Select-Object -First 3000
+            Where-Object { $_.FullName -notmatch '\\(_outputs|\.obsidian|\.trash)\\' } | Sort-Object FullName | Select-Object -First 3000
         $vIndex = @{}; $vNodes = New-Object System.Collections.ArrayList; $vTexts = @{}; $vRaw = New-Object System.Collections.ArrayList
         foreach ($f in $vf) {
             $id = $f.BaseName; if ($vIndex.ContainsKey($id)) { continue }

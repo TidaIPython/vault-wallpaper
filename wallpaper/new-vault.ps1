@@ -48,6 +48,7 @@ foreach ($f in (Get-ChildItem -LiteralPath $template -Recurse -Force -File)) {
     $t = [System.IO.File]::ReadAllText($f.FullName, [System.Text.Encoding]::UTF8).Replace('{{VAULT}}', $Name).Replace('{{PURPOSE}}', $Purpose).Replace('{{DATE}}', $date)
     [System.IO.File]::WriteAllText($to, $t, (New-Object System.Text.UTF8Encoding $false))
 }
+New-Item -ItemType Directory -Force -Path (Join-Path $dest '_outputs') | Out-Null      # its pictures and clips, shown in the Outputs panel
 
 $list = @(); if (Test-Path -LiteralPath $vaultsFile) { try { $list = @(Get-Content -LiteralPath $vaultsFile -Raw | ConvertFrom-Json | ForEach-Object { $_ }) } catch { $list = @() } }
 $list += [pscustomobject]@{ name = $Name; path = $dest; made = $date }

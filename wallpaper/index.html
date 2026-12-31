@@ -588,7 +588,7 @@
     var head = live ? "Live · " + (ls.short || ls.title) : "Not live · last chat on this PC, " + (mins < 90 ? mins + " min ago" : Math.round(mins / 60) + " h ago");
     // new pictures and clips go in among the messages by time and vanish the same way
     var nowS = Date.now() / 1000, gone = FEED_SECONDS + FEED_FADE;
-    var pics = (SHOW_OUTPUTS && liveData && liveData.outputs ? liveData.outputs : []).filter(function (o) { return nowS - o.t < gone && nowS - o.t > -60; });
+    var pics = outsHere(liveData).filter(function (o) { return nowS - o.t < gone && nowS - o.t > -60; });
     var fresh = chat.filter(function (c, k) { return k >= chat.length - FEED_KEEP || nowS - c.t < gone; });
     var last = chat[chat.length - 1], key = head + "|" + ls.id + "|" + last.t + "|" + last.text.length + "|" + all.length + chat.length + "|" + fresh.length + "|" + pics.map(function (o) { return o.t; }).join(",");
     if (key === chatKey) return;
@@ -679,7 +679,13 @@
   }
 
   // Outputs: pictures and clips from the two output folders. Only the visible thumbnails are loaded.
-  var outs = [], outKey = "", outSeen = null;
+  var outs = [], outKey = "", outSeen = null, outVault = null;
+  // only those of the vault being shown, or all of them under "Show all" (owner, 2026-12-31)
+  function outsHere(data) {
+    var list = SHOW_OUTPUTS && data && data.outputs ? data.outputs : []; if (vaultSel === "all") return list;
+    var nm = (vaultList()[+vaultSel] || vaultList()[0]).name;
+    return list.filter(function (o) { return (o.v || VAULT_NAME) === nm; });
+  }
   function thumb(o, idx, fresh) {
     var d = document.createElement("div"); d.className = "th" + (fresh ? " new" : ""); d.title = o.name;
     var m = document.createElement(o.kind === "video" ? "video" : "img");
@@ -689,8 +695,9 @@
     return d;
   }
   function setOutputs(data) {
-    var list = SHOW_OUTPUTS && data && data.outputs ? data.outputs : [];
-    var key = list.length ? list[0].path + "|" + list[0].t + "|" + list.length + "|" + (data.outputCount || 0) : "";
+    var list = outsHere(data);
+    if (outVault !== vaultSel) { outVault = vaultSel; outSeen = null; }      // another vault's pictures are not new ones
+    var key = list.length ? vaultSel + "|" + list[0].path + "|" + list[0].t + "|" + list.length + "|" + JSON.stringify(data.outputCount || 0) : "";
     if (key === outKey) return;
     outKey = key; outs = list;
     if (!list.length) { $("outs").style.display = "none"; return; }
@@ -1557,7 +1564,23 @@
     // the page cannot make folders, so it asks the wheel helper, which runs new-vault.ps1 (a small box asks for the name)
     item("+  New vault", "", function () { m.style.display = "none"; vaultWatchUntil = Date.now() + 120000; setTimeout(loadVaults, 2000); var img = new Image(); img.src = "http://127.0.0.1:47613/newvault?t=" + Date.now(); });
   }
-  function pickVault(k) { vaultSel = k; store("vault", k); $("vaultMenu").style.display = "none"; showVaultName(); sig = ""; if (view === "vault") apply(vaultGraph()); handKey = ""; }
+  // Another vault picked: each chat window that is open is asked for again, and cmd-host.ps1 puts a fresh chat in that
+  // vault in its place (a chat in the middle of a reply is left alone). A moment later, so that clicking through several
+  // vaults opens only the last; the second window 4 s after the first, as the helper takes one request in 3 s.
+  var moveTimer = 0;
+  function moveWindows() {
+    clearTimeout(moveTimer);
+    if (vaultSel === "all") return;
+    var k = vaultSel;
+    moveTimer = setTimeout(function () {
+      var w = window.CMDWIN || {}, n = 0;
+      ["claude", "codex"].forEach(function (tn) {
+        if (!w[tn] || !w[tn].open || w[tn].vault === +k) return;
+        setTimeout(function () { if (vaultSel === k) askChat("new", tn); }, 4000 * n++);
+      });
+    }, 1500);
+  }
+  function pickVault(k) { if (k !== vaultSel) { vaultSel = k; moveWindows(); } store("vault", k); $("vaultMenu").style.display = "none"; showVaultName(); sig = ""; if (view === "vault") apply(vaultGraph()); handKey = ""; }
   function showVaultName() { var L = vaultList(); if (vaultSel !== "all" && !L[+vaultSel] && window.VAULTS) vaultSel = "0"; $("vaultName").textContent = vaultSel === "all" ? "All vaults" : (L.length > 1 ? (L[+vaultSel] || L[0]).name : ""); }
   $("vaultBtn").addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); var m = $("vaultMenu"); if (m.style.display === "block") { m.style.display = "none"; return; } vaultMenu(); m.style.display = "block"; });
   var vaultWatchUntil = 0, knownVaults = null, vaultTimer = 0;

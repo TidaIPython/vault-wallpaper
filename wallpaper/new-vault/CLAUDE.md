@@ -22,6 +22,7 @@ Neither can see the other's chat. They talk only through the `Handoff/` folder, 
 ## Where to write
 
 - Claude Code keeps its own notes in `Claude/`. Codex keeps its own notes in `Codex/`. Never edit or delete the other assistant's folder.
+- Pictures and clips you make go in `_outputs/`, in a folder named like your session note. The wallpaper's Outputs panel shows them while this vault is selected.
 - `Handoff/` holds only [[Active work]] and [[Messages]]. In both, add and remove only your own lines; never rewrite either file.
 - Any other note or folder: claim it first (below).
 

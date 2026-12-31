@@ -4,9 +4,8 @@
 # (wheel-helper.ps1) or by double-clicking "Claude in cmd on wallpaper.vbs" or "Codex in cmd on wallpaper.vbs".
 # A click on a chat's core in the graph passes that chat's id: a small chat that is not running is carried on
 # (claude --resume); a large one, a running one or a cloud one gets a fresh chat in the same folder.
-# Without a chat id (the panel's line, the .vbs) it carries on the newest chat in the vault under the same rule, because
-# a fresh chat spends about 65,000 tokens on its first turn before it has read a single note (measured 2026-12-30), so
-# a chat under the limit is cheaper to carry on than to start over; otherwise it starts a fresh chat in the vault.
+# Without a chat id (the panel's line, the .vbs, another vault picked in the menu) it always starts a fresh chat, in the
+# vault the wallpaper is showing (owner, 2026-12-31; before, it carried on the vault's newest small chat).
 # Started again while open, it brings the window back instead of opening a second one. The X ends that chat.
 # It only places and colours the window, and reads only the end of that one transcript for its folder and size.
 # It logs and sends nothing, presses and types nothing, opens no port.
@@ -36,6 +35,34 @@ if ($VaultIndex -gt 0) { $vaultName = Split-Path -Leaf $vault }      # another v
 # different chat (a click on another chat's core), that window is asked to close and this one takes its place, unless
 # its chat is in the middle of a reply (its transcript written in the last 20 seconds): then it is only brought back,
 # so no reply is cut off. A window that does not name its chat (not known yet, or an older version) is never switched.
+# The same goes for another vault: asked for a chat in vault B while the open window works in vault A, a fresh one in B
+# takes its place, unless its chat is working. The closed chat can be carried on by a click on its core.
+function Get-LastText([string]$path, [int]$bytes) {
+    try {
+        $fs = [System.IO.File]::Open($path, 'Open', 'Read', 'ReadWrite, Delete')
+        try { $n = [int][Math]::Min($fs.Length, $bytes); [void]$fs.Seek(-$n, 'End'); $buf = New-Object byte[] $n; $got = $fs.Read($buf, 0, $n); return [System.Text.Encoding]::UTF8.GetString($buf, 0, $got) } finally { $fs.Close() }
+    } catch { return '' }
+}
+# Is that chat in the middle of something? Claude Code notes "busy" or "idle" for each running chat, and Codex logs the
+# start and end of each task. Without either, a transcript line of the last 20 seconds counts (its own time stamp: the
+# file's time stands still while Codex keeps the file open).
+function Test-Busy([string]$id) {
+    if (-not $id) { return $false }
+    if ($Tool -eq 'claude') {
+        foreach ($sf in Get-ChildItem -LiteralPath (Join-Path $env:USERPROFILE '.claude\sessions') -Filter '*.json' -ErrorAction SilentlyContinue) {
+            try { $o = Get-Content -LiteralPath $sf.FullName -Raw | ConvertFrom-Json } catch { continue }
+            if ($o.sessionId -eq $id -and $o.status -and (Get-Process -Id $o.pid -ErrorAction SilentlyContinue)) { return ($o.status -ne 'idle') }
+        }
+    }
+    $root = $(if ($Tool -eq 'codex') { Join-Path $env:USERPROFILE '.codex\sessions' } else { Join-Path $env:USERPROFILE '.claude\projects' })
+    $of = Get-ChildItem -Path $root -Filter "*$id.jsonl" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $of) { return $false }
+    $tail = Get-LastText $of.FullName 4MB
+    if ($Tool -eq 'codex') { $m = [regex]::Matches($tail, '"type":"event_msg","payload":\{"type":"(task_started|task_complete|turn_aborted)"'); if ($m.Count) { return ($m[$m.Count - 1].Groups[1].Value -eq 'task_started') } }
+    $m = [regex]::Matches($tail, '"timestamp":"(\d{4}-[^"]+Z)"')
+    if ($m.Count) { try { return ((Get-Date) - ([datetime]$m[$m.Count - 1].Groups[1].Value).ToLocalTime()).TotalSeconds -lt 20 } catch { } }
+    return $false
+}
 $mine = $DryRun
 $showName = 'Local\VaultWallpaperCmdShow-' + $Tool; $closeName = 'Local\VaultWallpaperCmdClose-' + $Tool
 if (-not $DryRun) { $evt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', $showName, [ref]$mine) }
@@ -44,10 +71,17 @@ if (-not $mine) {
     $openChat = ''
     try { $fl = Get-Content -LiteralPath $flag -Raw; if ($fl -match 'chat:\s*"([0-9a-f-]+)"') { $openChat = $Matches[1] } } catch { }
     $other = $openChat -and $Session -match '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' -and $Session -ne $openChat
+    if (-not $Session) {
+        # which vault the open window works in: from its status file, or for an older window from how it was started
+        $openVault = $null; if ($fl -match 'vault:\s*(\d+)') { $openVault = [int]$Matches[1] }
+        else {
+            $op = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match 'cmd-host\.ps1' -and $_.CommandLine -match ('-Tool ' + $Tool) } | Sort-Object CreationDate | Select-Object -First 1
+            if ($op) { $openVault = $(if ($op.CommandLine -match '-VaultIndex (\d+)') { [int]$Matches[1] } else { 0 }) }
+        }
+        $other = $null -ne $openVault -and $openVault -ne $VaultIndex
+    }
     if (-not $other) { [void]$evt.Set(); exit 0 }
-    $root = $(if ($Tool -eq 'codex') { Join-Path $env:USERPROFILE '.codex\sessions' } else { Join-Path $env:USERPROFILE '.claude\projects' })
-    $of = Get-ChildItem -Path $root -Filter "*$openChat.jsonl" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($of -and ((Get-Date) - $of.LastWriteTime).TotalSeconds -lt 20) { [void]$evt.Set(); exit 0 }
+    if (Test-Busy $openChat) { [void]$evt.Set(); exit 0 }
     [void]$closeEvt.Set(); $evt.Close()
     for ($i = 0; $i -lt 50 -and -not $mine; $i++) { Start-Sleep -Milliseconds 100; $evt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', $showName, [ref]$mine); if (-not $mine) { $evt.Close() } }
     if (-not $mine) { exit 0 }
@@ -151,7 +185,7 @@ $body = New-Object System.Windows.Forms.Panel
 $body.BackColor = $form.BackColor; $body.SetBounds(0, $head + [int](4 * $scale), $w, $h - $head - [int](4 * $scale))
 $form.Controls.Add($body)
 
-# Which folder, and fresh or carried on. Without a chat id the newest chat in the vault is looked at instead.
+# Which folder, and fresh or carried on. Only a chat named by its id is carried on.
 $projects = Join-Path $env:USERPROFILE '.claude\projects'
 function Read-Part([string]$path, [int]$bytes, [bool]$end) {
     # the first or last part of a transcript, read while Claude Code may still be writing it
@@ -191,16 +225,6 @@ if ($Tool -eq 'codex') {
     if (Get-Command codex -ErrorAction SilentlyContinue) { $exe = 'codex' }
     else { try { $loc = (Get-AppxPackage -Name OpenAI.Codex -ErrorAction SilentlyContinue | Select-Object -First 1).InstallLocation; if ($loc -and (Test-Path -LiteralPath (Join-Path $loc 'app\resources\codex.exe'))) { $env:Path = (Join-Path $loc 'app\resources') + ';' + $env:Path; $exe = 'codex'; $alone = ' --no-daemon' } } catch { } }
     if ($isId) { $file = Get-ChildItem -Path $codexDir -Filter "*$Session.jsonl" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 }
-    elseif (Test-Path -LiteralPath $codexDir) {
-        foreach ($f in (Get-ChildItem -Path $codexDir -Filter 'rollout-*.jsonl' -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 60)) {
-            $idm = [regex]::Match($f.BaseName, '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$'); if (-not $idm.Success) { continue }
-            $head = Read-Part $f.FullName 8000 $false
-            if ($head -match '"thread_source":"(?!user")') { continue }                      # Codex's own review threads are not chats
-            if ((Get-CodexCwd $head).TrimEnd('\').ToLowerInvariant() -ne $vault.TrimEnd('\').ToLowerInvariant()) { continue }
-            if (((Get-Date) - $f.LastWriteTime).TotalMinutes -lt 3) { continue }
-            $file = $f; $Session = $idm.Groups[1].Value; break
-        }
-    }
     if ($file) {
         if ($isId) { $c = Get-CodexCwd (Read-Part $file.FullName 8000 $false); if ($c -and (Test-Path -LiteralPath $c -PathType Container)) { $dir = $c } }
         $tail = Read-Part $file.FullName 400000 $true
@@ -212,14 +236,6 @@ if ($Tool -eq 'codex') {
 }
 elseif ($isId) {
     $file = Get-ChildItem -Path $projects -Filter "$Session.jsonl" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-} else {
-    # the newest chat started in the vault that is not running now
-    $vdir = Join-Path $projects ($vault -replace '[^A-Za-z0-9]', '-')
-    foreach ($f in (Get-ChildItem -LiteralPath $vdir -Filter '*.jsonl' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 8)) {
-        if ($f.BaseName -notmatch '^[0-9a-f-]{36}$') { continue }
-        if (Test-Running $f.BaseName $f) { continue }
-        $file = $f; $Session = $f.BaseName; break
-    }
 }
 if ($file -and $Tool -eq 'claude') {
     $tail = Read-Part $file.FullName 400000 $true
@@ -237,6 +253,10 @@ if ($Tool -eq 'claude') { $run = 'claude' + $resume }
 # A plain console window (conhost), never a terminal tab, so it can be set into the panel.
 # The folder is given as the window's starting folder, so no path has to survive being quoted twice.
 $cmdLine = '/k "title ' + $vaultName + ' ' + $Tool + ' & ' + $run + '"'
+# the vault this window works in, for the next click: the chat's own folder when it was named by its id
+$inVault = $VaultIndex
+if ($isId) { $i = 0; $roots = @((Split-Path -Parent $wall)); try { $roots += @(Get-Content -LiteralPath (Join-Path $wall 'vaults.json') -Raw | ConvertFrom-Json | ForEach-Object { [string]$_.path }) } catch { }
+    foreach ($r in $roots) { if ($r -and ($dir + '\').StartsWith($r.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { $inVault = $i }; $i++ } }
 $dot = '  ' + [char]0x00B7 + '  '; $title.Text = 'LIVE CHAT' + $dot + $Tool.ToUpper() + $dot + $what.ToUpper() + $dot + (Split-Path -Leaf $dir).ToUpper()
 if ($DryRun) { Write-Output ("heading: " + $title.Text); Write-Output ("folder:  " + $dir); Write-Output ("cmd:     " + $cmdLine); Write-Output ("file:    " + $(if ($file) { $file.FullName } else { '(none)' })); exit 0 }
 $con = Start-Process -FilePath "$env:SystemRoot\System32\conhost.exe" -ArgumentList ("$env:SystemRoot\System32\cmd.exe " + $cmdLine) -WorkingDirectory $dir -WindowStyle Hidden -PassThru
@@ -267,7 +287,7 @@ function Find-Console {
 # The flag also names the chat in this window (once its transcript is known), so a click on another chat's core can
 # tell it is a different one.
 $script:chatId = ''
-function Set-Flag { $open = 'true'; if ($script:folded) { $open = 'false' }; try { [System.IO.File]::WriteAllText($flag, "window.CMDWIN = window.CMDWIN || {}; window.CMDWIN.$Tool = { open: $open, chat: `"$($script:chatId)`", paired: $($script:paired.ToString().ToLower()) };") } catch { } }
+function Set-Flag { $open = 'true'; if ($script:folded) { $open = 'false' }; try { [System.IO.File]::WriteAllText($flag, "window.CMDWIN = window.CMDWIN || {}; window.CMDWIN.$Tool = { open: $open, chat: `"$($script:chatId)`", paired: $($script:paired.ToString().ToLower()), vault: $inVault };") } catch { } }
 $script:folded = $false
 # Folded, it collapses sideways into a thin tab at the right edge with its name running down it, like the
 # wallpaper's own panels; a click on the tab opens it again. The console is never hidden (a hidden console came back

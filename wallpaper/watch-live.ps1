@@ -82,7 +82,7 @@ function Update-Vaults {
     $list = @(); $script:wallNote = 'About the wallpaper'; $found = $false
     foreach ($v in (Get-Vaults)) {
         $root = ([string]$v.path).TrimEnd('\'); $isHome = ($list.Count -eq 0)
-        $skipRx = $(if ($isHome) { '\\(Templates|_tools|_wallpaper|_outputs|\.obsidian|\.trash)\\' } else { '\\(\.obsidian|\.trash)\\' })
+        $skipRx = $(if ($isHome) { '\\(Templates|_tools|_wallpaper|_outputs|\.obsidian|\.trash)\\' } else { '\\(_outputs|\.obsidian|\.trash)\\' })
         $files = @(Get-ChildItem -LiteralPath $root -Recurse -Filter *.md -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch $skipRx })
         $pre = $(if ($isHome) { '' } else { [string]$v.name + $arrow })
         $notes = @($files | Sort-Object { $_.Name.Length } -Descending | ForEach-Object { @{ id = $pre + $_.BaseName; name = $_.BaseName; leaf = $_.Name.ToLowerInvariant(); full = $_.FullName.ToLowerInvariant(); dir = $_.FullName.Substring($root.Length + 1, $_.FullName.Length - $root.Length - 1 - $_.Name.Length).ToLowerInvariant(); path = $_.FullName } })
@@ -549,11 +549,22 @@ function Read-Usage([string]$path) {
     foreach ($l in $utf8.GetString($buf, 0, $end).Split("`n")) { if ($l.Length -gt 200) { try { Add-Usage $path $l } catch { } } }
 }
 
-# ---- outputs: pictures and clips from these two folders only ----
-$outRoots = @((Join-Path $vault '_outputs')) + @(@($settings.extraOutputFolders) | Where-Object { $_ } | ForEach-Object { [Environment]::ExpandEnvironmentVariables([string]$_) })
+# ---- outputs: pictures and clips from each vault's own _outputs folder, and the extra folders named in settings ----
+# The page shows only those of the vault it is showing. An extra folder inside a vault counts as that vault's, any other
+# as this one's.
+function Get-OutRoots {
+    $list = @($script:vaults | ForEach-Object { @{ v = $_.name; path = $_.root + '\_outputs' } })
+    foreach ($x in @($settings.extraOutputFolders)) {
+        if (-not $x) { continue }
+        $p = [Environment]::ExpandEnvironmentVariables([string]$x).TrimEnd('\')
+        if (@($list | Where-Object { $p -eq $_.path -or $p.StartsWith($_.path + '\', [StringComparison]::OrdinalIgnoreCase) }).Count) { continue }
+        $o = Get-VaultOf $p; $list += @{ v = $(if ($o) { $o.name } else { $vaultName }); path = $p }
+    }
+    return $list
+}
 $outTypes = @('.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.webm')
 $outputs = @()
-$outCount = 0
+$outCount = @{}
 
 # ---- other views: programs by disk activity, and Codex sessions. Names and numbers only, one small file each, no history. ----
 $pcOut = Join-Path $here 'pc-data.js'
@@ -742,25 +753,31 @@ try {
             }
             if ($tick % 3 -eq 0) {
                 $still = (Get-Date).AddSeconds(-3)      # skip files that are still being written
-                $found = @(foreach ($root in $outRoots) {
-                    if (Test-Path -LiteralPath $root) { Get-ChildItem -LiteralPath $root -Recurse -File | Where-Object { $outTypes -contains $_.Extension.ToLowerInvariant() -and $_.LastWriteTime -lt $still } }
-                })
-                $outCount = $found.Count
+                $found = @(); $outCount = @{}
+                foreach ($g in (Get-OutRoots | Group-Object { $_.v })) {
+                    # the newest 30 of each vault, so a busy one never crowds out the others
+                    $mine = @(foreach ($root in $g.Group) {
+                        if (Test-Path -LiteralPath $root.path) { Get-ChildItem -LiteralPath $root.path -Recurse -File | Where-Object { $outTypes -contains $_.Extension.ToLowerInvariant() -and $_.LastWriteTime -lt $still } }
+                    })
+                    $outCount[$g.Name] = $mine.Count; $of = $g.Name
+                    $found += @($mine | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 30 | ForEach-Object { @{ v = $of; f = $_ } })
+                }
                 # Lively's page cannot read files outside its own folder, so the newest ones are copied into a cache
                 # beside the page (500 MB at most). Only this cache is ever deleted from; the originals are only read.
                 $cache = Join-Path $here 'outputs-cache'
                 if (-not (Test-Path -LiteralPath $cache)) { [void](New-Item -ItemType Directory -Path $cache) }
                 $keep = @{}; $budget = 500MB
-                $outputs = @($found | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 30 | ForEach-Object {
+                $outputs = @($found | Sort-Object { $_.f.LastWriteTimeUtc } -Descending | ForEach-Object {
+                    $of = $_.v; $_ = $_.f
                     $t = [int64]($_.LastWriteTimeUtc - $epoch).TotalSeconds
-                    $cn = ('{0}_{1}' -f $t, ($_.Name -replace '[^A-Za-z0-9._ -]', '_'))
+                    $cn = ('{0}_{1}{2}' -f $t, $(if ($of -eq $vaultName) { '' } else { ($of -replace '[^A-Za-z0-9._ -]', '_') + '_' }), ($_.Name -replace '[^A-Za-z0-9._ -]', '_'))
                     if ($budget - $_.Length -ge 0) {
                         $budget -= $_.Length
                         $dst = Join-Path $cache $cn
                         try { if (-not (Test-Path -LiteralPath $dst) -or (Get-Item -LiteralPath $dst).Length -ne $_.Length) { Copy-Item -LiteralPath $_.FullName -Destination $dst -Force } } catch { }
                         $keep[$cn] = 1
                         $kind = 'image'; if ('.mp4', '.webm' -contains $_.Extension.ToLowerInvariant()) { $kind = 'video' }
-                        @{ name = $_.Name; path = $_.FullName; url = 'outputs-cache/' + [System.Uri]::EscapeDataString($cn); kind = $kind; size = [int64]$_.Length; t = $t }
+                        @{ v = $of; name = $_.Name; path = $_.FullName; url = 'outputs-cache/' + [System.Uri]::EscapeDataString($cn); kind = $kind; size = [int64]$_.Length; t = $t }
                     }
                 })
                 foreach ($c in (Get-ChildItem -LiteralPath $cache -File)) { if (-not $keep.ContainsKey($c.Name)) { Remove-Item -LiteralPath $c.FullName -Force } }
