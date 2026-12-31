@@ -74,10 +74,12 @@
   #chat .open.codex:hover { border-bottom-color: #2fb38a; } #chat .open.codex .p { color: #4ec9a4; }   /* the Codex line in ChatGPT's green */
   #chat.docked .open { display: none; }
   /* While one tool's window is docked, its heading offers the other: "+ codex" or "+ claude" */
-  #chat { position: relative; } #chatAdd { display: none; position: absolute; right: 26px; top: 0; font: 10.5px "Cascadia Mono", Consolas, monospace; pointer-events: auto; }
+  #chat { position: relative; } #chatAdd { display: none; position: absolute; right: 26px; top: -3px; font: 10.5px "Cascadia Mono", Consolas, monospace; pointer-events: auto; }
   #chat.docked #chatAdd { display: block; } #chat.min #chatAdd { display: none !important; }
-  #chatAdd span { margin-left: 12px; cursor: pointer; color: #565b63; } #chatAdd span:hover { color: #d5d8dd; }
-  #chatAdd span[data-tool="codex"] { color: #3f9c80; } #chatAdd span[data-tool="claude"] { color: #8a6fd6; }
+  /* "+ codex" / "+ claude": a small outlined button in the LIVE CHAT heading, there while a window is open */
+  #chatAdd span { margin-left: 10px; cursor: pointer; padding: 2px 9px; border: 1px solid currentColor; border-radius: 4px; font-size: 12px; }
+  #chatAdd span[data-tool="codex"] { color: #4ec9a4; } #chatAdd span[data-tool="claude"] { color: #a78bfa; }
+  #chatAdd span:hover { color: #eef0f3; background: rgba(78, 201, 164, .14); }
   #chat.cl-open #chatAdd span[data-tool="claude"], #chat.cx-open #chatAdd span[data-tool="codex"] { display: none; }
   #chat.docked .body { height: 560px; }   /* room for the real Claude window */
   #chatTabs { pointer-events: auto; margin-bottom: 2px; } #chatTabs span { cursor: pointer; margin-right: 12px; color: #565b63; font-size: 10px; letter-spacing: .5px; text-transform: uppercase; }

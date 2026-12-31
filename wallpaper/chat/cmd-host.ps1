@@ -283,7 +283,7 @@ $form.Controls.Add($side)
 function Set-Fold([bool]$f) {
     $script:folded = $f
     $right = $screen.Right - [int](24 * $scale); $bottom = $screen.Bottom - [int](72 * $scale)
-    if (-not $f -and $script:paired -and $Tool -eq 'codex') { $right -= $w + $gapW }        # Codex sits left of Claude Code
+    if (-not $f -and $script:paired -and $Tool -eq 'codex') { $right -= $script:otherW + $gapW }        # Codex sits left of Claude Code
     $tabBottom = $bottom; if ($Tool -eq 'codex') { $tabBottom -= $tabH + [int](8 * $scale) }   # folded tabs stack, Codex above
     if ($f) { $side.Visible = $true; $side.BringToFront(); $form.SetBounds($right - $tabW, $tabBottom - $tabH, $tabW, $tabH) }
     else { $form.SetBounds($right - $w, $bottom - $h, $w, $h); $side.Visible = $false }
@@ -304,7 +304,14 @@ function Set-Width {
     Set-Fold $script:folded
     if ($script:hwnd -ne [IntPtr]::Zero) { Set-Inside }
 }
-function Test-Paired { try { return ((Get-Content -LiteralPath $otherFlag -Raw) -match 'open:\s*true') } catch { return $false } }
+# The other window's width: 390 when it pairs too, 525 when it is a Claude window started by the older code, which
+# writes only window-data.js and stays full width (then Codex sits left of all of it).
+$script:otherW = $pairW
+function Test-Paired {
+    try { if ((Get-Content -LiteralPath $otherFlag -Raw) -match 'open:\s*true') { $script:otherW = $pairW; return $true } } catch { }
+    if ($Tool -eq 'codex') { try { if ((Get-Content -LiteralPath (Join-Path $wall 'window-data.js') -Raw) -match 'open:\s*true') { $script:otherW = $fullW; return $true } } catch { } }
+    return $false
+}
 $fold.add_Click({ Set-Fold (-not $script:folded) })
 $shut.add_Click({ $form.Close() })
 $body.add_Click({ if ($script:hwnd -ne [IntPtr]::Zero) { [CmdForm]::FocusChild($script:hwnd) } })
