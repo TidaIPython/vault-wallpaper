@@ -44,10 +44,14 @@
   #usage .bar i { position: absolute; left: 0; top: 0; height: 1px; width: 0; background: #7d838c; transition: width 1.6s ease; }
   #usage .num { width: 20px; text-align: right; }
   #left { left: 24px; bottom: 72px; display: flex; flex-direction: column; gap: 14px; }
-  #tokens { display: none; align-items: center; gap: 16px; font-size: 11px; }
+  #tokens { display: none; flex-direction: column; gap: 14px; font-size: 11px; }
+  .tokTool { display: flex; align-items: center; gap: 16px; } #tokens .dim td { color: #5f656e; font-size: 10px; }
+  .lim { display: flex; align-items: center; height: 15px; white-space: nowrap; color: #8a9099; } .lim .ln { width: 44px; color: #6f757e; }
+  .lim .lb { width: 70px; height: 2px; background: #24272c; margin-right: 9px; } .lim .lb i { display: block; height: 2px; } .lim .lv { min-width: 52px; } .lim .lr { color: #565b63; margin-left: 6px; }
+  .lim.low .lv { color: #d98a6a; }
   #tokens td { padding: 1px 0; } #tokens td.n { text-align: right; padding-left: 14px; color: #8a9099; font-variant-numeric: tabular-nums; }
   #tokens td i, #info i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 7px; }
-  #tokCap { color: #565b63; margin-bottom: 5px; } #tokSes { color: #565b63; margin-top: 6px; }
+  .tokCap, .tokSes { color: #565b63; }
   #info { white-space: pre; } #info .c { color: #4c5159; }
   #right { right: 24px; bottom: 72px; width: 525px; display: flex; flex-direction: column; gap: 32px; }   /* an empty space between the panels */
   .cap { font-size: 10px; letter-spacing: .5px; text-transform: uppercase; color: #565b63; margin-bottom: 4px; padding-right: 30px; }
@@ -132,8 +136,7 @@
 <div class="hud" id="usage"></div>
 <div class="hud" id="feedBox"><div class="panel" id="feed"><div class="btn" id="feedBtn">&#8722;</div><div class="cap" id="feedHead"></div><div class="body"><div id="chatTabs"></div><div id="chatLines"></div></div></div><div class="panel" id="hand"><div class="btn" id="handBtn">&#8722;</div><div class="cap" id="handHead">Handoff</div><div class="body" id="handLines"></div></div></div>
 <div class="hud" id="left">
-  <div id="tokens"><svg id="ring" width="100" height="100" viewBox="0 0 100 100"></svg>
-    <div><div id="tokCap">tokens today, this PC</div><table id="tokRows"></table><div id="tokSes"></div></div></div>
+  <div id="tokens"></div>
   <div id="info"></div>
 </div>
 <div class="hud" id="right">
@@ -177,8 +180,9 @@
   // Something new (a note that has just appeared, or a chat that has just started) comes in white and passes through pink
   // and purple to its own colour over about five seconds (BORN_MS).
   var BORN_MS = 5000, BORN_STOPS = [[0, [246, 246, 250]], [0.3, [236, 150, 220]], [0.62, [150, 104, 245]]];
-  function bornColor(f, own) {
-    var st = BORN_STOPS.concat([[1, own]]);
+  var BORN_GREEN = [[0, [246, 246, 250]], [0.3, [150, 236, 200]], [0.62, [64, 200, 160]]];      // the same for Codex and the notes it makes
+  function bornColor(f, own, green) {
+    var st = (green ? BORN_GREEN : BORN_STOPS).concat([[1, own]]);
     for (var i = 1; i < st.length; i++) if (f <= st[i][0]) return mixc(st[i - 1][1], st[i][1], (f - st[i - 1][0]) / (st[i][0] - st[i - 1][0]));
     return own;
   }
@@ -316,7 +320,7 @@
     if (!k) { var a = rnd(0, 6.283); k = cores[c.key] = { x: Math.cos(a) * Rm * 0.3, y: rnd(-0.2, 0.2) * Rm, z: Math.sin(a) * Rm * 0.3, hx: Math.cos(a), hz: Math.sin(a), a: 0, sx: 0, sy: 0, r: 9, lastW: 0 }; }
     if (k.born === undefined) k.born = performance.now() > 8000 ? performance.now() : 0;      // not the ones there at start
     var kb = k.born ? (performance.now() - k.born) / BORN_MS : 1; if (kb >= 1) k.born = 0;
-    k.chat = c; k.want = 1; k.shade = kb < 1 ? bornColor(kb, c.shade) : c.shade; k.name = c.short || c.name;
+    k.chat = c; k.want = 1; k.shade = kb < 1 ? bornColor(kb, c.shade, c.tool === "codex") : c.shade; k.name = c.short || c.name;
     return k;
   }
   function sizeU(sz) { return Math.max(0, Math.min(1, Math.log(1 + (sz || 0) / 150) / Math.log(1 + 30000 / 150))); }
@@ -333,11 +337,13 @@
       if (depth > 1) spread(b, t0 + 620, col, rad * 0.72, al * 0.7, depth - 1, seen, c);
     }
   }
+  // A changed note is pinker than a read one for Claude; for Codex it is a brighter green, so all it touches stays green.
+  function editColor(c, f) { return c.tool === "codex" ? mixc(c.shade, [170, 255, 215], f * 0.6) : mixc(c.shade, PINK, f); }
   // Every tool call a chat logs fires one pulse from its core. Nothing is fired without such an event.
   function fire(c, ev, t) {
     var k = c.core; if (!k) return;
     var u = sizeU(ev.sz), id = ev.n || (ev.f ? scriptNote(ev.f) : null), n = id ? byId[id] : null, seen = {};
-    var col = ev.k === "edit" ? mixc(c.shade, PINK, 0.65) : c.shade;
+    var col = ev.k === "edit" ? editColor(c, 0.65) : c.shade;
     if (n && (ev.k === "read" || ev.k === "edit")) {
       var strong = ev.k === "edit" ? 1.4 : 1;                       // reading runs to the note; editing is pinker and stronger
       pulses.push({ a: k, b: n, t0: t, dur: 850, col: col, rad: (2.8 + 2.4 * u) * strong, al: 1 });
@@ -349,6 +355,31 @@
       c.items.slice(-3).forEach(function (it) { spread(it.n, t + 800, col, 1.5 + 1.2 * u, 0.45, 1, seen, c); });
     }
     if (pulses.length > 400) pulses.splice(0, pulses.length - 400);
+  }
+  // The watcher names a note of another vault "<vault> \u25B8 <note>". Here each becomes the id it has in the vault being
+  // shown, or is left out when it belongs to one that is not: two vaults can each have a Log.
+  function hereId(id) {
+    if (vaultSel === "all") return id;
+    var v = vaultList()[+vaultSel], cut = id.indexOf(" \u25B8 ");
+    if (!v || v.home) return cut < 0 ? id : null;
+    return cut > 0 && id.slice(0, cut) === v.name ? id.slice(cut + 3) : null;
+  }
+  function pickHere(list, key) {
+    return (list || []).map(function (e) { if (!e[key]) return e; var h = hereId(e[key]), o = {}, q; for (q in e) o[q] = e[q]; if (h) o[key] = h; else delete o[key]; return o; });
+  }
+  var hereKey = "", hereData = null, askedAt = 0;
+  function liveHere() {
+    if (!liveData) return { sessions: [], touched: [] };
+    var k = liveStamp + "|" + vaultSel + "|" + vaultList().length; if (k === hereKey) return hereData;
+    hereKey = k; hereData = { sessions: (liveData.sessions || []).map(function (ls) {
+      var o = {}, q, e = {}; for (q in ls) o[q] = ls[q];
+      o.notes = pickHere(ls.notes, "id").filter(function (n) { return n.id; }); o.events = pickHere(ls.events, "n");
+      for (q in ls.est || {}) { var h = hereId(q); if (h) e[h] = ls.est[q]; } o.est = e; return o;
+    }), touched: pickHere(liveData.touched, "id").filter(function (n) { return n.id; }) };
+    // a note that was just made and is not drawn yet: fetch the graph again now
+    var now = Date.now() / 1000, isNew = hereData.touched.some(function (q) { return !byId[q.id] && now - q.t < 90; });
+    if (isNew && view === "vault" && Date.now() - askedAt > 3000) { askedAt = Date.now(); reload(); loadVaults(); }
+    return hereData;
   }
   function strengthAt(back) { return back === 0 ? 1 : (back <= 5 ? 0.7 - back * 0.1 : 0.12); }
   function update(t) {
@@ -364,7 +395,8 @@
       setChat((liveData && liveData.sessions && liveData.sessions[0]) || null, now); setTokens(liveData && liveData.tokens); setOutputs(liveData);
       return;
     }
-    ((liveData && liveData.sessions) || []).forEach(function (ls) {
+    var LH = liveHere();
+    LH.sessions.forEach(function (ls) {
       // A chat that has gone quiet is not cut off: from its last activity its core, strings and glow dim steadily
       // and are gone after FADE_SECONDS. Anything it does brings it back to full strength at once.
       var idle = now - ls.last, str = 1 - idle / FADE_SECONDS;
@@ -378,11 +410,12 @@
       notes.forEach(function (e, k) { lastOf[e.id] = k; });
       // A used note lights up for two seconds, fades back to dull over the next two and a half, then keeps a faint tint
       // for the rest of the session (owner, 2026-12-31: "light up for a moment ... then a fade back to dull").
+      var rest = tool === "codex" ? 0.42 : 0.2;      // Codex's notes stay clearly green (owner, 2026-12-31)
       notes.forEach(function (e, k) {
         localNotes[e.id] = 1;
         if (!byId[e.id] || lastOf[e.id] !== k) return;
         var age = now - e.t;
-        c.items.push({ n: byId[e.id], k: e.k, s: age < 2 ? 1 : age < 4.5 ? 1 - 0.8 * (age - 2) / 2.5 : 0.2 });
+        c.items.push({ n: byId[e.id], k: e.k, s: age < 2 ? 1 : age < 4.5 ? 1 - (1 - rest) * (age - 2) / 2.5 : rest });
       });
       c.noCur = !cnt || now - notes[cnt - 1].t > 30;
       c.core = coreFor(c);
@@ -419,18 +452,18 @@
     });
     // A note whose file has just changed on disk (saved in Obsidian, or by anything else) flashes white the moment the
     // watcher reports it, and the flash runs on along its links to its best-linked neighbours. The times are the files' own.
-    ((liveData && liveData.touched) || []).forEach(function (q) {
+    LH.touched.forEach(function (q) {
       var tn = byId[q.id]; if (!tn) return;
       if (touchReady && seenTouch[q.id] !== q.t && now - q.t < 30) {
         var byChat = chats.some(function (cq) { return cq.items.some(function (it) { return it.n === tn && it.k === "changed" && it.s > 0.9; }); });
-        if (!byChat) { var tu = sizeU(q.size), tc = [214, 217, 222]; rings.push({ k: tn, t0: t, kind: "disk", u: tu, col: tc }); spread(tn, t + 200, tc, 2 + 1.6 * tu, 0.8, 1, {}, null); }
+        if (!byChat) { var tu = sizeU(q.size), cx = chats.filter(function (cq) { return cq.tool === "codex" && cq.items.some(function (it) { return it.n === tn; }); })[0], tc = cx ? cx.shade : [214, 217, 222]; rings.push({ k: tn, t0: t, kind: "disk", u: tu, col: tc }); spread(tn, t + 200, tc, 2 + 1.6 * tu, 0.8, 1, {}, null); }
       }
       seenTouch[q.id] = q.t;
     });
     touchReady = true;
     if (!chats.length) {
       // Notes changed on disk in the last few minutes by something that left no other trace here.
-      var tch = ((liveData && liveData.touched) || []).filter(function (q) { return now - q.t < LIVE_WINDOW && byId[q.id]; });
+      var tch = LH.touched.filter(function (q) { return now - q.t < LIVE_WINDOW && byId[q.id]; });
       if (tch.length) {
         var d = { kind: "disk", key: "disk", name: tch[tch.length - 1].id, shade: SHADES[0], str: 1, items: [], cur: null, prev: null, phase: "", spark: true, text: "" };
         tch.forEach(function (e, k) { d.items.push({ n: byId[e.id], k: "changed", s: strengthAt(tch.length - 1 - k) }); est[e.id] = Math.round((e.size || 0) / 4); });
@@ -453,7 +486,7 @@
       var m = c.items.length;
       if (m && !c.done && !c.noCur) { c.cur = c.items[m - 1].n; if (m > 1) c.prev = c.items[m - 2].n; }
       c.items.forEach(function (it, k) {
-        var col = it.k === "changed" ? mixc(c.shade, PINK, 0.55) : c.shade, s = it.s * c.str, isCur = !c.done && !c.noCur && k === m - 1, p = hl[it.n.id];
+        var col = it.k === "changed" ? editColor(c, 0.55) : c.shade, s = it.s * c.str, isCur = !c.done && !c.noCur && k === m - 1, p = hl[it.n.id];
         it.col = col;
         if (!p || s > p.s) hl[it.n.id] = { c: col, s: s, cur: isCur, chat: c };
       });
@@ -594,42 +627,54 @@
   }
 
   var TOK = [["in", "input", "#9a9fa8"], ["out", "output", "#c3c5ca"], ["cw", "cache write", "#7f8b99"]], tokKey = "";
+  // One counter per chat tool: a ring with today's new work, what it was made of, and how much of the plan's 5-hour and
+  // weekly limits is left. The limits are what each tool itself last reported (Codex in its transcript, Claude Code
+  // through chat\claude-limits.ps1); without a figure the row says so instead of guessing.
+  var TOOL_COL = { claude: ["#a78bfa", "#7c62cf", "#53448a"], codex: ["#4ec9a4", "#349a7b", "#25614f"] };
+  function limitText(w) {
+    if (!w) return ["not known yet", null];
+    var d = new Date(w.r * 1000), left = Math.max(0, Math.round(100 - w.u)), hm = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    if (d < Date.now()) return ["has reset", 100];
+    return [left + "% left", left, (d - Date.now() < 20 * 3600e3 ? "" : d.toLocaleDateString("en-US", { weekday: "short" }) + " ") + hm];
+  }
   function setTokens(tk) {
     var box = $("tokens"), d = new Date(), today = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
     if (!tk || tk.day !== today) { box.style.display = "none"; tokKey = ""; return; }      // never show yesterday's figures as today's
-    var key = JSON.stringify(tk); if (key === tokKey) return; tokKey = key;
-    var total = 0, NS = "http://www.w3.org/2000/svg";
-    TOK.forEach(function (k) { total += tk[k[0]] || 0; });
-    var ring = $("ring"); ring.textContent = "";
-    function el(name, at) { var e = document.createElementNS(NS, name); Object.keys(at).forEach(function (a) { e.setAttribute(a, at[a]); }); ring.appendChild(e); return e; }
-    el("circle", { cx: 50, cy: 50, r: 46, fill: "none", stroke: "#1b1d21", "stroke-width": 2 });
-    // Segment sizes: true shares, except that a small non-zero part keeps a visible minimum.
-    var C = 2 * Math.PI * 46, shares = TOK.map(function (k) { var v = tk[k[0]] || 0; return v > 0 && total ? Math.max(v / total, 0.04) : 0; });
-    var sum = shares.reduce(function (a, b) { return a + b; }, 0) || 1, pos = 0;
-    TOK.forEach(function (k, idx) {
-      var len = shares[idx] / sum * C; if (len <= 0) return;
-      el("circle", { cx: 50, cy: 50, r: 46, fill: "none", stroke: k[2], "stroke-width": 2, "stroke-dasharray": Math.max(0.5, len - 2).toFixed(2) + " " + (C - Math.max(0.5, len - 2)).toFixed(2), "stroke-dashoffset": (-pos).toFixed(2), transform: "rotate(-90 50 50)" });
-      pos += len;
+    var key = JSON.stringify(tk) + Math.floor(Date.now() / 60000); if (key === tokKey) return; tokKey = key;
+    var have = (liveData && liveData.tools) || {}, NS = "http://www.w3.org/2000/svg"; box.textContent = "";
+    function add(to, tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; to.appendChild(e); return e; }
+    add(box, "div", "tokCap", "tokens today, this PC");
+    ["claude", "codex"].forEach(function (tn) {
+      var u = (tk.byTool || {})[tn], lim = (tk.limits || {})[tn]; if (typeof u === "number") u = { in: u, out: 0, cw: 0, cr: 0 };      // an older watcher gives one figure
+      if (!u || (have[tn] === false && !(u.in + u.out + u.cw))) return;
+      var cols = TOOL_COL[tn], total = u.in + u.out + u.cw, row = add(box, "div", "tokTool"), ring = document.createElementNS(NS, "svg");
+      ring.setAttribute("viewBox", "0 0 100 100"); ring.setAttribute("width", 92); ring.setAttribute("height", 92); row.appendChild(ring);
+      function el(name, at) { var e = document.createElementNS(NS, name); Object.keys(at).forEach(function (a) { e.setAttribute(a, at[a]); }); ring.appendChild(e); return e; }
+      el("circle", { cx: 50, cy: 50, r: 46, fill: "none", stroke: "#1b1d21", "stroke-width": 2 });
+      // Segment sizes: true shares, except that a small non-zero part keeps a visible minimum.
+      var C = 2 * Math.PI * 46, shares = TOK.map(function (k) { var v = u[k[0]] || 0; return v > 0 && total ? Math.max(v / total, 0.04) : 0; });
+      var sum = shares.reduce(function (a, b) { return a + b; }, 0) || 1, pos = 0;
+      TOK.forEach(function (k, idx) {
+        var len = shares[idx] / sum * C; if (len <= 0) return;
+        el("circle", { cx: 50, cy: 50, r: 46, fill: "none", stroke: cols[idx], "stroke-width": 2, "stroke-dasharray": Math.max(0.5, len - 2).toFixed(2) + " " + (C - Math.max(0.5, len - 2)).toFixed(2), "stroke-dashoffset": (-pos).toFixed(2), transform: "rotate(-90 50 50)" });
+        pos += len;
+      });
+      el("text", { x: 50, y: 53, "text-anchor": "middle", fill: "#9aa0a9", "font-size": 17, "font-weight": 300, "font-family": "Segoe UI, system-ui, sans-serif" }).textContent = short(total);
+      el("text", { x: 50, y: 66, "text-anchor": "middle", fill: cols[0], "font-size": 9, "font-family": "Segoe UI, system-ui, sans-serif" }).textContent = tn;
+      var side = add(row, "div"), tb = add(side, "table");
+      TOK.forEach(function (k, idx) {
+        var tr = add(tb, "tr"), a = add(tr, "td"); add(a, "i").style.background = cols[idx]; a.appendChild(document.createTextNode(k[1]));
+        add(tr, "td", "n", (u[k[0]] || 0).toLocaleString("en-US"));
+      });
+      // Cache reads are the same conversation sent again on each step, so they stand apart from the new work.
+      var cr = add(tb, "tr", "dim"); add(cr, "td", "", "re-read from cache"); add(cr, "td", "n", (u.cr || 0).toLocaleString("en-US"));
+      [["h5", "5 hours"], ["wk", "week"]].forEach(function (w) {
+        var q = limitText(lim && lim[w[0]]), line = add(side, "div", "lim" + (q[1] !== null && q[1] <= 15 ? " low" : ""));
+        add(line, "span", "ln", w[1]); var bar = add(add(line, "span", "lb"), "i"); bar.style.width = (q[1] || 0) + "%"; bar.style.background = q[1] !== null && q[1] <= 15 ? "#d98a6a" : cols[0];
+        add(line, "span", "lv", q[0]); if (q[2]) add(line, "span", "lr", "resets " + q[2]);
+      });
     });
-    el("text", { x: 50, y: 56, "text-anchor": "middle", fill: "#9aa0a9", "font-size": 17, "font-weight": 300, "font-family": "Segoe UI, system-ui, sans-serif" }).textContent = short(total);
-    // Cache reads are the same conversation sent again on each step, so they stand apart from the new work.
-    el("text", { x: 50, y: 68, "text-anchor": "middle", fill: "#5f656e", "font-size": 7, "font-family": "Segoe UI, system-ui, sans-serif" }).textContent = "new work";
-    var rows = $("tokRows"); rows.textContent = "";
-    TOK.forEach(function (k) {
-      var tr = document.createElement("tr"), a = document.createElement("td"), b = document.createElement("td"), dot = document.createElement("i");
-      dot.style.background = k[2]; a.appendChild(dot); a.appendChild(document.createTextNode(k[1])); b.className = "n"; b.textContent = (tk[k[0]] || 0).toLocaleString("en-US");
-      tr.appendChild(a); tr.appendChild(b); rows.appendChild(tr);
-    });
-    var cr = document.createElement("tr"), ca = document.createElement("td"), cb = document.createElement("td");
-    ca.textContent = "re-read from cache"; ca.style.color = cb.style.color = "#5f656e"; ca.style.fontSize = cb.style.fontSize = "10px"; ca.style.paddingTop = "4px"; cb.className = "n"; cb.textContent = (tk.cr || 0).toLocaleString("en-US");
-    cr.appendChild(ca); cr.appendChild(cb); rows.appendChild(cr);
-    // When both tools were used today, how the new work splits between them.
-    if (tk.byTool && tk.byTool.claude > 0 && tk.byTool.codex > 0) ["claude", "codex"].forEach(function (tn) {
-      var tr3 = document.createElement("tr"), ta = document.createElement("td"), tb = document.createElement("td");
-      ta.textContent = tn; ta.style.color = tb.style.color = "#5f656e"; ta.style.fontSize = tb.style.fontSize = "10px"; tb.className = "n"; tb.textContent = (tk.byTool[tn] || 0).toLocaleString("en-US");
-      tr3.appendChild(ta); tr3.appendChild(tb); rows.appendChild(tr3);
-    });
-    $("tokSes").textContent = tk.session ? "this session (" + tk.session.title + "): " + short(tk.session.total) : "";
+    if (tk.session) add(box, "div", "tokSes", "this session (" + tk.session.title + "): " + short(tk.session.total));
     box.style.display = "flex";
   }
 
@@ -1222,7 +1267,7 @@
       var hh = hl[n.id], col = n.color, r = n.r, f = 0.5 + 0.5 * n.df, faded = hv && !isNear[n.id] ? 1 - 0.85 * hAmt : 1;
       if (n.born) {                                              // a new note: white, pink, purple, then its own grey
         if (hh && hh.cur) n.born = Math.max(n.born, performance.now() - 800);   // held near white while it is still being opened
-        var bf = (performance.now() - n.born) / BORN_MS; if (bf >= 1) n.born = 0; else { col = bornColor(bf, n.color); f = Math.max(f, 1 - 0.5 * bf); }
+        var bf = (performance.now() - n.born) / BORN_MS; if (bf >= 1) n.born = 0; else { col = bornColor(bf, n.color, !!(hh && hh.chat && hh.chat.tool === "codex")); f = Math.max(f, 1 - 0.5 * bf); }
       }
       var ou = n.loose && !n.ghost && !hh ? n.orbit.u : 0;                       // an orbiting note keeps a glow for the tokens spent on it
       if (hh || ou > 0.02) {

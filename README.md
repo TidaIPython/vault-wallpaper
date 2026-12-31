@@ -78,6 +78,7 @@ wallpaper/
   watch-live.ps1     follows the chat transcripts and writes live-data.js, about once a second
   wheel-helper.ps1   passes the mouse wheel and middle button to the wallpaper (Lively does not),
                      and opens a chat window when a line or a core is clicked
+  chat/claude-limits.ps1  keeps Claude's 5-hour and weekly usage for the token panel (see "Usage left")
   chat/cmd-host.ps1  the chat window: a plain console running claude or codex, set into the panel
   run-hidden.vbs     what the scheduled task runs
   Claude in cmd on wallpaper.vbs, Codex in cmd on wallpaper.vbs   double-click to open a chat window
@@ -106,6 +107,16 @@ The `*-data.js` files beside the page are written by the scripts and are the onl
 - **The wheel scrolls nothing**: the wheel helper is not running, or Lively is not. Double-click `run-hidden.vbs`.
 - **Test the watcher**: `powershell -File watch-live.ps1 -ShowAll -RunSeconds 15 -OutPath test.js` lists every chat of the last ten days it can parse, with what it saw in each.
 - **Codex not found**: the setup looks for `codex` on the path and for the Codex app. If you have neither, the `› codex` line opens a console that says so.
+
+## Usage left
+
+The token panel has a counter for each AI, with how much of the plan's 5-hour and weekly limits is left. Codex's figures need nothing. For Claude, Claude Code only hands them to a status line command, so add this to `%USERPROFILE%\.claude\settings.json`, with your own path (forward slashes):
+
+```json
+"statusLine": { "type": "command", "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:/path/to/vault/_wallpaper/chat/claude-limits.ps1\"" }
+```
+
+It keeps only the two percentages and their reset times, prints nothing and sends nothing. Until then the panel says "not known yet".
 
 ## Credits
 
