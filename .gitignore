@@ -1,5 +1,6 @@
 # Written by the scripts while the wallpaper runs; never part of the repo
 wallpaper/*-data.js
+wallpaper/window-*.js
 wallpaper/settings.json
 wallpaper/wallpaper-sessions.txt
 wallpaper/wheel-off.txt

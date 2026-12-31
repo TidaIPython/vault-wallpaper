@@ -466,10 +466,14 @@
   // While the real Claude window is docked in the chat panel's place, the read-only feed is hidden and only its heading stays.
   var docked = false;
   setInterval(function () {
-    var s = document.createElement("script"); s.src = "window-data.js?t=" + Date.now();
-    s.onload = function () { s.remove(); var d = !!(window.CLAUDEWIN && window.CLAUDEWIN.open); if (d !== docked) { docked = d; $("chat").classList.toggle("docked", d); chatKey = "x"; openKey = "x"; } };
-    s.onerror = function () { s.remove(); };
-    document.head.appendChild(s);
+    // One status file per tool's window (window-claude.js, window-codex.js); window-data.js is from older windows.
+    ["window-claude.js", "window-codex.js", "window-data.js"].forEach(function (f) {
+      var s = document.createElement("script"); s.src = f + "?t=" + Date.now();
+      s.onload = s.onerror = function () { s.remove(); };
+      document.head.appendChild(s);
+    });
+    var w = window.CMDWIN || {}, d = !!((w.claude && w.claude.open) || (w.codex && w.codex.open) || (window.CLAUDEWIN && window.CLAUDEWIN.open));
+    if (d !== docked) { docked = d; $("chat").classList.toggle("docked", d); chatKey = "x"; openKey = "x"; }
   }, 1500);
   var chatMin = fold("chat", "chatBtn", "chatMin"), feedMin = fold("feed", "feedBtn", "feedMin"), outMin = fold("outs", "outBtn", "outMin");
 

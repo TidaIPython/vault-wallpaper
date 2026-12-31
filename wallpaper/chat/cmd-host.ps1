@@ -18,31 +18,32 @@ $LargeTokens = 100000     # a chat whose context was at least this many tokens c
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $wall = Split-Path -Parent $here
 $vault = Split-Path -Parent $wall
-$flag = Join-Path $wall 'window-data.js'
+$flag = Join-Path $wall ('window-' + $Tool + '.js')        # one status file per tool, so both can be open at once
+$otherTool = $(if ($Tool -eq 'codex') { 'claude' } else { 'codex' })
+$otherFlag = Join-Path $wall ('window-' + $otherTool + '.js')
 # The vault's name for the window's title, from settings.json beside the page when there is one.
 $settings = $null; $sf = Join-Path $wall 'settings.json'
 if (Test-Path -LiteralPath $sf) { try { $settings = Get-Content -LiteralPath $sf -Raw | ConvertFrom-Json } catch { } }
 $vaultName = [string]$settings.vaultName; if (-not $vaultName) { $vaultName = Split-Path -Leaf $vault }
-# One window at a time. Started again for the same tool and the same chat (or with no chat named), it brings the open
-# window back (unfolded, with the focus). For the other tool, or for a different chat (a click on another chat's core),
-# the open window is asked to close and this one takes its place, unless the open chat is in the middle of a reply
-# (its transcript written in the last 20 seconds): then the open window is only brought back, so no reply is cut off.
+# One window per tool: a Claude Code one and a Codex one can be open at once, side by side. Started again for the same
+# tool and the same chat (or with no chat named), it brings that tool's window back (unfolded, with the focus). For a
+# different chat (a click on another chat's core), that window is asked to close and this one takes its place, unless
+# its chat is in the middle of a reply (its transcript written in the last 20 seconds): then it is only brought back,
+# so no reply is cut off. A window that does not name its chat (not known yet, or an older version) is never switched.
 $mine = $DryRun
-if (-not $DryRun) { $evt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', 'Local\VaultWallpaperCmdShow', [ref]$mine) }
-$closeEvt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', 'Local\VaultWallpaperCmdClose')
+$showName = 'Local\VaultWallpaperCmdShow-' + $Tool; $closeName = 'Local\VaultWallpaperCmdClose-' + $Tool
+if (-not $DryRun) { $evt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', $showName, [ref]$mine) }
+$closeEvt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', $closeName)
 if (-not $mine) {
-    $openTool = 'claude'; $openChat = ''
-    try { $fl = Get-Content -LiteralPath $flag -Raw; if ($fl -match 'tool:\s*"(\w+)"') { $openTool = $Matches[1] }; if ($fl -match 'chat:\s*"([0-9a-f-]+)"') { $openChat = $Matches[1] } } catch { }
-    # a window that does not name its chat (not known yet, or started by an older version) is never switched away
+    $openChat = ''
+    try { $fl = Get-Content -LiteralPath $flag -Raw; if ($fl -match 'chat:\s*"([0-9a-f-]+)"') { $openChat = $Matches[1] } } catch { }
     $other = $openChat -and $Session -match '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' -and $Session -ne $openChat
-    if ($openTool -eq $Tool -and -not $other) { [void]$evt.Set(); exit 0 }
-    if ($openTool -eq $Tool -and $openChat) {
-        $root = $(if ($Tool -eq 'codex') { Join-Path $env:USERPROFILE '.codex\sessions' } else { Join-Path $env:USERPROFILE '.claude\projects' })
-        $of = Get-ChildItem -Path $root -Filter "*$openChat.jsonl" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($of -and ((Get-Date) - $of.LastWriteTime).TotalSeconds -lt 20) { [void]$evt.Set(); exit 0 }
-    }
+    if (-not $other) { [void]$evt.Set(); exit 0 }
+    $root = $(if ($Tool -eq 'codex') { Join-Path $env:USERPROFILE '.codex\sessions' } else { Join-Path $env:USERPROFILE '.claude\projects' })
+    $of = Get-ChildItem -Path $root -Filter "*$openChat.jsonl" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($of -and ((Get-Date) - $of.LastWriteTime).TotalSeconds -lt 20) { [void]$evt.Set(); exit 0 }
     [void]$closeEvt.Set(); $evt.Close()
-    for ($w = 0; $w -lt 50 -and -not $mine; $w++) { Start-Sleep -Milliseconds 100; $evt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', 'Local\VaultWallpaperCmdShow', [ref]$mine); if (-not $mine) { $evt.Close() } }
+    for ($i = 0; $i -lt 50 -and -not $mine; $i++) { Start-Sleep -Milliseconds 100; $evt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', $showName, [ref]$mine); if (-not $mine) { $evt.Close() } }
     if (-not $mine) { exit 0 }
 }
 [void]$closeEvt.WaitOne(0)      # a request left over from before is not for this window
@@ -121,11 +122,14 @@ $colours = [uint32[]]@(
     (C 86 91 99), (C 120 150 210), (C 130 190 140), (C 120 190 200), (C 225 120 120), (C 167 139 250), (C 220 200 130), (C 232 234 238))
 
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-$head = [int](22 * $scale); $w = [int](525 * $scale); $h = [int](560 * $scale) + $head      # as wide as the page's right-hand panels (#right)
+# Alone, a window is as wide as the page's right-hand panels (#right, 525). With the other tool's window open too, each
+# is 390 wide, side by side: Claude Code on the right, Codex to its left, 10 apart.
+$fullW = [int](525 * $scale); $pairW = [int](390 * $scale); $gapW = [int](10 * $scale)
+$head = [int](22 * $scale); $w = $fullW; $h = [int](560 * $scale) + $head
 $form = New-Object CmdForm
 $form.FormBorderStyle = 'None'; $form.ShowInTaskbar = $false; $form.StartPosition = 'Manual'
 $form.BackColor = [System.Drawing.Color]::FromArgb(11, 12, 15)
-$form.SetBounds($screen.Right - [int]((24 + 525) * $scale), $screen.Bottom - [int](72 * $scale) - $h, $w, $h)
+$form.SetBounds($screen.Right - [int](24 * $scale) - $w, $screen.Bottom - [int](72 * $scale) - $h, $w, $h)
 $font = New-Object System.Drawing.Font('Segoe UI', 7.5)
 function New-Label([string]$text, [int]$x, [int]$width) {
     $l = New-Object System.Windows.Forms.Label
@@ -255,7 +259,7 @@ function Find-Console {
 # The flag also names the chat in this window (once its transcript is known), so a click on another chat's core can
 # tell it is a different one.
 $script:chatId = ''
-function Set-Flag { $open = 'true'; if ($script:folded) { $open = 'false' }; try { [System.IO.File]::WriteAllText($flag, "window.CLAUDEWIN = { open: $open, host: true, cmd: true, tool: `"$Tool`", chat: `"$($script:chatId)`" };") } catch { } }
+function Set-Flag { $open = 'true'; if ($script:folded) { $open = 'false' }; try { [System.IO.File]::WriteAllText($flag, "window.CMDWIN = window.CMDWIN || {}; window.CMDWIN.$Tool = { open: $open, chat: `"$($script:chatId)`", paired: $($script:paired.ToString().ToLower()) };") } catch { } }
 $script:folded = $false
 # Folded, it collapses sideways into a thin tab at the right edge with its name running down it, like the
 # wallpaper's own panels; a click on the tab opens it again. The console is never hidden (a hidden console came back
@@ -273,7 +277,9 @@ $form.Controls.Add($side)
 function Set-Fold([bool]$f) {
     $script:folded = $f
     $right = $screen.Right - [int](24 * $scale); $bottom = $screen.Bottom - [int](72 * $scale)
-    if ($f) { $side.Visible = $true; $side.BringToFront(); $form.SetBounds($right - $tabW, $bottom - $tabH, $tabW, $tabH) }
+    if (-not $f -and $script:paired -and $Tool -eq 'codex') { $right -= $w + $gapW }        # Codex sits left of Claude Code
+    $tabBottom = $bottom; if ($Tool -eq 'codex') { $tabBottom -= $tabH + [int](8 * $scale) }   # folded tabs stack, Codex above
+    if ($f) { $side.Visible = $true; $side.BringToFront(); $form.SetBounds($right - $tabW, $tabBottom - $tabH, $tabW, $tabH) }
     else { $form.SetBounds($right - $w, $bottom - $h, $w, $h); $side.Visible = $false }
     Set-Flag
     if (-not $f -and $script:hwnd -ne [IntPtr]::Zero) {
@@ -283,6 +289,16 @@ function Set-Fold([bool]$f) {
     }
 }
 $side.add_Click({ Set-Fold $false })
+# Alone or paired: the window's width, its heading and the console inside follow whether the other tool's window is open.
+$script:paired = $false
+function Set-Width {
+    $script:w = $(if ($script:paired) { $pairW } else { $fullW })
+    $title.Width = $w - [int](60 * $scale); $fold.Left = $w - [int](52 * $scale); $shut.Left = $w - [int](24 * $scale)
+    $rule.Width = $w; $body.Width = $w; $side.Width = $w
+    Set-Fold $script:folded
+    if ($script:hwnd -ne [IntPtr]::Zero) { Set-Inside }
+}
+function Test-Paired { try { return ((Get-Content -LiteralPath $otherFlag -Raw) -match 'open:\s*true') } catch { return $false } }
 $fold.add_Click({ Set-Fold (-not $script:folded) })
 $shut.add_Click({ $form.Close() })
 $body.add_Click({ if ($script:hwnd -ne [IntPtr]::Zero) { [CmdForm]::FocusChild($script:hwnd) } })
@@ -331,6 +347,7 @@ $timer.add_Tick({
     if ($con.HasExited) { $form.Close(); return }
     if ($script:hwnd -eq [IntPtr]::Zero) { $script:tries++; if ($script:tries -gt 60) { $form.Close(); return }; Find-Console; return }
     $script:tTick++; if ($script:tTick % 10 -eq 0) { Update-Tokens }
+    if ($script:tTick % 5 -eq 0) { $p = Test-Paired; if ($p -ne $script:paired) { $script:paired = $p; Set-Width } }
     if ($closeEvt.WaitOne(0)) { $form.Close(); return }      # the other tool's window is taking this place
     if ($evt.WaitOne(0)) { Set-Fold $false; [void][CmdForm]::SetForegroundWindow($form.Handle); [CmdForm]::FocusChild($script:hwnd); return }
     # behind every other window whenever it is not the one in use (the console counts as part of it); while it is in
@@ -339,10 +356,10 @@ $timer.add_Tick({
     if (-not $mine) { [void][CmdForm]::SetWindowPos($form.Handle, [IntPtr]1, 0, 0, 0, 0, 0x0013) }
     elseif (-not $script:folded) { $f = [CmdForm]::GetFocus(); if ($f -ne [IntPtr]::Zero -and $f -ne $script:hwnd) { [CmdForm]::FocusChild($script:hwnd) } }
 })
-$form.add_Shown({ Set-Flag; $timer.Start(); [void][CmdForm]::SetForegroundWindow($form.Handle) })
+$form.add_Shown({ $script:paired = Test-Paired; if ($script:paired) { Set-Width }; Set-Flag; $timer.Start(); [void][CmdForm]::SetForegroundWindow($form.Handle) })
 try { [System.Windows.Forms.Application]::Run($form) }
 finally {
-    try { [System.IO.File]::WriteAllText($flag, 'window.CLAUDEWIN = { open: false };') } catch { }
+    try { [System.IO.File]::WriteAllText($flag, "window.CMDWIN = window.CMDWIN || {}; window.CMDWIN.$Tool = { open: false };") } catch { }
     if (-not $con.HasExited) { try { & taskkill.exe /PID $con.Id /T /F | Out-Null } catch { } }
     $evt.Close(); $closeEvt.Close()
 }
