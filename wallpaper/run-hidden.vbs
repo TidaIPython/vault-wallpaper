@@ -17,6 +17,10 @@ End If
 On Error Resume Next
 sh.Run "pythonw.exe """ & here & "\usage.py"" auto", 0, False
 On Error Goto 0
+' Which notes were read or changed today (reads.py), for the label under a note. Also needs Python.
+On Error Resume Next
+sh.Run "pythonw.exe """ & here & "\reads.py""", 0, False
+On Error Goto 0
 ' The wheel helper passes mouse-wheel steps over the desktop to the wallpaper. It also exits at once if it is
 ' already running, if Lively is not running, or if a file "wheel-off.txt" lies beside it.
 sh.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -File """ & here & "\wheel-helper.ps1""", 0, False

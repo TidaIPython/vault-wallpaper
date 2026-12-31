@@ -78,6 +78,8 @@ With `"in":"browser"` as well, a click opens the page in your default browser an
 
 **One message to all the assistants.** Click the small bubble under the Handoff panel, type, press Enter (Esc leaves it). The message is written to `Handoff/Messages.md` in every vault; the Summary shows it with the answers. An assistant sees it when it next reads that note, so one that is not running answers later.
 
+**Who read a note today (needs Python).** The label under a note names the assistant that last read or changed it today, and when. `reads.py` works it out every minute from the chats on this PC and keeps names and times only.
+
 **Who is out of usage (needs Python).** `usage.cmd` shows who can work, `usage out codex 06:45` and `usage back codex` set it, in `Handoff/Usage.md`. Claude Code and Codex are marked by themselves from 95% of a limit. The Handoff panel shows who is out.
 
 **A private GitHub copy (optional, needs Python).** `vault-sync.py` keeps the vaults and one private GitHub repository the same, both ways, so an online assistant can work on the notes. Make the private repository with one commit in it, sign in with `gh auth login`, and put `vault-sync.json` beside the script: `{"repo": "you/your-vaults", "assistant": "duet"}`. It starts by itself within a minute; an empty file `sync-off.txt` stops it. What is sent and what is never taken over is written at the top of the script. Notes the assistant changes light up in its colour; it can log what it reads in `activity/<id>/<day in UTC>.log`, one line each: `2026-01-31T11:20:05Z read Vault/Note.md`. A line like `2026-01-31T11:21:00Z doing answering mail` shows those words under its dot, for work outside the vaults.

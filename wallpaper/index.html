@@ -446,6 +446,22 @@
   function pickHere(list, key) {
     return (list || []).map(function (e) { if (!e[key]) return e; var h = hereId(e[key]), o = {}, q; for (q in e) o[q] = e[q]; if (h) o[key] = h; else delete o[key]; return o; });
   }
+  // The label under a note: who last read it today, and when. reads.py keeps the whole day's tally in reads-data.js (est
+  // above only knows the chats at work right now, and only what Claude Code's own Read tool opened).
+  function loadReads() {
+    var s = document.createElement("script"); s.src = "reads-data.js?t=" + Date.now();
+    s.onload = s.onerror = function () { s.remove(); }; document.head.appendChild(s);
+  }
+  loadReads(); setInterval(loadReads, 20000);
+  function readLabel(id) {
+    var R = window.READS || {}, d = new Date(), day = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2), v = vaultSel === "all" ? null : vaultList()[+vaultSel];
+    var q = R.day === day && R.notes ? R.notes[v && !v.home ? v.name + " \u25B8 " + id : id] : null, now = Date.now() / 1000, live = null;
+    // what a chat did in the last minute is not in the tally yet
+    chats.forEach(function (c) { if (c.kind !== "live") return; c.items.forEach(function (it) { if (it.n.id === id && it.t && (!live || it.t > live[0])) live = [it.t, c.own || c.online ? c.short : c.tool === "codex" ? "Codex" : "Claude", it.k]; }); });
+    function say(w, e) { var t = new Date(e[0] * 1000), h = t.getHours(); return w + " today, " + ((h + 11) % 12 + 1) + ":" + ("0" + t.getMinutes()).slice(-2) + (h < 12 ? " AM" : " PM") + (e[1] ? " \u00B7 " + e[1] : ""); }
+    var r = q && q.r, c = q && q.c; if (live && new Date(live[0] * 1000).getDate() === d.getDate()) { if (live[2] === "changed") { if (!c || live[0] > c[0]) c = live; } else if (!r || live[0] > r[0]) r = live; }
+    return r ? say("read", r) : c ? say("changed", c) : "not read today";
+  }
   var hereKey = "", hereData = null, askedAt = 0;
   // Online assistants have no transcript on this PC. vault-sync.py writes what they read and changed in the private GitHub
   // copy of the vaults to assistant-activity-data.js; here each becomes a chat like the others, in its own colour.
@@ -516,7 +532,7 @@
         localNotes[e.id] = 1;
         if (!byId[e.id] || lastOf[e.id] !== k) return;
         var age = now - e.t;
-        c.items.push({ n: byId[e.id], k: e.k, s: age < 2 ? 1 : age < 4.5 ? 1 - (1 - rest) * (age - 2) / 2.5 : rest });
+        c.items.push({ n: byId[e.id], k: e.k, t: e.t, s: age < 2 ? 1 : age < 4.5 ? 1 - (1 - rest) * (age - 2) / 2.5 : rest });
       });
       c.noCur = !cnt || now - notes[cnt - 1].t > 30;
       c.core = coreFor(c);
@@ -1552,7 +1568,7 @@
       ctx.fillStyle = rgb([214, 217, 222], al); ctx.fillText(n.id, n.sx, by);
       if (sub) { ctx.font = '11px "Segoe UI", system-ui, sans-serif'; ctx.fillStyle = rgb([120, 126, 135], al); ctx.fillText(sub, n.sx, by + size + 5); }
     }
-    if (hv && hAmt > 0.05) label(hv, 13, hAmt, hv.ghost ? "" : est[hv.id] > 0 ? "about " + short(est[hv.id]) + " tokens read today" : "not read today");
+    if (hv && hAmt > 0.05) label(hv, 13, hAmt, hv.ghost ? "" : view === "vault" ? readLabel(hv.id) : est[hv.id] > 0 ? "about " + short(est[hv.id]) + " tokens read today" : "not read today");
     // Hovered chat core: today's tokens of that chat, from the transcript count. Cloud chats have none on this PC.
     if (hvCoreLast && coreAmt > 0.05 && cores[hvCoreLast.chat ? hvCoreLast.chat.key : ""] === hvCoreLast) {
       var hk = hvCoreLast, hcC = hk.chat, tk2 = hcC.tok, hy = hk.sy + hk.r + 24, lines2;
