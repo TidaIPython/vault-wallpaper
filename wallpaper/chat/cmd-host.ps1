@@ -386,7 +386,7 @@ function Find-Console {
 # The flag also names the chat in this window (once its transcript is known), so a click on another chat's core can
 # tell it is a different one.
 $script:chatId = ''
-function Set-Flag { $open = 'true'; if ($script:folded) { $open = 'false' }; try { [System.IO.File]::WriteAllText($flag, "window.CMDWIN = window.CMDWIN || {}; window.CMDWIN.$Who = { open: $open, chat: `"$($script:chatId)`", paired: $($script:paired.ToString().ToLower()), vault: $inVault, w: $([int]($script:w / $scale)), hid: $($script:folded.ToString().ToLower()) };") } catch { } }
+function Set-Flag { $open = 'true'; if ($script:folded) { $open = 'false' }; try { [System.IO.File]::WriteAllText($flag, "window.CMDWIN = window.CMDWIN || {}; window.CMDWIN.$Who = { open: $open, chat: `"$($script:chatId)`", paired: $($script:paired.ToString().ToLower()), vault: $inVault, w: $([int]($script:w / $scale)), h: $([int]($script:h / $scale)), hid: $($script:folded.ToString().ToLower()) };") } catch { } }
 $script:folded = [bool]$Quiet      # from the message box: minimized, its answers show in the Handoff panel (owner, 2026-12-31)
 if ($Quiet) { $form.SetBounds(-30000, -30000, $form.Width, $form.Height) }
 $AwaySeconds = 60; $script:away = Get-Date      # a window left alone this long minimizes itself; its chat runs on
@@ -411,7 +411,7 @@ $script:paired = $false
 function Set-Width([bool]$quiet) {
     $script:w = $(if ($script:paired) { $script:pairW } else { $fullW })
     $title.Width = $w - [int](60 * $scale) - $inset; $fold.Left = $w - [int](52 * $scale); $shut.Left = $w - [int](24 * $scale)
-    $rule.Width = $w; $body.Width = $w - 2 * $rim; if ($own) { $form.Invalidate() }
+    $rule.Width = $w; $body.Width = $w - 2 * $rim; $body.Height = $h - $head - $gap - $rim; if ($own) { $form.Invalidate() }
     Set-Fold $script:folded $quiet
     if ($script:hwnd -ne [IntPtr]::Zero) { Set-Inside }
 }
@@ -430,7 +430,9 @@ function Test-Layout {
         if ($i -lt $slot) { $ow = $(if ($s -match '\bw:\s*(\d+)') { [int]([int]$Matches[1] * $scale) } elseif ($s -match 'paired:\s*true') { [int](390 * $scale) } else { $fullW }); $room += $ow + $gapW }
     }
     $script:pairW = [Math]::Min([int](390 * $scale), [int](($screen.Width - [int](48 * $scale) - ($n - 1) * $gapW - $tabs) / $n)); $room += $tabs
-    $key = "$n $room $($script:pairW)"; $changed = $key -ne $script:layout
+    # the height the owner dragged on the page (winH in page-data.js, in the page's pixels)
+    try { if ([System.IO.File]::ReadAllText((Join-Path $wall 'page-data.js')) -match '"winH":"(\d{3,4})"') { $script:h = [int]([Math]::Max(200, [Math]::Min([int]$Matches[1], $screen.Height / $scale - 300)) * $scale) } } catch { }
+    $key = "$n $room $($script:pairW) $($script:h)"; $changed = $key -ne $script:layout
     $script:layout = $key; $script:rightOf = $room; $script:paired = $n -gt 1
     return $changed
 }

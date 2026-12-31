@@ -36,11 +36,15 @@
   #handSay, #handLines .say { pointer-events: auto; cursor: text; position: relative; z-index: 2; width: 360px; height: 24px; box-sizing: border-box; padding: 0 11px; margin-top: 8px; line-height: 22px; font-size: 11.5px; color: #565b63; background: #0b0c0f; border: 1px solid #24272c; border-radius: 12px 12px 12px 3px; }
   #handLines .say { width: 240px; display: inline-block; vertical-align: middle; margin: 3px 0 4px; } #handLines .say:hover { color: #8a9099; border-color: #3a3d45; } #handLines .say.on { border-color: #6f757e; } #handLines .say.on span { visibility: hidden; }
   #handSay:hover { color: #8a9099; border-color: #3a3d45; } #handSay.on { border-color: #6f757e; } #handSay.on span { visibility: hidden; }
+  .grip { display: none; position: absolute; left: 0; right: 0; top: -17px; height: 14px; cursor: ns-resize; pointer-events: auto; z-index: 3; }
+  .grip:after { content: ""; position: absolute; left: 50%; top: 6px; width: 44px; height: 3px; margin-left: -22px; border-radius: 2px; background: #2e323a; } .grip:hover:after, .grip.on:after { background: #8a9099; width: 90px; margin-left: -45px; }
+  #hand:not(.min) > .grip, #chat.docked:not(.min) > .grip { display: block; } #chat > .grip { top: -21px; }
+  #handLines .m .x { white-space: pre-line; } #handLines .m.asks .x { color: #e8c26a; }
   #handLines b.you { color: #e6e8ec; }
   /* its tabs, and at the right how much of each text is shown */
-  #handTabs { pointer-events: auto; margin-bottom: 6px; } #handTabs span { display: inline-block; cursor: pointer; padding: 2px 0; margin-right: 18px; color: #6f757e; font-size: 12px; border-bottom: 1px solid transparent; }
+  #handTabs { pointer-events: auto; margin-bottom: 6px; } #handTabs span { display: inline-block; cursor: pointer; padding: 2px 0; margin-right: 13px; color: #6f757e; font-size: 12px; border-bottom: 1px solid transparent; }
   #handTabs { display: flex; border-bottom: 1px solid #1f2227; padding-bottom: 3px; } #handTabs em { font-style: normal; margin-left: 5px; font-size: 10.5px; } #handTabs em:empty { display: none; }
-  #handTabs .how { margin-left: auto; } #handTabs .how span { margin: 0 6px 0 8px; font-size: 11px; }
+  #handTabs .how { margin-left: auto; } #handTabs .how, #handWho { display: flex; } #handTabs .how span { margin: 0 4px 0 6px; font-size: 11px; } #handWho { border-right: 1px solid #24272c; margin-right: 4px; padding-right: 5px; } #handTabs #handWho span { font-size: 12px; opacity: .75; } #handTabs #handWho span.on, #handTabs #handWho span:hover { opacity: 1; }
   #handTabs span:hover { color: #b9bec6; } #handTabs span.on { color: #c9cdd4; border-bottom-color: #6f757e; cursor: default; } #handTabs span.ask { color: #e8c26a; }
   #handLines .t { color: #6f757e; font-size: 10.5px; margin: 9px 0 3px; } #handLines .t:first-child { margin-top: 0; } #handLines .t.ask { color: #e8c26a; }
   #handLines .s { margin-bottom: 5px; color: #a3a9b2; font-size: 12px; overflow-wrap: anywhere; } #handLines .s b, #handLines .m b { font-weight: 600; margin-right: 6px; }
@@ -201,7 +205,7 @@
 <canvas id="c"></canvas>
 <div class="hud" id="clock"></div>
 <div class="hud" id="usage"></div>
-<div class="hud" id="feedBox"><div class="panel" id="feed"><div class="btn" id="feedBtn">&#8722;</div><div class="cap" id="feedHead"></div><div class="body"><div id="chatTabs"></div><div id="chatLines"></div></div></div><div class="panel" id="hand"><div class="btn" id="handBtn">&#8722;</div><div class="cap" id="handHead">Handoff</div><div class="body"><div id="handTabs"><span data-tab="chat">Chat</span><span data-tab="ask">Needs you<em></em></span><span data-tab="work">Working now<em></em></span><span data-tab="done">Finished</span><div class="how"><span data-v="0">Short</span><span data-v="1">Full</span></div></div><div id="handLines"></div><div id="handSay"><span>@claude, @codex, @dots or everyone</span></div></div></div></div>
+<div class="hud" id="feedBox"><div class="panel" id="feed"><div class="btn" id="feedBtn">&#8722;</div><div class="cap" id="feedHead"></div><div class="body"><div id="chatTabs"></div><div id="chatLines"></div></div></div><div class="panel" id="hand"><div class="btn" id="handBtn">&#8722;</div><div class="cap" id="handHead">Handoff</div><div class="body"><div id="handTabs"><span data-tab="chat">Chat</span><span data-tab="ask">Needs you<em></em></span><span data-tab="work">Working now<em></em></span><span data-tab="done">Finished</span><div class="how"><div id="handWho"></div><span data-v="0">Short</span><span data-v="1">Full</span></div></div><div id="handLines"></div><div id="handSay"><span>Message everyone</span></div></div></div></div>
 <div class="hud" id="left">
   <section id="browsers" aria-label="Assistant browsers">
     <button id="browserToggle" aria-expanded="false" aria-controls="browserPanel" title="Recent browser activity">
@@ -1102,7 +1106,7 @@
     if (e.target.className === "b" || e.target.id === "winOpen") return;
     var r = $("win").getBoundingClientRect(); winDrag = [e.clientX - r.left, e.clientY - r.top]; e.preventDefault();
   });
-  function inUI(e) { return !!(e.target && e.target.closest && e.target.closest("#orbit,#browsers,#win,#outs,#chatLines,#chatTabs,#chat .open,#chatAdd,#zoomBtns,#corner,.btn,.panel.min,#vaultBar,#handSay,#handTabs,#handLines")); }
+  function inUI(e) { return !!(e.target && e.target.closest && e.target.closest("#orbit,#browsers,#win,#outs,#chatLines,#chatTabs,#chat .open,#chatAdd,#zoomBtns,#corner,.btn,.panel.min,.grip,#vaultBar,#handSay,#handTabs,#handLines")); }
 
   // ---------- physics ----------
   // A d3-force style simulation in x, y and z, the kind Obsidian's graph uses: every note repels the
@@ -1891,11 +1895,18 @@
   loadVaults();
 
   // ---------- the Handoff panel ----------
-  // One thing at a time, in tabs (owner, 2026-12-31: "to many things nested"): Chat (every message, newest first), Needs you,
+  // One thing at a time, in tabs (owner, 2026-12-31: "to many things nested"): Chat (the owner's, with everybody), Needs you,
   // Working now, Finished. Short or Full, at the right, is how much of each text is shown. Both choices are kept.
   // The everyday words come from Handoff/In plain words.md ("- 2026-12-31 11:50 Codex, done: ..."; also "now" and "needs
   // you"), claims from Active work.md, messages from Messages.md: all through handoff-data.js, which watch-live.ps1 rewrites.
-  var handKey = "", handFull = store("handFull") === "1", handTab = /^(ask|work|done)$/.test(store("handTab") || "") ? store("handTab") : "chat";
+  var handKey = "", handFull = store("handFull") === "1", handTab = store("handTab") || "chat";
+  // A tab for each assistant, beside Short and Full: only the owner's chats with that one, and the box below writes to it
+  // (owner-message.ps1 reads the picked tab from page-data.js). From every other tab the box writes to everybody.
+  var PEOPLE = [{ id: "claude", name: "Claude", re: /^claude\b/i, col: "#b9a6f5" }, { id: "codex", name: "Codex", re: /^(codex|chatgpt)\b/i, col: "#6fd3b0" }].concat(ASSISTANTS.map(function (a) {
+    return { id: a.id, name: a.name || a.id, re: new RegExp("^(" + a.id + (/^\w+$/.test(a.signs || "") ? "|" + a.signs : "") + ")\\b", "i"), col: /^#[0-9a-f]{6}$/i.test(a.handColor || "") ? a.handColor : ownColor(a, "main") || "#63bfe0" };
+  }));
+  PEOPLE.forEach(function (p) { var el = document.createElement("span"); el.setAttribute("data-tab", p.id); el.textContent = p.name; el.style.color = p.col; el.title = "your chats with " + p.name + ", and write to it"; $("handWho").appendChild(el); });
+  if (!document.querySelector('#handTabs [data-tab="' + handTab + '"]')) handTab = "chat";
   Array.prototype.forEach.call(document.querySelectorAll("#handTabs span"), function (el) {
     el.addEventListener("mousedown", function (e) {
       e.stopPropagation(); e.preventDefault(); var t = el.getAttribute("data-tab");
@@ -1932,7 +1943,8 @@
     if (sayTop !== null && sayEl !== $("handSay")) return;      // the answer is being typed: its bubble must stay
     var H = window.HANDOFF || {}, L = vaultList(), names = vaultSel === "all" ? L.map(function (v) { return v.name; }) : [(L[+vaultSel] || L[0]).name], many = names.length > 1;
     var out = Array.isArray(window.USAGE) ? window.USAGE : [], now = new Date();
-    var key = JSON.stringify(names.map(function (n) { return H[n] || null; })) + names.join("|") + JSON.stringify(out) + JSON.stringify(window.ASKING || {}) + handFull + handTab + Math.floor(now / 600000); if (key === handKey) return; handKey = key;
+    var T0 = /^(ask|work|done)$/.test(handTab); $("handSay").firstChild.textContent = "Message " + (PEOPLE.filter(function (p) { return p.id === handTab; }).map(function (p) { return p.name; })[0] || "everyone");
+    var key = JSON.stringify(names.map(function (n) { return H[n] || null; })) + names.join("|") + JSON.stringify(out) + JSON.stringify(window.ASKING || {}) + JSON.stringify(window.ASKLOG || {}) + (T0 ? "" : JSON.stringify(H)) + handFull + handTab + Math.floor(now / 600000); if (key === handKey) return; handKey = key;
     var box = $("hand"), lines = $("handLines"), keep = lines.scrollTop;
     if (!names.some(function (n) { return H[n]; })) { box.style.display = "none"; return; }
     lines.textContent = ""; lines.className = handFull ? "full" : ""; $("handHead").textContent = "Handoff" + (many ? " \u00B7 all vaults" : " \u00B7 " + names[0]);
@@ -1954,23 +1966,25 @@
     }
     function clean(t) { return String(t || "").replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/`|\*\*/g, "").trim(); }
     function by(x, y) { return (y.d || 0) - (x.d || 0) || y.i - x.i; }   // newest first
-    var claims = [], msgs = [], plain = [], heard = {};
+    var claims = [], msgs = [], every = [], plain = [], heard = {};      // every: the messages of all vaults, for the owner's chats
     function hear(n, d) { if (d && (!heard[n] || d > heard[n])) heard[n] = d; }
-    names.forEach(function (n) {
-      var h = H[n], last = null; if (!h) return;
-      (h.active || []).forEach(function (r) { var c = { n: name(r[0]), what: r[1], d: time(r[2]), since: r[2], why: r[3], v: n }; claims.push(c); hear(c.n, c.d); });
+    L.forEach(function (v) {
+      var n = v.name, h = H[n], last = null, here = names.indexOf(n) >= 0; if (!h) return;
+      if (here) (h.active || []).forEach(function (r) { var c = { n: name(r[0]), what: r[1], d: time(r[2]), since: r[2], why: r[3], v: n }; claims.push(c); hear(c.n, c.d); });
       (h.messages || []).forEach(function (m) {
         last = time(m.slice(0, 20)) || last;
-        var b = m.replace(/^\s*\d{4}-\d\d-\d\d( \d\d:\d\d)?\s*/, ""), p = /^([^:]{1,40}?) to ([^:]{1,60}): ?/.exec(b), x = { d: last, i: msgs.length, v: n, n: p ? name(p[1]) : "", to: p ? p[2].replace(/\bClaude Code\b/g, "Claude") : "", x: p ? b.slice(p[0].length) : b };
-        msgs.push(x); if (x.n) hear(x.n, x.d);
+        var b = m.replace(/^\s*\d{4}-\d\d-\d\d( \d\d:\d\d)?\s*/, ""), p = /^([^:]{1,40}?) to ([^:]{1,60}): ?/.exec(b), x = { d: last, i: every.length, v: n, n: p ? name(p[1]) : "", to: p ? p[2].replace(/\bClaude Code\b/g, "Claude") : "", x: p ? b.slice(p[0].length) : b };
+        if (x.n === "You") x.x = x.x.replace(/ \[lead: (\w+)\]\s*$/, function (a, b) { x.lead = b; return ""; });
+        every.push(x); if (here) { msgs.push(x); if (x.n) hear(x.n, x.d); }
       });
-      (h.plain || []).forEach(function (m) {
+      if (here) (h.plain || []).forEach(function (m) {
         var p = /^(\d{4}-\d\d-\d\d \d\d:\d\d) ([^:,]{1,40}), (needs you|now|done): ?(.+)$/i.exec(m); if (!p) return;
         var x = { d: time(p[1]), i: plain.length, n: name(p[2]), k: p[3].toLowerCase(), x: clean(p[4]), q: mark(p[1], p[2] + p[4]) }; plain.push(x); hear(x.n, x.d);
       });
     });
     // the owner's own message stands in every vault's note: shown once
-    var once = {}; msgs = msgs.filter(function (m) { if (m.n !== "You") return true; var q = +m.d + m.x; if (once[q]) return false; once[q] = 1; if (/^all$/i.test(m.to)) m.v = "every vault"; return true; });
+    function once(l) { var had = {}; return l.filter(function (m) { if (m.n !== "You") return true; var q = +m.d + m.x; if (had[q]) return false; had[q] = 1; return true; }); }
+    msgs = once(msgs);
     plain.sort(by); msgs.sort(by);
     function outText(u) { var t = time("2000-01-01 " + ((/\d\d:\d\d$/.exec(u.back || "") || [""])[0])); return "out of usage" + (t ? ", back at " + when(new Date(now.getFullYear(), now.getMonth(), now.getDate(), t.getHours(), t.getMinutes())) : ""); }
     function line(n, text, side) { var d = add(lines, "div", "s"); add(d, "b", n === "You" ? "you" : who(n), n); d.appendChild(document.createTextNode(text)); if (side) add(d, "i", "", side); }
@@ -1996,6 +2010,7 @@
       out.forEach(function (u) { line(name(u.name), outText(u)); });
       claims.sort(function (x, y) { return (y.d || 0) - (x.d || 0); });
       if (handFull) claims.forEach(function (c) { var d = add(lines, "div", "m"); add(d, "b", who(c.n), c.n); add(d, "i", "", [c.d ? "since " + when(c.d) : c.since, many ? c.v : ""].filter(Boolean).join(" \u00B7 ")); add(d, "span", "x", clean([c.why, c.what].filter(Boolean).join(" \u00B7 "))); });
+      if (handFull) { add(lines, "div", "t", "What they wrote to each other"); msgs.filter(function (m) { return m.n !== "You" && !toOwner.test(m.to); }).forEach(function (m) { var d = add(lines, "div", "m"); if (m.n) add(d, "b", who(m.n), m.n); add(d, "i", "", [m.to ? "to " + m.to : "", when(m.d), many ? m.v : ""].filter(Boolean).join(" \u00B7 ")); add(d, "span", "x", clean(m.x)); }); }
       // Short: one line for each assistant with a claim: its newest "now" line, else what its newest claim says it is for.
       var seen = {};
       if (!handFull) claims.forEach(function (c) {
@@ -2009,22 +2024,43 @@
       if (!done.length) add(lines, "div", "none", "Nothing finished in the last two days");
       done.forEach(function (x) { line(x.n, x.x, when(x.d)); });
     } else {
-      if (!msgs.length) add(lines, "div", "none", "No messages yet");
+      // The owner's chats only (owner, 2026-12-31: "so i can just see our chats"): what they wrote and what was answered. From
+      // the notes, and word for word from ask-log-<name>.js, which chat/ask.py writes. A tab with a name: that one's only.
+      var T = PEOPLE.filter(function (p) { return p.id === handTab; })[0], items = once(every).filter(function (m) { return m.n === "You" || toOwner.test(m.to); });
+      function norm(t) { return clean(t).replace(/^Answer to ".*?": /, "").replace(/[^A-Za-z0-9]/g, "").toLowerCase().slice(0, 60); }
+      items.forEach(function (m) { m.on = {}; });
+      ASKED.forEach(function (id) {
+        var log = (window.ASKLOG || {})[id] || [];
+        log.forEach(function (e, k) {
+          var d = new Date(e.s * 1000), you = e.w === "you", nm = norm(e.x), late = false;
+          for (var q = k + 1; e.k === "first" && q < log.length && log[q].w !== "you"; q++) late = true;
+          var f = e.k === "ask" ? null : items.filter(function (m) { var o = norm(m.x); return !m.log && (m.n === "You") === you && (you || m.n === e.w) && Math.abs(m.d - d) < (you ? 36e5 : 3e5) && (o === nm || o && nm && (o.indexOf(nm) === 0 || nm.indexOf(o) === 0)); })[0];
+          if (f) { f.on[id] = 1; if (!you) { f.x = e.x; f.d = d; f.log = 1; } return; }
+          items.push({ n: you ? "You" : e.w, to: you ? id.charAt(0).toUpperCase() + id.slice(1) : "Owner", d: d, i: 1e6 + k, x: e.x, k: e.k, late: late, on: (function (o) { o[id] = 1; return o; })({}), log: 1 });
+        });
+      });
+      items = items.filter(function (m) {
+        if (m.late && !handFull) return false;      // Short: "what I will do" goes once the answer is there
+        if (!T) return true;
+        return m.n === "You" ? m.on[T.id] || m.to.split(/,|&| and /).some(function (t) { return T.re.test(t.trim()); }) || /^all$/i.test(m.to) && ASKED.indexOf(T.id) < 0 : T.re.test(m.n);
+      }).sort(by);
+      if (!items.length) add(lines, "div", "none", T ? "Nothing between you and " + T.name + " yet" : "No messages yet");
       // under the owner's last message: who has answered it since, and whose chat is still on it
-      var said = msgs.filter(function (m) { return m.n === "You" && now - m.d < 864e5 && !/^Answer to "/.test(m.x); })[0], state = "";
+      var said = items.filter(function (m) { return m.n === "You" && now - m.d < 864e5; })[0], state = "";
       if (said) {
-        var ans = []; msgs.forEach(function (m) { if (toOwner.test(m.to) && m.n && m.d >= said.d && ans.indexOf(m.n) < 0) ans.push(m.n); });
-        var busy = ASKED.filter(function (n) { var w = (window.CMDWIN || {})["ask" + n]; return w && w.vault !== undefined && ((window.ASKING || {})[n] || {}).on; }).map(function (n) { return n.charAt(0).toUpperCase() + n.slice(1); });
-        state = [ans.length ? "answered by " + ans.join(", ") : "", busy.length ? busy.join(", ") + " working on it" : ""].filter(Boolean).join(" \u00B7 ") || "no answer yet";
+        var ans = []; items.forEach(function (m) { if (m.n !== "You" && m.k !== "first" && m.d >= said.d && ans.indexOf(m.n) < 0) ans.push(m.n); });
+        var busy = ASKED.filter(function (n) { var w = (window.CMDWIN || {})["ask" + n]; return (!T || T.id === n) && w && w.vault !== undefined && ((window.ASKING || {})[n] || {}).on; }).map(function (n) { return n.charAt(0).toUpperCase() + n.slice(1); });
+        state = [ans.length && !T ? "answered by " + ans.join(", ") : "", busy.length ? busy.join(", ") + " working on it" : ""].filter(Boolean).join(" \u00B7 ") || (ans.length ? "" : T && ASKED.indexOf(T.id) < 0 ? "answers when it next reads the notes" : "no answer yet");
       }
-      msgs.forEach(function (m) {
-        var d = add(lines, "div", "m" + (m.n === "You" || toOwner.test(m.to) ? " mine" : "")); if (m.n) add(d, "b", m.n === "You" ? "you" : who(m.n), m.n);
-        add(d, "i", "", [m.to ? "to " + (toOwner.test(m.to) ? "you" : m.to) : "", when(m.d), many ? m.v : "", m === said ? state : ""].filter(Boolean).join(" \u00B7 ")); add(d, "span", "x", cut(m.x, toOwner.test(m.to) ? 500 : 200));
+      items.forEach(function (m) {
+        var d = add(lines, "div", "m mine" + (m.k === "ask" ? " asks" : "")); add(d, "b", m.n === "You" ? "you" : who(m.n), m.n);
+        add(d, "i", "", [m.n === "You" && !T ? "to " + (/^all$/i.test(m.to) ? "everyone" : m.to) : m.n === "You" && /^all$/i.test(m.to) ? "to everyone" : m.k === "ask" ? "asks you" : "", when(m.d), m.lead ? "a task here goes to " + m.lead : "", m === said ? state : ""].filter(Boolean).join(" \u00B7 ")); add(d, "span", "x", cut(m.x, 500));
       });
     }
     box.style.display = "block"; lines.scrollTop = keep;
   }
   function loadHand() {
+    ASKED.forEach(function (n) { var s = document.createElement("script"); s.src = "ask-log-" + n + ".js?t=" + Date.now(); s.onload = s.onerror = function () { s.remove(); }; document.head.appendChild(s); });
     var us = document.createElement("script"); us.src = "usage-data.js?t=" + Date.now(); us.onload = us.onerror = function () { us.remove(); }; document.head.appendChild(us);
     var s = document.createElement("script"); s.src = "handoff-data.js?t=" + Date.now();
     s.onload = function () { s.remove(); setHand(); }; s.onerror = function () { s.remove(); };
@@ -2034,12 +2070,38 @@
 
   // The live feed keeps a strip at the top right; the Handoff panel fills the rest of the right side (owner, 2026-12-31),
   // down to the Live chat line, or to a command window while one is open.
+  // Drag the line above a panel to give it more or less height (owner, 2026-12-31); two quick clicks put it back. The line over
+  // the Handoff panel shares the height with the live feed; the one over an open chat window makes that window taller, which
+  // cmd-host.ps1 follows from page-data.js. feedH is in thousandths of the screen, winH in pixels, 0 = by itself.
+  var sizing = null, gripAt = 0, feedSet = +(store("feedH") || 0), winSet = +(store("winH") || 0), winHold = 0;
+  function openH() { var h = 0, w = window.CMDWIN || {}; Object.keys(w).forEach(function (k) { if (w[k].open) h = Math.max(h, w[k].h || 582); }); return h || 582; }
+  [["hand", "feed"], ["chat", "win"]].forEach(function (g) {
+    var el = document.createElement("div"); el.className = "grip"; el.id = "grip-" + g[1]; el.title = "drag up or down; two quick clicks put it back"; $(g[0]).appendChild(el);
+    el.addEventListener("mousedown", function (e) {
+      e.stopPropagation(); e.preventDefault(); var t = Date.now(), twice = t - gripAt < 400; gripAt = t;
+      if (twice) { sizing = null; if (g[1] === "feed") { feedSet = 0; store("feedH", "0"); } else { winSet = 582; winHold = t + 5000; store("winH", "582"); } sizeRight(); return; }
+      sizing = { k: g[1], y: e.clientY, h: g[1] === "feed" ? $("chatLines").offsetHeight : openH(), el: el }; el.classList.add("on");
+    });
+  });
+  window.addEventListener("mousemove", function (e) {
+    if (!sizing) return; var dy = e.clientY - sizing.y; if (!sizing.moved && Math.abs(dy) < 3) return; sizing.moved = true;
+    if (sizing.k === "feed") feedSet = Math.max(1, Math.round(Math.max(0, sizing.h + dy) / innerHeight * 1000)); else winSet = Math.round(Math.max(200, Math.min(innerHeight - 300, sizing.h - dy)));
+    sizeRight();
+  });
+  function gripEnd() {
+    if (!sizing) return; var z = sizing; sizing = null; z.el.classList.remove("on"); if (!z.moved) return;
+    if (z.k === "feed") { feedSet = Math.max(1, Math.round($("chatLines").offsetHeight / innerHeight * 1000)); store("feedH", String(feedSet)); } else { winHold = Date.now() + 5000; store("winH", String(winSet)); }
+  }
+  window.addEventListener("mouseup", gripEnd); window.addEventListener("blur", gripEnd);
   function sizeRight() {
+    var cb = document.querySelector("#chat .body"); cb.style.height = docked ? (sizing && sizing.k === "win" && sizing.moved || Date.now() < winHold ? winSet : openH()) + 6 + "px" : "";
     var room = $("right").getBoundingClientRect().top - 18 - 22, fb = $("feedBox"), hand = $("hand"), hl = $("handLines"), cl = $("chatLines");
     var fixed = fb.getBoundingClientRect().height - (cl.offsetHeight || 0) - (hl.offsetHeight || 0), free = Math.max(40, room - fixed);
     var open = hand.style.display === "block" && !hand.classList.contains("min");
-    var feedH = open ? Math.min(cl.scrollHeight, innerHeight * 0.22, free * 0.4) : Math.min(innerHeight * 0.42, free);
-    cl.style.maxHeight = Math.round(feedH) + "px"; hl.style.height = Math.round(Math.max(30, free - (cl.offsetHeight ? feedH : 0))) + "px";
+    var showFeed = $("feed").style.display !== "none" && !$("feed").classList.contains("min"), set = open && feedSet && showFeed;
+    $("grip-feed").style.display = open && showFeed ? "" : "none";
+    var feedH = set ? Math.min(feedSet / 1000 * innerHeight, Math.max(0, free - 90)) : open ? Math.min(cl.scrollHeight, innerHeight * 0.22, free * 0.4) : Math.min(innerHeight * 0.42, free);
+    cl.style.height = set ? Math.round(feedH) + "px" : ""; cl.style.maxHeight = Math.round(feedH) + "px"; hl.style.height = Math.round(Math.max(30, free - (set || cl.offsetHeight ? feedH : 0))) + "px";
   }
   setInterval(sizeRight, 1000);
 

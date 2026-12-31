@@ -6,6 +6,10 @@
 # - The last answer also goes to Handoff/Messages.md ("... to Owner: ..."), so the Handoff panel shows it.
 # - A last line "NEEDS YOU: question" becomes a "needs you" line, which rings the bell. The answer, typed under the
 #   question or in this window, comes back into this same chat, also when the window was closed meanwhile.
+# - This script copies the replies (first, last, a question) word for word into ask-log-<name>.js, which the page shows in
+#   that assistant's tab. No assistant spends anything on that.
+# - A message to everybody names one lead (chosen by owner-message.ps1). Only the lead does work it asks for; the others
+#   answer questions, or say PASS, which is not shown. If the lead ends with an error, the next one takes over.
 # Everything is kept in %LOCALAPPDATA%\VaultWallpaper\ask\<name>. It opens no port. Use: python ask.py claude
 import datetime, json, os, queue, re, shutil, subprocess, sys, textwrap, threading, time
 from pathlib import Path
@@ -13,6 +17,7 @@ from pathlib import Path
 WALL = Path(__file__).resolve().parent.parent
 HOME = WALL.parent                                   # the vault whose Handoff is the main one
 ROOT = Path(os.environ.get('VAULT_ASK_DIR') or Path(os.environ['LOCALAPPDATA']) / 'VaultWallpaper' / 'ask')
+PAGE = Path(os.environ.get('VAULT_ASK_PAGE') or WALL)      # where the page finds its data files
 HAND = Path(os.environ.get('VAULT_ASK_HANDOFF') or HOME / 'Handoff')      # both can be moved for testing
 NAMES = {'claude': 'Claude', 'codex': 'Codex', 'dots': 'Dots'}
 # Plain letters and simple marks only: it passes through a .cmd file as one argument.
@@ -25,6 +30,19 @@ RULES = ('The owner wrote this in the message box on the wallpaper. They see onl
          'and the answer comes back to you in this same chat.')
 GREY, WHITE, BOLD, GOLD, RED, OFF = '\x1b[90m', '\x1b[37m', '\x1b[97m', '\x1b[93m', '\x1b[91m', '\x1b[0m'
 TINT = {'claude': '\x1b[95m', 'codex': '\x1b[92m', 'dots': '\x1b[96m'}
+
+
+def group_note(who, item):
+    """What an assistant is told about a message that went to everybody."""
+    group, lead = item.get('group') or [], item.get('lead')
+    if lead not in NAMES or (len(group) < 2 and not item.get('over')): return ''
+    if lead == who:
+        s = '\n\n(Added by the message box, not by the owner: this went to everybody and you are the lead. If it asks for work, only you do it; the others were told to leave it to you. Claim it in Handoff/Active work.md first. You may hand a part to another assistant with a line in Handoff/Messages.md.'
+        if item.get('over'): s += f' {item["over"]} had it before you and stopped with an error, so look first at what is already done.'
+        return s + ')'
+    return (f'\n\n(Added by the message box, not by the owner: this went to everybody and {NAMES[lead]} is the lead. If it asks for work of any kind, {NAMES[lead]} does it: '
+            'use no tools, change nothing and make your whole reply the one word PASS. This goes before the rule about your first message. '
+            'Only if it is a question or asks what each of you thinks, answer it briefly, without changing anything.)')
 
 
 def now(): return datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
@@ -100,14 +118,38 @@ class Ask:
         try: self.state = json.loads((self.dir / 'state.json').read_text(encoding='utf-8'))
         except (OSError, ValueError): self.state = {}
         self.state.setdefault('asks', [])
+        try: self.log = json.loads((self.dir / 'log.json').read_text(encoding='utf-8'))
+        except (OSError, ValueError): self.log = []
+        self.item, self.entry = {}, None
         self.live = False          # nothing said in this window yet: the next message starts a fresh chat
 
     # ---- what is kept
     def save(self):
         t = self.dir / 'state.tmp'; t.write_text(json.dumps(self.state, ensure_ascii=False, indent=1), encoding='utf-8'); os.replace(t, self.dir / 'state.json')
         flag = {'on': bool(self.proc), 'asking': bool(self.state['asks'])}
-        try: (WALL / f'ask-{self.who}.js').write_text(f'window.ASKING = window.ASKING || {{}}; window.ASKING.{self.who} = {json.dumps(flag)};', encoding='utf-8')
+        try: (PAGE / f'ask-{self.who}.js').write_text(f'window.ASKING = window.ASKING || {{}}; window.ASKING.{self.who} = {json.dumps(flag)};', encoding='utf-8')
         except OSError: pass
+
+    def note(self, who, text, kind=''):
+        """One line of the conversation for the page: who said it, when, word for word."""
+        e = {'s': int(time.time()), 'w': who, 'x': text[:12000], 'k': kind}; self.log.append(e); self.keep(); return e
+    def keep(self):
+        del self.log[:-60]; s = json.dumps(self.log)
+        for p, x in ((self.dir / 'log.json', s), (PAGE / f'ask-log-{self.who}.js', f'window.ASKLOG = window.ASKLOG || {{}}; window.ASKLOG.{self.who} = {s};')):
+            try: p.write_text(x, encoding='utf-8')
+            except OSError: pass
+    def passed(self, text): return self.item.get('lead') not in (None, self.who) and bool(re.fullmatch(r'\W*PASS\W*', text))
+    def hand_over(self):
+        """The lead could not do it: the next one of the group gets the message as the new lead."""
+        i = self.item; rest = [x for x in i.get('group') or [] if x != self.who and x in NAMES]
+        if i.get('lead') != self.who or not rest: return ''
+        n = rest[0]; box = ROOT / n / 'in'; box.mkdir(parents=True, exist_ok=True); f = box / f'{time.time_ns():020d}'
+        new = {'text': i['text'], 'kind': 'message', 'group': rest, 'lead': n, 'over': self.name}
+        if n != 'dots' and self.who != 'dots': new['dir'] = self.state.get('dir')
+        f.with_suffix('.tmp').write_text(json.dumps(new), encoding='utf-8'); os.replace(f.with_suffix('.tmp'), f.with_suffix('.json'))
+        if not os.environ.get('VAULT_ASK_DIR'):
+            subprocess.Popen(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', str(WALL / 'chat/cmd-host.ps1'), '-Tool', 'ask' + n, '-Quiet'], creationflags=0x08000000)
+        return f' {NAMES[n]} takes it over.'
 
     # ---- the screen
     def width(self): return max(24, shutil.get_terminal_size((60, 20)).columns - 2)
@@ -142,7 +184,7 @@ class Ask:
         return c + (['resume', session, '-'] if session else ['-'])
 
     def start(self, item):
-        text = item['text']; kind = item.get('kind', 'message')
+        text = item['text']; kind = item.get('kind', 'message'); self.item = item
         folder = item.get('dir') or self.state.get('dir') or str(HOME)
         if kind == 'answer':
             a = next((x for x in self.state['asks'] if x['q'] == item.get('q')), None)
@@ -156,11 +198,12 @@ class Ask:
             elif item.get('new') or not self.live or folder != self.state.get('dir'): self.state['session'] = None
         if not os.path.isdir(folder): folder = str(HOME)
         self.live = True; self.state['dir'] = folder
-        self.say('You', shown, BOLD, datetime.datetime.now().strftime('%H:%M'))
+        self.say('You', shown, BOLD, datetime.datetime.now().strftime('%H:%M')); self.entry = self.note('you', shown, 'all' if item.get('lead') else '')
+        text += group_note(self.who, item)
         cmd = self.command(self.state.get('session'))
         if not cmd: self.save(); return self.say(self.name, f'The {self.tool} command is not installed on this PC.', RED)
         env = {k: v for k, v in os.environ.items() if k not in ('CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_SSE_PORT', 'CLAUDE_CODE_CHILD_SESSION')}
-        self.parse, self.began, self.stopped, self.first = Parser(self.tool), time.time(), False, None
+        self.parse, self.began, self.stopped, self.first = Parser(self.tool), time.time(), False, None; self.early = None
         try: self.proc = subprocess.Popen(cmd, cwd=folder, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=0x08000000)
         except OSError as e: self.proc = None; self.save(); return self.say(self.name, f'Could not start: {e}', RED)
         threading.Thread(target=self.pump, args=(self.proc, text), daemon=True).start()
@@ -181,18 +224,23 @@ class Ask:
         P, code = self.parse, self.proc.returncode; self.proc = None
         took = int(time.time() - self.began); side = f'{took // 60}:{took % 60:02d}'
         if P.session: self.state['session'] = P.session
-        if self.stopped: self.say(self.name, 'Stopped.', GREY, side); self.save(); return
+        if self.stopped: self.say(self.name, 'Stopped.', GREY, side); self.note(self.name, 'Stopped.', 'last'); self.save(); return
+        if P.said and not P.error and self.passed(P.said[-1]):
+            self.say(self.name, f'Left this to {NAMES[self.item["lead"]]}.', GREY, side); self.log = [e for e in self.log if e is not self.entry and e is not self.early]; self.keep(); self.save(); return
         if P.error or (code and not P.done) or not P.said:
             if not P.said: self.state['session'] = None      # nothing to carry on: the next message starts afresh
             why = one_line(P.error or err or 'It ended without an answer.')[:400]
-            self.say(self.name, why, RED, side); self.notes.add('Messages.md', f'- {now()} {self.name} to Owner: I could not finish this: {why[:200]}'); self.save(); return
+            why = f'I could not finish this: {why[:200].rstrip(".")}.' + self.hand_over()
+            self.say(self.name, why, RED, side); self.note(self.name, why, 'last'); self.notes.add('Messages.md', f'- {now()} {self.name} to Owner: {why}'); self.save(); return
         text, q = split_ask(P.said[-1])
         if len(P.said) > 1 and text: self.say(self.name, text, TINT[self.who], 'done \u00b7 ' + side)
+        if len(P.said) == 1 and self.early: self.early['k'] = 'last'; self.keep()
+        elif text: self.note(self.name, text, 'last')
         if text or not q: self.notes.add('Messages.md', f'- {now()} {self.name} to Owner: ' + textwrap.shorten(one_line(text), 500, placeholder=' ...'))
         if q:
             q = textwrap.shorten(q, 160, placeholder=' ...'); line = f'- {now()} {self.name}, needs you: {q}'
             if self.notes.add('In plain words.md', line): self.state['asks'].append({'q': q, 'line': line, 'session': self.state.get('session'), 'dir': self.state['dir']})
-            self.say('Needs you', q, GOLD, 'answer here or at the bell')
+            self.note(self.name, q, 'ask'); self.say('Needs you', q, GOLD, 'answer here or at the bell')
         self.save()
 
     def settle(self, a): self.state['asks'].remove(a); self.drops.append(a['line'])
@@ -230,7 +278,9 @@ class Ask:
             except queue.Empty: break
             if kind == 'end': self.finish(x); break
             t = self.parse.feed(x)
-            if t and self.first is None: self.first = t; s = split_ask(t)[0]; self.say(self.name, s, TINT[self.who], datetime.datetime.now().strftime('%H:%M')) if s else None
+            if t and self.first is None and not self.passed(t):
+                self.first = t; s = split_ask(t)[0]
+                if s: self.say(self.name, s, TINT[self.who], datetime.datetime.now().strftime('%H:%M')); self.early = self.note(self.name, s, 'first')
         if not self.proc and self.todo: self.start(self.todo.pop(0))
         if self.drops: self.drops = [l for l in self.drops if not self.notes.drop('In plain words.md', l)]
         return bool(self.proc or self.todo or self.drops)

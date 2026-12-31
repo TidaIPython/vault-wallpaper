@@ -9,9 +9,13 @@
 # chat\cmd-host.ps1), in the vault the wallpaper shows. "@claude /new ..." starts that chat afresh, "@claude /stop" ends its
 # work. An assistant that works online is not on this PC: for it the line in the note is all this PC can do. Only what is typed here opens a
 # chat, never a line in a note, because every assistant can write there. A message to one of them goes to this vault's note only.
+# The tab picked in the Handoff panel (handTab in page-data.js) says who gets it (owner, 2026-12-31): an assistant's own tab
+# sends to that one, every other tab to everybody. A message to everybody names one lead, who does any work it asks for, so
+# that they do not all do it: the one named with an @, else the next in turn who is not out of usage and not at work. The
+# line in the notes ends with "[lead: Claude]" for the assistants this script cannot open.
 param([int]$X = 4000, [int]$Y = 4000, [int]$W = 900, [int]$H = 140, [int]$Light = 0,   # the inside of the bubble, in ten-thousandths of the screen
       [string]$Q = '',   # the mark of a "needs you" line: what is typed is the answer to it, and goes only to who asked
-      [string]$Text = '', [string[]]$To = @())   # for testing: write this without a field; other folders
+      [string]$Text = '', [string]$Tab = '', [string[]]$To = @())   # for testing: write this without a field; other folders
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -61,8 +65,9 @@ function Split-Message([string]$t) {      # -> to: names, text, bad: a name nobo
     $to = @(); $bad = ''; $rest = $t
     while ($rest -match '^@([A-Za-z]+)[,:]?(\s+(and|&)(?=\s+@))?(\s+|$)') { $n = $Matches[1].ToLower(); $rest = $rest.Substring($Matches[0].Length); if ($people[$n]) { $to += $people[$n] } else { $bad = $n; break } }
     if (-not $bad) { foreach ($m in [regex]::Matches($rest, '(?<!\S)@([A-Za-z]+)\b')) { $n = $people[$m.Groups[1].Value.ToLower()]; if ($n) { $to += $n } } }
-    if (-not $to.Count -or $to -contains 'All') { $to = @('All') }
-    return @{ to = @($to | Select-Object -Unique); text = $rest.Trim(); bad = $bad }
+    $named = @($to | Where-Object { $_ -ne 'All' } | Select-Object -Unique); $to = @('All')
+    if ($script:only) { $to = @($script:only); if ($t -match '^@' -and $named.Count) { $to = $named } }
+    return @{ to = $to; named = $named; text = $rest.Trim(); bad = $bad }
 }
 # The vault the page shows: its number in vaults.json (0 = this one) and its folder
 function Get-Shown {
@@ -72,6 +77,24 @@ function Get-Shown {
     $dots = @($v | Where-Object { (Split-Path -Leaf $_) -eq 'Dots' })[0]
     return @{ n = $n; path = $v[$n]; dots = $dots }
 }
+# Who is out of usage (usage-data.js). Dots runs on Codex, so it shares Codex's limit.
+function Test-Out([string]$name) {
+    try { $u = [System.IO.File]::ReadAllText((Join-Path $here 'usage-data.js'), $utf8) } catch { return $false }
+    return $u -match ('"name":\s*"' + $(if ($name -eq 'Claude') { 'Claude( Code)?' } elseif ($name -eq 'Dots') { '(Codex|Dots)' } else { $name }) + '"')
+}
+function Get-Group($named) {      # who gets a message to everybody, the lead first
+    $can = @($chats | Where-Object { -not (Test-Out $_) }); if (-not $can.Count) { $can = @($chats) }
+    $lead = @($named | Where-Object { $can -contains $_ })[0]; $lf = Join-Path $askRoot 'lead.txt'
+    if (-not $lead) {
+        $last = ''; try { $last = [System.IO.File]::ReadAllText($lf).Trim() } catch { }
+        $i = [Array]::IndexOf($chats, $last); $turn = @(1..$chats.Count | ForEach-Object { $chats[($i + $_) % $chats.Count] } | Where-Object { $can -contains $_ })
+        $free = @($turn | Where-Object { $a = ''; try { $a = [System.IO.File]::ReadAllText((Join-Path $here ('ask-' + $_.ToLower() + '.js'))) } catch { }; $a -notmatch '"on":\s*true' })
+        $lead = @($free + $turn)[0]
+        try { [void][System.IO.Directory]::CreateDirectory($askRoot); [System.IO.File]::WriteAllText($lf, $lead) } catch { }
+    }
+    return @(@($lead) + @($can | Where-Object { $_ -ne $lead }))
+}
+$script:only = $null; if ($Tab) { $script:only = $people[$Tab.ToLower()] } else { try { if ((Get-Content -LiteralPath (Join-Path $here 'page-data.js') -Raw) -match '"handTab":"([a-z]+)"') { $script:only = $people[$Matches[1]] } } catch { } }
 function Open-Ask([string]$name, [hashtable]$item) {      # into that chat's inbox, and its window to the front
     $id = $name.ToLower(); $in = Join-Path $askRoot "$id\in"; [void][System.IO.Directory]::CreateDirectory($in); $at = Get-Shown
     $item.dir = $(if ($id -eq 'dots' -and $at.dots) { $at.dots } else { $at.path })
@@ -95,13 +118,14 @@ function Send([string]$t) {
         if ($m.bad) { $script:warn = "Nobody is called @$($m.bad). Try @claude, @codex, @dots, @duet or @all"; return $null }
         if (-not $m.text) { $script:warn = 'Write the message after the name'; return $null }
         $who = $(if ($m.to -contains 'All') { $chats } else { @($m.to | Where-Object { $chats -contains $_ }) })
-        if ($m.text -match '^/(stop|new)$') { foreach ($w in $who) { Open-Ask $w @{ text = $m.text; kind = 'message' } }; return @(1, 1) }      # a command, not a message
-        $say = $m.text -replace '^/new\s+', ''
+        if ($m.text -match '^/(stop|new)$') { if ($m.named.Count) { $who = @($m.named | Where-Object { $chats -contains $_ }) }; foreach ($w in $who) { Open-Ask $w @{ text = $m.text; kind = 'message' } }; return @(1, 1) }      # a command, not a message
+        $say = $m.text -replace '^/new\s+', ''; $group = @()
+        if ($m.to -contains 'All') { $group = @(Get-Group $m.named); $who = $group; $say += " [lead: $($group[0])]" }
     }
     $line = '- ' + (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) + $(if ($script:asks) { ' Owner to ' + $script:asks[0] + ': Answer to "' + $script:asks[1] + '": ' + $t } else { ' Owner to ' + ($m.to -join ', ') + ': ' + $say })
     $files = $(if ($script:asks) { @($script:askFiles) } elseif ($m.to -contains 'All') { @(Get-Files) } else { @(@(Get-Files)[0]) }); $ok = 0; foreach ($f in $files) { if (Add-Line $f $line) { $ok++ } }
     if ($script:asks) { if (Test-Asked $script:asks[0] $script:asks[1]) { Open-Ask $script:asks[0] @{ text = $t; kind = 'answer'; q = $script:asks[1] } } }
-    else { foreach ($w in $who) { Open-Ask $w @{ text = $m.text; kind = 'message' } } }
+    else { foreach ($w in $who) { $it = @{ text = $m.text; kind = 'message' }; if ($group.Count) { $it.group = @($group | ForEach-Object { $_.ToLower() }); $it.lead = $group[0].ToLower() }; Open-Ask $w $it } }
     return @($ok, $files.Count)
 }
 if ($Text) { $r = Send $Text; if ($script:warn) { $script:warn; exit 1 }; "written to $($r[0]) of $($r[1])"; exit 0 }
@@ -152,7 +176,7 @@ $f.add_KeyDown({ param($s, $e)
         if (-not $t.Text.Trim()) { $f.Close(); return }
         $r = Send $t.Text
         if ($script:warn) { $script:kept = $t.Text; $script:busy = $true; $t.ReadOnly = $true; $t.BackColor = $bg; $t.ForeColor = $bad; $t.Text = $script:warn; $again.Start(); return }      # the words come back in a moment
-        if ($r[1] -gt 0 -and $r[0] -eq $r[1]) { Tell 'Sent' $ok 900 }
+        if ($r[1] -gt 0 -and $r[0] -eq $r[1]) { Tell $(if ($script:only) { "Sent to $($script:only)" } else { 'Sent to everyone' }) $ok 900 }
         elseif ($r[0] -gt 0) { Tell "Sent, but missed $($r[1] - $r[0]) of $($r[1]) vaults" $bad 4000 }
         else { $t.ForeColor = $bad }      # not written: the words stay, Enter tries again
     }
