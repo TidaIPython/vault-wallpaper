@@ -2066,7 +2066,7 @@
       items = items.filter(function (m) {
         if (m.late && !handFull) return false;      // Short: "what I will do" goes once the answer is there
         if (!T) return true;
-        return m.n === "You" ? m.on[T.id] || m.to.split(/,|&| and /).some(function (t) { return T.re.test(t.trim()); }) || /^all$/i.test(m.to) && ASKED.indexOf(T.id) < 0 : T.re.test(m.n);
+        return m.n === "You" ? m.on[T.id] || m.to.split(/,|&| and /).some(function (t) { return T.re.test(t.trim()); }) || /^all$/i.test(m.to) : T.re.test(m.n);
       }).sort(by);
       items = first(items, function (m) { return m.k === "ask" ? m.n + clean(m.x).toLowerCase() : ""; });
       if (!items.length) add(lines, "div", "none", T ? "Nothing between you and " + T.name + " yet" : "No messages yet");
