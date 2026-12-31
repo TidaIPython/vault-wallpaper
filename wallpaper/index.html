@@ -182,6 +182,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $("c"), ctx = canvas.getContext("2d");
   var W = 0, H = 0, dpr = 1;
+  var SIZE_MIN = 400, SIZE_MAX = 40000;                 // bytes: notes at or under 400 B get the smallest dot, 40 KB and over the largest
   var nodes = [], main = [], loose = [], orbits = [], links = [], byId = {}, sig = "", hub = null, maxDeg = 1, recent = [];
   var session = null, liveData = null, liveStamp = "", replaySeq = [], replayStart = 0;
   var hl = {}, est = {}, chats = [], infoKey = "", chatKey = "", lastCur = {};
@@ -245,6 +246,9 @@
     nodes.forEach(function (n, idx) { n.comp = root(idx); size[n.comp] = (size[n.comp] || 0) + 1; });
     Object.keys(size).forEach(function (k) { if (best < 0 || size[k] > size[best]) best = +k; });
     main = []; loose = []; maxDeg = 1; hub = null;
+    // A note's dot is as large as the note: log of its size in bytes, from SIZE_MIN (and smaller: the smallest dot)
+    // to SIZE_MAX (and larger: the largest dot), so a long note stands out and a stub stays small (owner, 2026-12-31).
+    nodes.forEach(function (n) { n.su = n.size > 0 ? Math.max(0, Math.min(1, Math.log(n.size / SIZE_MIN) / Math.log(SIZE_MAX / SIZE_MIN))) : -1; });
     nodes.forEach(function (n) {
       n.loose = n.comp !== best;
       if (n.deg > maxDeg) maxDeg = n.deg;
@@ -931,7 +935,7 @@
     for (i = 0; i < nodes.length; i++) {
       n = nodes[i]; p = pt(n.x, n.y, n.z);
       n.sx = p[0]; n.sy = p[1]; n.zc = p[2]; n.ss = p[3] / proj.s0; n.df = Math.max(0, Math.min(1, (p[2] + Rm) / (2 * Rm)));
-      n.r = (2.1 + 8.5 * Math.sqrt(n.w !== undefined ? n.w : n.deg / maxDeg)) * n.ss * zoom * grow;
+      n.r = (2.1 + 8.5 * (n.w !== undefined ? Math.sqrt(n.w) : n.su >= 0 ? n.su : Math.sqrt(n.deg / maxDeg))) * n.ss * zoom * grow;
     }
     for (var key in cores) { var k = cores[key]; p = pt(k.x, k.y, k.z); k.sx = p[0]; k.sy = p[1]; k.zc = p[2]; k.r = Math.max(7, 10.5 * p[3] / proj.s0 * zoom * grow); }
   }
