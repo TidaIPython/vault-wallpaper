@@ -10,6 +10,10 @@
 #   that assistant's tab. No assistant spends anything on that.
 # - A message to everybody names one lead (chosen by owner-message.ps1). Only the lead does work it asks for; the others
 #   answer questions, or say PASS, which is not shown. If the lead ends with an error, the next one takes over.
+# - Messages sent while it works are not kept waiting: Claude Code gets each at once and reads it between
+#   two steps. Codex cannot be spoken to while it works: it gets all that came meanwhile together, right after. What waits is
+#   kept in state.json, so a closed window loses nothing.
+# - A newer version of this file is taken over by itself as soon as the chat is at rest; the chat goes on.
 # Everything is kept in %LOCALAPPDATA%\VaultWallpaper\ask\<name>. It opens no port. Use: python ask.py claude
 import datetime, json, os, queue, re, shutil, subprocess, sys, textwrap, threading, time
 from pathlib import Path
@@ -25,6 +29,8 @@ RULES = ('The owner wrote this in the message box on the wallpaper. They see onl
          'So before anything else, before any tool, write one or two plain sentences: what you understood and what you will do. '
          'Then work without commentary. End with a short final answer in everyday words. '
          'It is copied into the Handoff messages for you, so do not add a line to Owner yourself. '
+         'The owner may send more messages while you work; they reach you between two steps. Say in one sentence that you have it, go on, '
+         'and let your final answer cover every message. A later message can correct an earlier one. '
          'If you cannot go on without the owner, for an approval or an answer, make the very last line of your final message start with NEEDS YOU: '
          'followed by one short question, under 110 characters, that can be answered in a few words. It rings the bell on the wallpaper, '
          'and the answer comes back to you in this same chat.')
@@ -58,7 +64,9 @@ def one_line(s): return re.sub(r'\s+', ' ', s).strip()
 
 class Parser:
     """Turns the tool's event lines into: the chat's id, what the assistant said, an error."""
-    def __init__(self, tool): self.tool, self.session, self.said, self.error, self.done = tool, None, [], None, False
+    def __init__(self, tool):
+        self.tool, self.session, self.said, self.error, self.done = tool, None, [], None, False
+        self.read, self.ended = 0, False      # how many of our messages it has taken in; the turn has just ended
 
     def feed(self, line):
         """Returns the text when this line is something the assistant said."""
@@ -67,8 +75,9 @@ class Parser:
         if not isinstance(o, dict): return None
         if self.tool == 'claude':
             if o.get('session_id'): self.session = o['session_id']
+            if o.get('type') == 'user' and o.get('isReplay'): self.read += 1
             if o.get('type') == 'result':
-                self.done = True
+                self.done = self.ended = True
                 self.error = str(o.get('result') or o.get('subtype') or 'It stopped with an error.') if o.get('is_error') else None
             if o.get('type') != 'assistant' or o.get('parent_tool_use_id'): return None      # a helper's words are not its own
             c = (o.get('message') or {}).get('content')
@@ -128,15 +137,23 @@ class Ask:
         try: self.log = json.loads((self.dir / 'log.json').read_text(encoding='utf-8'))
         except (OSError, ValueError): self.log = []
         self.item, self.entry = {}, None
-        self.live = False          # nothing said in this window yet: the next message starts a fresh chat
+        self.todo = [i for i in self.state.pop('todo', []) if isinstance(i, dict) and i.get('text')]; self.sent, self.answered = [], False
+        self.live = bool(self.state.pop('carry', False) or self.todo) and bool(self.state.get('session'))
+        # live False: nothing said in this window yet: the next message starts a fresh chat
 
     # ---- what is kept
     def save(self):
+        self.state['todo'] = self.todo + self.sent[max(1, self.parse.read if self.parse else 1):]      # also what was handed over but not read yet
         t = self.dir / 'state.tmp'; t.write_text(json.dumps(self.state, ensure_ascii=False, indent=1), encoding='utf-8'); os.replace(t, self.dir / 'state.json')
         flag = {'on': bool(self.proc), 'asking': bool(self.state['asks'])}
         try: (PAGE / f'ask-{self.who}.js').write_text(f'window.ASKING = window.ASKING || {{}}; window.ASKING.{self.who} = {json.dumps(flag)};', encoding='utf-8')
         except OSError: pass
 
+    def heard(self, item):
+        """The owner's words, on the screen and in the log, once, as soon as they are here."""
+        if item.get('id'): return
+        self.say('You', item['text'], BOLD, datetime.datetime.now().strftime('%H:%M')); item['id'] = time.time_ns()
+        self.note('you', item['text'], 'all' if item.get('lead') else '')['id'] = item['id']; self.keep()
     def note(self, who, text, kind=''):
         """One line of the conversation for the page: who said it, when, word for word."""
         e = {'s': int(time.time()), 'w': who, 'x': text[:12000], 'k': kind}; self.log.append(e); self.keep(); return e
@@ -184,7 +201,7 @@ class Ask:
             exe = shutil.which('claude')
             if not exe: return None
             real = Path(exe).parent / 'node_modules/@anthropic-ai/claude-code/bin/claude.exe'
-            return [str(real if real.exists() else exe), '-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'auto', '--append-system-prompt', RULES] + (['--resume', session] if session else [])
+            return [str(real if real.exists() else exe), '-p', '--input-format', 'stream-json', '--replay-user-messages', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'auto', '--append-system-prompt', RULES] + (['--resume', session] if session else [])
         exe = shutil.which('codex')
         if not exe: return None
         c = [exe, 'exec', '--json', '--skip-git-repo-check', '-c', 'developer_instructions=' + RULES]
@@ -195,32 +212,56 @@ class Ask:
         folder = item.get('dir') or self.state.get('dir') or str(HOME)
         if kind == 'answer':
             a = next((x for x in self.state['asks'] if x['q'] == item.get('q')), None)
-            if a: self.state['session'], folder = a['session'], a['dir']; self.settle(a)
-            shown, text = text, f'Answer to your question "{item.get("q")}": {text}'
+            if a: self.state['session'], folder = a['session'], a['dir']
         else:
-            shown = text
-            if kind == 'typed':
-                folder = self.state.get('dir') or folder
-                for a in [x for x in self.state['asks'] if x['session'] == self.state.get('session')]: self.settle(a)
+            if kind == 'typed': folder = self.state.get('dir') or folder
             elif item.get('new') or not self.live or folder != self.state.get('dir'): self.state['session'] = None
         if not os.path.isdir(folder): folder = str(HOME)
         self.live = True; self.state['dir'] = folder
-        self.say('You', shown, BOLD, datetime.datetime.now().strftime('%H:%M')); self.entry = self.note('you', shown, 'all' if item.get('lead') else '')
-        text += project_note(item) + group_note(self.who, item)
+        self.heard(item); self.entry = next((e for e in self.log if e.get('id') == item['id']), None); self.sent, self.answered = [item], False
+        text = self.words(item)
+        if self.tool == 'codex':      # all that waits and belongs to this chat goes along
+            more = []
+            while self.todo and self.fits(self.todo[0]): more.append(self.words(self.todo.pop(0)))
+            if more: text = 'The owner sent these messages one after the other. A later one can correct an earlier one; answer them all.\n\n' + '\n\n'.join(f'{k + 1}. {t}' for k, t in enumerate([text] + more))
         cmd = self.command(self.state.get('session'))
         if not cmd: self.save(); return self.say(self.name, f'The {self.tool} command is not installed on this PC.', RED)
         env = {k: v for k, v in os.environ.items() if k not in ('CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_SSE_PORT', 'CLAUDE_CODE_CHILD_SESSION')}
         self.parse, self.began, self.stopped, self.first = Parser(self.tool), time.time(), False, None; self.early = None
         try: self.proc = subprocess.Popen(cmd, cwd=folder, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=0x08000000)
         except OSError as e: self.proc = None; self.save(); return self.say(self.name, f'Could not start: {e}', RED)
-        threading.Thread(target=self.pump, args=(self.proc, text), daemon=True).start()
+        self.out = queue.Queue(); self.hand(text)
+        threading.Thread(target=self.feed, args=(self.proc, self.out), daemon=True).start()
+        if self.tool == 'codex': self.close()
+        threading.Thread(target=self.pump, args=(self.proc,), daemon=True).start()
         self.save()
 
-    def pump(self, p, text):
+    def words(self, item):
+        """What the assistant gets for a message; a question it answers is settled."""
+        text = item['text']; kind = item.get('kind', 'message')
+        for a in [x for x in self.state['asks'] if (x['q'] == item.get('q') if kind == 'answer' else kind == 'typed' and x['session'] == self.state.get('session'))]: self.settle(a)
+        if kind == 'answer': text = f'Answer to your question "{item.get("q")}": {text}'
+        return text + project_note(item) + group_note(self.who, item)
+
+    def fits(self, item):
+        """Does it belong to the chat that is at work now?"""
+        if item.get('new') or any(i.get('lead') not in (None, self.who) for i in (item, self.item)): return False
+        if item.get('kind') == 'answer': return any(x['q'] == item.get('q') and x['session'] == (self.parse and self.parse.session or self.state.get('session')) for x in self.state['asks'])
+        return item.get('kind') == 'typed' or not item.get('dir') or item['dir'] == self.state.get('dir') or not os.path.isdir(item['dir'])
+
+    def hand(self, text): self.out.put(text if self.tool == 'codex' else json.dumps({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'text', 'text': text}]}}) + '\n')
+    def close(self):
+        if self.out: self.out.put(None); self.out = None
+    def feed(self, p, out):
+        try:
+            for t in iter(out.get, None): p.stdin.write(t.encode('utf-8')); p.stdin.flush()
+        except OSError: pass
+        try: p.stdin.close()
+        except OSError: pass
+
+    def pump(self, p):
         err = []
         t = threading.Thread(target=lambda: err.extend(p.stderr.read().decode('utf-8', 'replace').splitlines()[-4:]), daemon=True); t.start()
-        try: p.stdin.write(text.encode('utf-8')); p.stdin.close()
-        except OSError: pass
         for l in p.stdout: self.events.put(('line', l.decode('utf-8', 'replace')))
         p.wait(); t.join(2); self.events.put(('end', ' '.join(err)))
 
@@ -228,20 +269,29 @@ class Ask:
         if self.proc: self.stopped = True; subprocess.run(['taskkill', '/PID', str(self.proc.pid), '/T', '/F'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
 
     def finish(self, err):
-        P, code = self.parse, self.proc.returncode; self.proc = None
+        P, code = self.parse, self.proc.returncode; self.proc = None; self.close()
+        left, self.sent = self.sent[max(1, P.read):], []
+        if not self.stopped: self.todo = left + self.todo      # handed over, but it ended before reading them
         took = int(time.time() - self.began); side = f'{took // 60}:{took % 60:02d}'
         if P.session: self.state['session'] = P.session
         if self.stopped: self.say(self.name, 'Stopped.', GREY, side); self.note(self.name, 'Stopped.', 'last'); self.save(); return
+        if self.answered and not P.said and not P.error: self.save(); return      # said already, when the turn ended
         if P.said and not P.error and self.passed(P.said[-1]):
             self.say(self.name, f'Left this to {NAMES[self.item["lead"]]}.', GREY, side); self.log = [e for e in self.log if e is not self.entry and e is not self.early]; self.keep(); self.save(); return
         if P.error or (code and not P.done) or not P.said:
-            if not P.said: self.state['session'] = None      # nothing to carry on: the next message starts afresh
+            if not P.said and not self.answered: self.state['session'] = None      # nothing to carry on: the next message starts afresh
             why = one_line(P.error or err or 'It ended without an answer.')[:400]
             why = f'I could not finish this: {why[:200].rstrip(".")}.' + self.hand_over()
             self.say(self.name, why, RED, side); self.note(self.name, why, 'last'); self.notes.add('Messages.md', f'- {now()} {self.name} to Owner: {why}'); self.save(); return
-        text, q = split_ask(P.said[-1])
-        if len(P.said) > 1 and text: self.say(self.name, text, TINT[self.who], 'done \u00b7 ' + side)
-        if len(P.said) == 1 and self.early: self.early['k'] = 'last'; self.keep()
+        self.reply(side)
+
+    def reply(self, side):
+        """The last thing said goes to the owner."""
+        P = self.parse; text, q = split_ask(P.said[-1]); self.answered = True
+        if P.session: self.state['session'] = P.session
+        same = bool(self.early) and self.early['x'] == text      # shown already as the first thing said
+        if text and not same: self.say(self.name, text, TINT[self.who], 'done \u00b7 ' + side)
+        if same: self.early['k'] = 'last'; self.keep()
         elif text: self.note(self.name, text, 'last')
         if text or not q: self.notes.add('Messages.md', f'- {now()} {self.name} to Owner: ' + textwrap.shorten(one_line(text), 500, placeholder=' ...'))
         if q:
@@ -257,10 +307,10 @@ class Ask:
     # ---- the loop
     def take(self, item):
         t = item['text'].strip()
-        if t == '/stop': self.todo.clear(); self.stop(); return
+        if t == '/stop': self.todo.clear(); self.stop(); self.save(); return
         if t == '/new' or t.startswith('/new '): item['new'] = True; item['kind'] = 'message'; item['dir'] = item.get('dir') or self.state.get('dir'); t = t[4:].strip()
         item['text'] = t
-        if t: self.todo.append(item)
+        if t: self.heard(item); self.todo.append(item); self.save()
         elif item.get('new'): self.live = False; self.say('New chat', 'The next message starts afresh.', GREY)
 
     def poll(self):
@@ -286,10 +336,17 @@ class Ask:
             try: kind, x = self.events.get_nowait()
             except queue.Empty: break
             if kind == 'end': self.finish(x); break
-            t = self.parse.feed(x)
+            P = self.parse; was = P.read; t = P.feed(x)
+            if P.read > max(was, 1): self.first = self.early = None; self.save()      # it has read another message: what it says next is shown too
             if t and self.first is None and not self.passed(t):
                 self.first = t; s = split_ask(t)[0]
                 if s: self.say(self.name, s, TINT[self.who], datetime.datetime.now().strftime('%H:%M')); self.early = self.note(self.name, s, 'first')
+            if P.ended:      # a turn is over: its answer goes out now, also when there is more to come
+                P.ended = False
+                if P.said and not P.error and not self.passed(P.said[-1]): took = int(time.time() - self.began); self.reply(f'{took // 60}:{took % 60:02d}'); P.said.clear(); self.first = self.early = None
+                if P.read >= len(self.sent) and not (self.todo and self.fits(self.todo[0])): self.close()
+        while self.proc and self.tool == 'claude' and self.out and self.todo and self.fits(self.todo[0]):
+            i = self.todo.pop(0); self.sent.append(i); self.hand(self.words(i)); self.save()
         if not self.proc and self.todo: self.start(self.todo.pop(0))
         if self.drops: self.drops = [l for l in self.drops if not self.notes.drop('In plain words.md', l)]
         return bool(self.proc or self.todo or self.drops)
@@ -311,8 +368,8 @@ def main():
         z = shutil.get_terminal_size().columns
         if z != size or not since: size, since = z, time.time()
         time.sleep(0.05)
-    a.save(); a.poll()
-    if not a.todo:      # opened from the bell or the list: the chat it had goes on
+    mine = Path(__file__).stat().st_mtime; a.save(); a.poll()
+    if not a.todo and not a.live:      # opened from the bell or the list: the chat it had goes on
         a.live = bool(a.state.get('session'))
         for x in a.state['asks']: a.say('Needs you', x['q'], GOLD, 'type your answer')
         if a.state['asks']: a.state['session'], a.state['dir'] = a.state['asks'][-1]['session'], a.state['asks'][-1]['dir']
@@ -323,6 +380,11 @@ def main():
             if c in '\x00\xe0': msvcrt.getwch(); continue
             a.key(c)
         a.status(); time.sleep(0.04)
+        if not (a.proc or a.todo or a.drops or a.typed) and Path(__file__).stat().st_mtime != mine:
+            mine = Path(__file__).stat().st_mtime; time.sleep(1)
+            try: compile(Path(__file__).read_text(encoding='utf-8'), __file__, 'exec')
+            except (OSError, SyntaxError, ValueError): continue      # half written or broken: this version goes on
+            a.state['carry'] = a.live; a.save(); a.clear(); raise SystemExit(subprocess.call([sys.executable, __file__, who]))
 
 
 if __name__ == '__main__': main()
