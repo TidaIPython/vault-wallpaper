@@ -1824,7 +1824,7 @@
   var handKey = "";
   function setHand() {
     var H = window.HANDOFF || {}, L = vaultList(), names = vaultSel === "all" ? L.map(function (v) { return v.name; }) : [(L[+vaultSel] || L[0]).name];
-    var key = JSON.stringify(names.map(function (n) { return H[n] || null; })) + names.join("|"); if (key === handKey) return; handKey = key;
+    var key = JSON.stringify(names.map(function (n) { return H[n] || null; })) + names.join("|") + JSON.stringify(window.USAGE || []); if (key === handKey) return; handKey = key;
     var box = $("hand"), lines = $("handLines"), any = names.some(function (n) { return H[n]; });
     if (!any) { box.style.display = "none"; return; }
     lines.textContent = ""; $("handHead").textContent = "Handoff" + (names.length > 1 ? " \u00B7 all vaults" : " \u00B7 " + names[0]);
@@ -1835,6 +1835,12 @@
       return best;
     }
     var count = 0;
+    // who is out of usage (usage.py), so nobody waits for them
+    (Array.isArray(window.USAGE) ? window.USAGE : []).forEach(function (u) {
+      var d = document.createElement("div"), b = document.createElement("b"), t = /(\d\d):(\d\d)$/.exec(u.back || "");
+      d.className = "a"; b.className = who(u.name); b.textContent = u.name; d.appendChild(b);
+      d.appendChild(document.createTextNode("out of usage" + (t ? ", back " + ((+t[1] + 11) % 12 + 1) + ":" + t[2] + (+t[1] < 12 ? " AM" : " PM") : ""))); lines.appendChild(d); count++;
+    });
     names.forEach(function (n) {
       var h = H[n]; if (!h) return;
       (h.active || []).forEach(function (r) { var d = document.createElement("div"); d.className = "a"; var b = document.createElement("b"); b.className = who(r[0]); b.textContent = r[0]; d.appendChild(b); d.appendChild(document.createTextNode([r[1], r[2], r[3]].filter(Boolean).join(" \u00B7 ") + (names.length > 1 ? " (" + n + ")" : ""))); lines.appendChild(d); count++; });
@@ -1853,6 +1859,7 @@
     box.style.display = "block";
   }
   setInterval(function () {
+    var us = document.createElement("script"); us.src = "usage-data.js?t=" + Date.now(); us.onload = us.onerror = function () { us.remove(); }; document.head.appendChild(us);
     var s = document.createElement("script"); s.src = "handoff-data.js?t=" + Date.now();
     s.onload = function () { s.remove(); setHand(); }; s.onerror = function () { s.remove(); };
     document.head.appendChild(s);

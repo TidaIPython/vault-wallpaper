@@ -26,6 +26,10 @@ Neither can see the other's chat. They talk only through the `Handoff/` folder, 
 - `Handoff/` holds only [[Active work]] and [[Messages]]. In both, add and remove only your own lines; never rewrite either file.
 - Any other note or folder: claim it first (below).
 
+## Who is out of usage
+
+`Handoff/Usage.md` in the main vault (the one with the wallpaper) says who is out; on the PC `usage.cmd` beside the wallpaper shows and sets it. Read it before you wait for another assistant or give it work. Never hold work for one that is out, or silent for 30 minutes: take over its part or park it, say so in Messages, and go on. Mark yourself out when you run low.
+
 ## Other vaults
 
 [[Vaults]] lists every vault and what belongs in it. When the owner gives you a task that belongs to another one, open that vault and work there, by its own rules, wherever your chat began. The steps are in that note.

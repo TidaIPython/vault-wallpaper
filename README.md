@@ -74,6 +74,8 @@ Click **Browsers** above the token rings to switch between **Claude** and **Code
 
 With `"in":"browser"` as well, a click opens the page in your default browser and no window is made here.
 
+**Who is out of usage (needs Python).** `usage.cmd` shows who can work, `usage out codex 06:45` and `usage back codex` set it, in `Handoff/Usage.md`. Claude Code and Codex are marked by themselves from 95% of a limit. The Handoff panel shows who is out.
+
 **A private GitHub copy (optional, needs Python).** `vault-sync.py` keeps the vaults and one private GitHub repository the same, both ways, so an online assistant can work on the notes. Make the private repository with one commit in it, sign in with `gh auth login`, and put `vault-sync.json` beside the script: `{"repo": "you/your-vaults", "assistant": "duet"}`. It starts by itself within a minute; an empty file `sync-off.txt` stops it. What is sent and what is never taken over is written at the top of the script. Notes the assistant changes light up in its colour; it can log what it reads in `activity/<id>/<day in UTC>.log`, one line each: `2026-01-31T11:20:05Z read Vault/Note.md`. A line like `2026-01-31T11:21:00Z doing answering mail` shows those words under its dot, for work outside the vaults.
 
 **Several vaults.** `Vaults.md` tells every chat what belongs where, so a task for another vault is done in that vault. After changing a `purpose` in `vaults.json`, run `vault-lists.ps1`.
