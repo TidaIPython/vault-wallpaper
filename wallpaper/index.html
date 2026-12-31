@@ -1946,14 +1946,14 @@
   // One message to every assistant. The wallpaper gets no keys from Lively, so the wheel helper lays a
   // text field without any frame exactly inside this bubble (owner-message.ps1), which writes the message to
   // Handoff/Messages.md in every vault. While it is there (message-data.js says so) the bubble keeps its place.
-  var sayTop = null, sayAt = 0, saySeen = false, sayRows = 1, SAY_ROW = 18;      // SAY_ROW: the height of a line, as in owner-message.ps1
-  // The field gets a line higher each time the words need one, and the bubble with it: the message box upwards over the
-  // lines above it, an answer (in the list) downwards.
+  var sayTop = null, sayAt = 0, saySeen = false, sayRows = 1, SAY_ROW = 18;      // SAY_ROW: the height of a line; owner-message.ps1 measures it and says so (SAYROW)
+  // The field gets a line higher each time the words need one, and the bubble with it: the message box upwards, for
+  // which the list above it gets shorter (sizeRight), an answer (in the list) downwards.
   function sayGrow(n) {
-    n = Math.max(1, Math.min(8, n || 1)); if (n === sayRows) return;
+    n = Math.max(1, Math.min(8, n || 1)); if (n === sayRows) return; if (window.SAYROW > 10 && window.SAYROW < 40) SAY_ROW = window.SAYROW;
     var more = (n - 1) * SAY_ROW, main = sayEl === $("handSay");
     if (main && sayTop !== null) sayTop -= (n - sayRows) * SAY_ROW;
-    sayRows = n; sayEl.style.height = more ? 32 + more + "px" : ""; sayEl.style.marginTop = more && main ? 8 - more + "px" : "";
+    sayRows = n; sayEl.style.height = more ? 32 + more + "px" : ""; if (main) sizeRight();
   }
   // The same field answers one question: a bubble under it, whose mark (q) tells the script which line it belongs to.
   var sayEl = $("handSay");
@@ -1975,7 +1975,7 @@
     s.onerror = function () { s.remove(); };
     s.onload = function () { s.remove(); if (sayTop === null) return; if (window.SAYING) { saySeen = true; sayGrow(window.SAYING); } else if (saySeen || Date.now() - sayAt > 6000) { sayEnd(); loadHand(); } };
     document.head.appendChild(s);
-  }, 200);
+  }, 60);
   function setHand() {
     if (sayTop !== null && sayEl !== $("handSay")) return;      // the answer is being typed: its bubble must stay
     var H = window.HANDOFF || {}, L = vaultList(), names = vaultSel === "all" || (L[+vaultSel] || L[0]).kind === "project" ? L.map(function (v) { return v.name; }) : [(L[+vaultSel] || L[0]).name], many = names.length > 1;

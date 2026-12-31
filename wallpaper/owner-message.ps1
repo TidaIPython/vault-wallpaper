@@ -154,7 +154,7 @@ public static class Front {
 '@
 [void][Front]::SetProcessDPIAware()
 $flag = Join-Path $here 'message-data.js'
-function Set-Flag([int]$on) { try { [System.IO.File]::WriteAllText($flag, "window.SAYING = $on;", $utf8) } catch { } }
+function Set-Flag([int]$on) { try { [System.IO.File]::WriteAllText($flag, "window.SAYROW = $(([double]$row / $k).ToString('0.###', [Globalization.CultureInfo]::InvariantCulture)); window.SAYING = $on;", $utf8) } catch { } }
 $scr = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $g = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero); $k = $g.DpiX / 96; $g.Dispose()
 # the page's own colours, so nothing of the field shows but its words
@@ -170,16 +170,19 @@ $t.BorderStyle = 'None'; $t.BackColor = $bg; $t.ForeColor = $fg; $t.MaxLength = 
 $start = $(if ($Project) { 'Show this project on the wallpaper: ' } else { '' }); if ($start) { $t.Text = $start }
 # The field grows with the words, a line at a time: upwards, as it lies at the foot of the panel; an answer downwards. The
 # page reads the number of lines from message-data.js and gives the bubble the same height (sayGrow in index.html).
-$row = [int](18 * $k); $base = $f.Bounds; $script:rows = 0
-$f.Controls.Add($t); $t.SetBounds(0, [int](($base.Height - $row) / 2), $base.Width, $row)
+# The height of a line is the font's own. The field needs a little more than its lines ($room): exactly as high as they are,
+# it showed one line fewer, and the words scrolled up out of sight.
+$row = [Math]::Max([int](18 * $k), $t.Font.Height); $room = [int](4 * $k); $base = $f.Bounds; $script:rows = 0
+$f.Controls.Add($t); $t.SetBounds(0, [int](($base.Height - $row) / 2), $base.Width, $row + $room)
 function Set-Rows {
     $n = [Math]::Max(1, [Math]::Min(8, $t.GetLineFromCharIndex($t.TextLength) + 1)); if ($n -eq $script:rows) { return }
     $first = $script:rows -eq 0; $script:rows = $n; $more = ($n - 1) * $row
-    $f.SetBounds($base.Left, $(if ($Q) { $base.Top } else { $base.Top - $more }), $base.Width, $base.Height + $more); $t.Height = $row * $n
-    if ($n -lt 8) { [void][Front]::SendMessage($t.Handle, 0xB6, [IntPtr]::Zero, [IntPtr](-20)) }      # the first lines had moved out of sight
+    $f.SetBounds($base.Left, $(if ($Q) { $base.Top } else { $base.Top - $more }), $base.Width, $base.Height + $more); $t.Height = $row * $n + $room
     if (-not $first) { Set-Flag $n }
 }
-$t.add_TextChanged({ Set-Rows })
+# While all the lines fit, the first one stays in sight. The field scrolls by itself after a change, so it is looked at then.
+function Set-Top { if ([int][Front]::SendMessage($t.Handle, 0xBA, [IntPtr]::Zero, [IntPtr]::Zero) -le 8 -and [int][Front]::SendMessage($t.Handle, 0xCE, [IntPtr]::Zero, [IntPtr]::Zero) -gt 0) { [void][Front]::SendMessage($t.Handle, 0xB6, [IntPtr]::Zero, [IntPtr](-20)) } }
+$t.add_TextChanged({ Set-Rows; Set-Top; if ($t.IsHandleCreated) { [void]$t.BeginInvoke([Action]{ Set-Top }) } })
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 900; $timer.add_Tick({ $timer.Stop(); $f.Close() })
 $script:busy = $false; $script:kept = ''
 $again = New-Object System.Windows.Forms.Timer; $again.Interval = 3000; $again.add_Tick({ $again.Stop(); $t.ReadOnly = $false; $t.BackColor = $bg; $t.ForeColor = $fg; $t.Text = $script:kept; $t.SelectionStart = $t.Text.Length; $script:busy = $false })
