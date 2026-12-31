@@ -51,6 +51,7 @@ public static class Wheel {
   // The wallpaper sends only an opaque key. Look up the recent page locally.
   public class Feed { public Session[] sessions {get;set;} }
   public class Session { public Page[] pages {get;set;} }
+  public class Helper { public string id {get;set;} public string tool {get;set;} public string url {get;set;} public string @in {get;set;} }
   public class Page { public string key {get;set;} public string url {get;set;} public long t {get;set;} }
   public static string PageForKey(string file, string key) {
     if (!Regex.IsMatch(key, @"\A[a-f0-9]{32}\z")) return null;
@@ -136,11 +137,26 @@ public static class Wheel {
     string script = Path.Combine(Path.GetDirectoryName(hostScript), "..", "new-vault.ps1"); if (!File.Exists(script)) return;
     try { var si = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + Path.GetFullPath(script) + "\""); si.UseShellExecute = false; si.CreateNoWindow = true; Process.Start(si); } catch { }
   }
+  // An assistant from assistants-data.js with "tool":"web" and "in":"browser" has no window here: its page opens in the
+  // default browser. True: that was done.
+  static bool InBrowser(string tool) {
+    try {
+      string raw = File.ReadAllText(Path.Combine(Path.GetDirectoryName(outFile),"assistants-data.js"));
+      int a = raw.IndexOf('['), b = raw.LastIndexOf(']'); if (a < 0 || b < a) return false;
+      foreach (Helper h in new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Helper[]>(raw.Substring(a, b-a+1))) {
+        if (h.id != tool || h.tool != "web" || h.@in != "browser") continue;
+        if (Regex.IsMatch(h.url ?? "", @"\Ahttps://(?:[a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,24}/[A-Za-z0-9_./~-]*\z")) Process.Start(new ProcessStartInfo(h.url) { UseShellExecute = true });
+        return true;
+      }
+    } catch { }
+    return false;
+  }
   static void OpenChat() {
     NewVault();
     if (!openAsked) return; openAsked = false;
     if ((DateTime.UtcNow - lastOpen).TotalSeconds < 3 || !File.Exists(hostScript)) return;
     lastOpen = DateTime.UtcNow;
+    if (InBrowser(openTool)) { openSession = ""; return; }
     try {
       string sid = openSession, tool = openTool; openSession = "";
       var si = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + hostScript + "\"" + (sid.Length == 36 ? " -Session " + sid : "") + " -Tool " + tool + " -VaultIndex " + openVault);

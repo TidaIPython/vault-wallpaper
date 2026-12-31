@@ -1,7 +1,7 @@
 # Makes a new Obsidian vault for the wallpaper's +: asks for its name and what it is for, copies the new-vault
 # template (an empty vault with short CLAUDE.md and AGENTS.md files for the assistants, a Handoff folder through which
-# Claude Code and Codex share the work, and a folder for each), lists it in vaults.json and opens it once in Obsidian
-# so Obsidian knows it. Started by wheel-helper.ps1 when the page asks; it can also be run by hand.
+# Claude Code and Codex share the work, and a folder for each), lists it in vaults.json and on Obsidian's own list
+# (register-vaults.ps1), and opens it if Obsidian knows it by then. Started by wheel-helper.ps1 when the page asks; it can also be run by hand.
 # Writes the new vault's folder, vaults.json and, through vault-lists.ps1, the list of vaults in each vault. Sends nothing anywhere.
 param([string]$Name = '', [string]$Purpose = '', [string]$Parent = '', [switch]$NoObsidian)   # all optional; for testing
 $ErrorActionPreference = 'Stop'
@@ -58,6 +58,8 @@ $list += [pscustomobject]@{ name = $Name; path = $dest; made = $date; purpose = 
 try { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'vault-lists.ps1') | Out-Null } catch { }
 # the graph data now, rather than at the next minute
 try { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'update-graph.ps1') } catch { }
-# Obsidian learns of a vault by opening it once
-if (-not $NoObsidian) { try { Start-Process ('obsidian://open?path=' + [uri]::EscapeDataString($dest)) } catch { } }
+# Obsidian opens only a vault that is on its list; asked for any other it shows an error. While it is running the list
+# cannot be changed, so then nothing is opened and the vault is added after Obsidian is next closed (register-vaults.ps1).
+$reg = ''; if (-not $NoObsidian) { try { $reg = "$(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'register-vaults.ps1'))" } catch { } }
+if ($reg -match '^(known|added)') { try { Start-Process ('obsidian://open?path=' + [uri]::EscapeDataString($dest)) } catch { } }
 "made $dest"

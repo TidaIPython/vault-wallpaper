@@ -8,7 +8,8 @@ Goes up: every file of the vaults except folders starting with a dot, _wallpaper
 and text that looks like it holds a key. Never pushes to a repository that is not private.
 Comes down: notes, pictures, clips and tables only. Instruction files (CLAUDE.md, AGENTS.md) and anything that could run
 stay as they are on this PC. Changed on both sides: this PC's version stays and the online one is put beside it.
-Activity: an online change lights its note on the wallpaper; reads come from activity/<assistant>/<day>.log.
+Activity: an online change lights its note on the wallpaper; reads, and what it does elsewhere, come from
+activity/<assistant>/<day>.log.
 """
 import ctypes, fnmatch, json, msvcrt, os, re, shutil, subprocess, sys, time
 from datetime import datetime, timezone, timedelta
@@ -21,12 +22,14 @@ REPO = os.path.join(BASE, 'repo'); LOG = os.path.join(BASE, 'sync.log'); STATE =
 OUT = os.path.join(HERE, 'assistant-activity-data.js')
 ME = 'vault-sync@localhost'
 ASK = 10            # seconds between looks at GitHub
+BUSY = 4            # the same while the assistant is at work: something came in during the last 10 minutes
 SEND = 60           # seconds between sending this PC's changes
 FRESH = 300         # an online change older than this is taken over but not shown as live
 MAX = 50 * 1024 * 1024
 DOWN = {'.md', '.txt', '.csv', '.canvas', '.json', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.webm', '.svg', '.pdf'}
 KEEP = {'claude.md', 'agents.md', 'claude.local.md', 'gemini.md'}
 SECRET = re.compile(rb'sk-ant-[A-Za-z0-9_-]{16}|sk-[A-Za-z0-9]{24}|gh[pousr]_[A-Za-z0-9]{24}|github_pat_[A-Za-z0-9_]{16}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30}|xox[bap]-[0-9A-Za-z-]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|_\|WARNING:-DO-NOT-SHARE|api/webhooks/\d{8,}/')
+DOING = re.compile(r'^\S+Z\s+doing\s+(\S.{0,79})')
 LINE = re.compile(r'^\S+Z\s+(read|write)\s+(.+?\.md)\s*$')
 
 
@@ -192,10 +195,12 @@ class Sync:
                     for l in git('show', '--format=', '--unified=0', h, '--', p).splitlines():
                         m = LINE.match(l[1:]) if l.startswith('+') and not l.startswith('+++') else None
                         if m and m[2].split('/')[0] in names and len(m[2]) < 300: ev.setdefault(m[2], m[1])
+                        m = DOING.match(l[1:]) if l.startswith('+') else None
+                        if m: ev[''.join(x for x in m[1] if x.isprintable()).strip()] = 'doing'
         if not ev: return
         old = [e for e in s.state.get('events', []) if now - e['t'] < 1800]; n = s.state.get('n', 0)
         for i, (p, k) in enumerate(ev.items()):
-            n += 1; old.append({'i': n, 't': int(now), 'k': k, 'v': p.split('/')[0], 'n': os.path.basename(p)[:-3]})
+            n += 1; old.append({'i': n, 't': int(now), 'k': k, 'v': '' if k == 'doing' else p.split('/')[0], 'n': p if k == 'doing' else os.path.basename(p)[:-3]})
         s.state.update(events=old[-60:], n=n); s.save()
 
     def save(s):
@@ -227,7 +232,8 @@ class Sync:
                 wait = ASK
             except Exception as e:
                 log('error:', type(e).__name__, e); wait = min(wait * 2, 300)      # offline or refused: ask less often
-            time.sleep(1 if due and wait == ASK else wait)
+            last = (s.state.get('events') or [{'t': 0}])[-1]['t']
+            time.sleep(1 if due and wait == ASK else BUSY if wait == ASK and time.time() - last < 600 else wait)
 
 
 if __name__ == '__main__':

@@ -149,3 +149,5 @@ if (Test-Path -LiteralPath $vaultsFile) {
 $vjson = (@{ home = $vaultName; list = @($others) } | ConvertTo-Json -Depth 6 -Compress)
 [System.IO.File]::WriteAllText($vaultsOut + '.tmp', 'window.VAULTS = ' + $vjson + ';', $utf8)
 Move-Item -LiteralPath ($vaultsOut + '.tmp') -Destination $vaultsOut -Force
+# New vaults go on Obsidian's list as soon as it is closed.
+try { [void](& (Join-Path $here 'register-vaults.ps1')) } catch { }
