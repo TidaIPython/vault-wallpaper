@@ -163,6 +163,16 @@
   #chat.docked #chatAdd { right: 0; top: -9px; }
   #chatTabs { pointer-events: auto; margin-bottom: 2px; } #chatTabs span { cursor: pointer; margin-right: 12px; color: #565b63; font-size: 10px; letter-spacing: .5px; text-transform: uppercase; }
   #chatTabs span.on { color: #a9aeb7; }
+  /* several chats: each in a glowing box of its own, all in sight at once (owner, 2026-12-31). One at work breathes, a quiet one is dim. */
+  #chatLines.cards { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: 12px; box-sizing: border-box; padding: 8px; margin: 0 -8px; -webkit-mask-image: none; mask-image: none; }
+  .card { --c: #a78bfa; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 7px 11px 0; border-radius: 9px; cursor: pointer; background: color-mix(in srgb, var(--c) 6%, #0b0c0f); border: 1px solid color-mix(in srgb, var(--c) 28%, #14161b); transition: border-color .6s; }
+  .card:after { content: ""; position: absolute; inset: -1px; border-radius: 9px; pointer-events: none; opacity: .12; transition: opacity .6s; box-shadow: 0 0 10px color-mix(in srgb, var(--c) 75%, transparent), inset 0 0 16px color-mix(in srgb, var(--c) 30%, transparent); }
+  .card.live { border-color: color-mix(in srgb, var(--c) 75%, #14161b); } .card.live:after { animation: cardGlow 2.8s ease-in-out infinite; } .card:hover { border-color: var(--c); }
+  @keyframes cardGlow { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
+  .card .top { flex: none; display: flex; gap: 8px; align-items: baseline; font-size: 10.5px; color: #6f757e; white-space: nowrap; margin-bottom: 3px; } .card .top b { color: var(--c); font-weight: 600; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; } .card .top i { font-style: normal; margin-left: auto; }
+  .card .say1 { flex: 1; min-height: 0; overflow: hidden; color: #8a9099; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; -webkit-mask-image: linear-gradient(to bottom, #000 65%, transparent); mask-image: linear-gradient(to bottom, #000 65%, transparent); } .card.live .say1 { color: #c9cdd4; }
+  .card .say1 p { margin: 0 0 5px; } .card .say1 p + p { opacity: .5; } .card .say1 em { font-style: normal; color: #6f757e; margin-right: 6px; }
+  .card img, .card video { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; object-position: left; margin-bottom: 7px; }
   #feed .w { color: #8a9099; margin-right: 6px; }
   /* a new picture or clip shows in the feed like a message and vanishes the same way; the outputs strip keeps it */
   #feed .pic { margin-bottom: 8px; cursor: pointer; }
@@ -748,6 +758,43 @@
   // Top right: a small readable feed of one local chat, newest at the top, with a tab per chat. It shows only what was
   // said in the last FEED_SECONDS (+ FEED_FADE) and the newest FEED_KEEP messages; to read more, open the chat itself.
   var chatSel = null, openKey = "";
+  // Several chats: a box for each, in the order they came, so that they do not change places. A click shows that chat alone,
+  // and "all" brings the boxes back.
+  var cards = {}, cardSeen = [], CARD_MAX = 6, CARD_HUES = { claude: ["#a78bfa", "#e39ac4", "#7fa8ff", "#d9a7ff"], codex: ["#4ec994", "#63bfe0", "#b5d36b"] };
+  function setCards(all, now, pics) {
+    var lines = $("chatLines"), show = all.slice().sort(function (a, b) { return b.last - a.last; }).slice(0, CARD_MAX);
+    if (!lines.classList.contains("cards")) { lines.textContent = ""; lines.className = "cards"; cards = {}; $("chatTabs").textContent = ""; $("feed").style.display = "block"; }
+    show.forEach(function (q) { if (!cardSeen.some(function (c) { return c.id === q.id; })) cardSeen.push({ id: q.id, tool: q.tool, n: cardSeen.filter(function (c) { return c.tool === q.tool; }).length }); });
+    function order(q) { return cardSeen.map(function (c) { return c.id; }).indexOf(q.id); }
+    show.sort(function (a, b) { return order(a) - order(b); });
+    var want = {}, live = 0;
+    function put(id, make) { want[id] = 1; if (!cards[id]) { cards[id] = make(); lines.appendChild(cards[id].el); cards[id].el.animate([{ opacity: 0, transform: "scale(.96)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" }); } return cards[id]; }
+    function box(head) { var el = document.createElement("div"), top = document.createElement("div"), b = document.createElement("b"), i = document.createElement("i"); el.className = "card"; top.className = "top"; b.textContent = head; top.appendChild(b); top.appendChild(i); el.appendChild(top); return { el: el, b: b, i: i, key: "" }; }
+    show.forEach(function (q) {
+      var c = put(q.id, function () {
+        var c = box(""), hues = CARD_HUES[q.tool] || CARD_HUES.claude; c.el.style.setProperty("--c", hues[cardSeen[order(q)].n % hues.length]);
+        c.say = document.createElement("div"); c.say.className = "say1"; c.el.appendChild(c.say); c.el.title = "click to see only this chat";
+        c.el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); chatSel = q.id; chatKey = "x"; }); return c;
+      });
+      var on = now - q.last < LIVE_WINDOW, mins = Math.max(1, Math.round((now - q.last) / 60)), side = on ? q.act || "working" : mins < 90 ? mins + " min ago" : Math.round(mins / 60) + " h ago";
+      var name = /^[A-Za-z0-9]/.test(q.title || "") ? q.title : q.short || q.title, last = q.chat[q.chat.length - 1], key = last.t + "|" + last.text.length + "|" + q.chat.length; if (on) live++;
+      c.el.classList.toggle("live", on); if (c.b.textContent !== name) c.b.textContent = name; if (c.i.textContent !== side) c.i.textContent = side;
+      if (c.key === key) return; var first = !c.key; c.key = key; c.say.textContent = "";
+      q.chat.slice(-3).reverse().forEach(function (m) { var p = document.createElement("p"), w = document.createElement("em"); w.textContent = m.who === "you" ? "You" : q.tool === "codex" ? "Codex" : "Claude"; p.appendChild(w); p.appendChild(document.createTextNode(m.text)); c.say.appendChild(p); });
+      if (!first) c.say.firstChild.animate([{ opacity: 0, transform: "translateY(-10px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" });
+    });
+    pics.slice(0, 2).forEach(function (o) {      // a new picture or clip: a box too, for as long as it would show in the feed
+      put("pic|" + o.path, function () {
+        var c = box((o.kind === "video" ? "Clip \u00B7 " : "Picture \u00B7 ") + o.name), m = document.createElement(o.kind === "video" ? "video" : "img"); c.el.style.setProperty("--c", "#8a9099"); c.i.textContent = "new";
+        if (o.kind === "video") { m.muted = true; m.preload = "metadata"; m.src = o.url + "#t=0.5"; } else m.src = o.url; c.el.appendChild(m);
+        c.el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); var k = outs.map(function (q) { return q.path; }).indexOf(o.path); if (k >= 0) openMedia(k); }); return c;
+      });
+    });
+    Object.keys(cards).forEach(function (id) { if (!want[id]) { cards[id].el.remove(); delete cards[id]; } });
+    var n = lines.children.length; Array.prototype.forEach.call(lines.children, function (el, k) { var s = n % 2 && k === n - 1 ? "1 / -1" : ""; if (el.style.gridColumn !== s) el.style.gridColumn = s; });
+    var head = "Live \u00B7 " + show.length + " chats, " + (live || "none") + " at work"; if ($("feedHead").textContent !== head) $("feedHead").textContent = head;
+    chatKey = "cards";
+  }
   function setChat(ls, now) {
     var tools = (liveData && liveData.tools) || { claude: true, codex: true };
     var box = $("chat"), k = SHOW_CHAT ? (docked ? "docked" : "open") + (tools.claude === false ? "" : "c") + (tools.codex === false ? "" : "x") : "";
@@ -761,6 +808,8 @@
     var feed = $("feed"), live = ls && now - ls.last < LIVE_WINDOW;
     var chat = SHOW_CHAT && ls ? ls.chat : null;
     if (!chat) { if (chatKey !== "") { feed.style.display = "none"; chatKey = ""; } return; }
+    if (all.length > 1 && !all.some(function (q) { return q.id === chatSel; })) return setCards(all, now, outsHere(liveData).filter(function (o) { var a = Date.now() / 1000 - o.t; return a < FEED_SECONDS + FEED_FADE && a > -60; }));
+    if ($("chatLines").classList.contains("cards")) { $("chatLines").className = ""; $("chatLines").textContent = ""; cards = {}; }
     var mins = Math.max(1, Math.round((now - ls.last) / 60));
     var head = live ? "Live · " + (ls.short || ls.title) : "Not live · last chat on this PC, " + (mins < 90 ? mins + " min ago" : Math.round(mins / 60) + " h ago");
     // new pictures and clips go in among the messages by time and vanish the same way
@@ -772,7 +821,7 @@
     chatKey = key;
     $("feedHead").textContent = head;
     var tabs = $("chatTabs"); tabs.textContent = "";
-    if (all.length > 1) all.forEach(function (q) {
+    if (all.length > 1) [{ id: null, short: "\u2039 all" }].concat(all).forEach(function (q) {
       var sp = document.createElement("span"); sp.textContent = q.short || q.title; if (q === ls) sp.className = "on";
       sp.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); chatSel = q.id; chatKey = "x"; });
       tabs.appendChild(sp);
@@ -2170,7 +2219,7 @@
     var open = hand.style.display === "block" && !hand.classList.contains("min");
     var showFeed = fd.style.display !== "none" && !fd.classList.contains("min"), seen = showFeed && !fd.hasAttribute("data-rest"), set = open && feedSet && showFeed;
     var grip = $("grip-feed"), gd = open && showFeed ? "" : "none"; if (grip.style.display !== gd) grip.style.display = gd;
-    var a = cl.firstElementChild, z = cl.lastElementChild, text = a ? z.offsetTop + z.offsetHeight - a.offsetTop + 6 : 0;
+    var a = cl.firstElementChild, z = cl.lastElementChild, text = cl.classList.contains("cards") ? Math.ceil(cl.children.length / 2) * 132 + 4 : a ? z.offsetTop + z.offsetHeight - a.offsetTop + 6 : 0;
     var want = set ? Math.min(feedSet / 1000 * innerHeight, Math.max(0, free - 90)) : open ? Math.min(text, innerHeight * 0.22, free * 0.4) : Math.min(text, innerHeight * 0.42, free);
     var feedH = Math.max(0, glide("feed", seen ? want : 0, dt, drag));
     px(cl, "height", feedH); px(cl, "maxHeight", feedH); var hh = hl.style.height; px(hl, "height", Math.max(30, free - feedH)); if (hh !== hl.style.height && handStick && hl.classList.contains("up")) hl.scrollTop = hl.scrollHeight;
