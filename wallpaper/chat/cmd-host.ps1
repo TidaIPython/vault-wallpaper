@@ -23,14 +23,24 @@ $flag = Join-Path $wall 'window-data.js'
 $settings = $null; $sf = Join-Path $wall 'settings.json'
 if (Test-Path -LiteralPath $sf) { try { $settings = Get-Content -LiteralPath $sf -Raw | ConvertFrom-Json } catch { } }
 $vaultName = [string]$settings.vaultName; if (-not $vaultName) { $vaultName = Split-Path -Leaf $vault }
-# One window at a time. Started again for the same tool, it brings the open window back (unfolded, with the focus);
-# for the other tool, the open window is asked to close and this one takes its place.
+# One window at a time. Started again for the same tool and the same chat (or with no chat named), it brings the open
+# window back (unfolded, with the focus). For the other tool, or for a different chat (a click on another chat's core),
+# the open window is asked to close and this one takes its place, unless the open chat is in the middle of a reply
+# (its transcript written in the last 20 seconds): then the open window is only brought back, so no reply is cut off.
 $mine = $DryRun
 if (-not $DryRun) { $evt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', 'Local\VaultWallpaperCmdShow', [ref]$mine) }
 $closeEvt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', 'Local\VaultWallpaperCmdClose')
 if (-not $mine) {
-    $openTool = 'claude'; try { if ((Get-Content -LiteralPath $flag -Raw) -match 'tool:\s*"(\w+)"') { $openTool = $Matches[1] } } catch { }
-    if ($openTool -eq $Tool) { [void]$evt.Set(); exit 0 }
+    $openTool = 'claude'; $openChat = ''
+    try { $fl = Get-Content -LiteralPath $flag -Raw; if ($fl -match 'tool:\s*"(\w+)"') { $openTool = $Matches[1] }; if ($fl -match 'chat:\s*"([0-9a-f-]+)"') { $openChat = $Matches[1] } } catch { }
+    # a window that does not name its chat (not known yet, or started by an older version) is never switched away
+    $other = $openChat -and $Session -match '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' -and $Session -ne $openChat
+    if ($openTool -eq $Tool -and -not $other) { [void]$evt.Set(); exit 0 }
+    if ($openTool -eq $Tool -and $openChat) {
+        $root = $(if ($Tool -eq 'codex') { Join-Path $env:USERPROFILE '.codex\sessions' } else { Join-Path $env:USERPROFILE '.claude\projects' })
+        $of = Get-ChildItem -Path $root -Filter "*$openChat.jsonl" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($of -and ((Get-Date) - $of.LastWriteTime).TotalSeconds -lt 20) { [void]$evt.Set(); exit 0 }
+    }
     [void]$closeEvt.Set(); $evt.Close()
     for ($w = 0; $w -lt 50 -and -not $mine; $w++) { Start-Sleep -Milliseconds 100; $evt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', 'Local\VaultWallpaperCmdShow', [ref]$mine); if (-not $mine) { $evt.Close() } }
     if (-not $mine) { exit 0 }
@@ -242,7 +252,10 @@ function Find-Console {
     [void][CmdForm]::ShowWindow($hw, 5)
 }
 
-function Set-Flag { $open = 'true'; if ($script:folded) { $open = 'false' }; try { [System.IO.File]::WriteAllText($flag, "window.CLAUDEWIN = { open: $open, host: true, cmd: true, tool: `"$Tool`" };") } catch { } }
+# The flag also names the chat in this window (once its transcript is known), so a click on another chat's core can
+# tell it is a different one.
+$script:chatId = ''
+function Set-Flag { $open = 'true'; if ($script:folded) { $open = 'false' }; try { [System.IO.File]::WriteAllText($flag, "window.CLAUDEWIN = { open: $open, host: true, cmd: true, tool: `"$Tool`", chat: `"$($script:chatId)`" };") } catch { } }
 $script:folded = $false
 # Folded, it collapses sideways into a thin tab at the right edge with its name running down it, like the
 # wallpaper's own panels; a click on the tab opens it again. The console is never hidden (a hidden console came back
@@ -285,13 +298,14 @@ $baseText = $title.Text
 $projDir = Join-Path $env:USERPROFILE ('.claude\projects\' + ($dir -replace '[^A-Za-z0-9]', '-'))
 $script:tFile = $null; $script:tOff = [int64]0; $script:ctxTok = 0; $script:outByMsg = @{}; $script:tTick = 0
 $startedAt = Get-Date
-if ($resume) { $script:tFile = $file }
+if ($resume) { $script:tFile = $file; $script:chatId = $Session }
 function Short([int64]$n) { if ($n -ge 1000000) { return ('{0:0.0}M' -f ($n / 1e6)) }; if ($n -ge 1000) { return ('{0:0}k' -f ($n / 1e3)) }; return [string]$n }
 function Update-Tokens {
     if (-not $script:tFile) {
         if ($Tool -eq 'codex') { $script:tFile = Get-ChildItem -Path $codexDir -Filter 'rollout-*.jsonl' -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -ge $startedAt.AddSeconds(-5) } | Sort-Object CreationTime | Select-Object -First 1 }
         else { $script:tFile = Get-ChildItem -LiteralPath $projDir -Filter '*.jsonl' -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -ge $startedAt.AddSeconds(-5) } | Sort-Object CreationTime | Select-Object -First 1 }
         if (-not $script:tFile) { return }
+        $m = [regex]::Match($script:tFile.BaseName, '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'); if ($m.Success) { $script:chatId = $m.Value; Set-Flag }
     }
     try {
         $fs = [System.IO.File]::Open($script:tFile.FullName, 'Open', 'Read', 'ReadWrite')
