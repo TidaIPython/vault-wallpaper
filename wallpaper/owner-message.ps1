@@ -143,6 +143,7 @@ public static class Front {
   [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool on);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
   // The box was asked for by a click on the desktop, not by this program, so Windows would leave the keyboard where it was.
   public static void Take(IntPtr h) {
     uint me = GetCurrentThreadId(), other = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero);
@@ -164,9 +165,21 @@ $f.Text = 'Message all the AIs'; $f.FormBorderStyle = 'None'; $f.AutoScaleMode =
 $f.MinimumSize = New-Object System.Drawing.Size(1, 1)
 $f.Bounds = New-Object System.Drawing.Rectangle([int]($scr.Left + $scr.Width * $X / 10000), [int]($scr.Top + $scr.Height * $Y / 10000), [int]($scr.Width * $W / 10000), [int]($scr.Height * $H / 10000))
 $t = New-Object System.Windows.Forms.TextBox
-$t.BorderStyle = 'None'; $t.BackColor = $bg; $t.ForeColor = $fg; $t.MaxLength = 1500; $t.Font = New-Object System.Drawing.Font('Segoe UI', [single](11.5 * $k), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+$t.Multiline = $true; $t.WordWrap = $true; $t.AcceptsReturn = $false
+$t.BorderStyle = 'None'; $t.BackColor = $bg; $t.ForeColor = $fg; $t.MaxLength = 1500; $t.Font = New-Object System.Drawing.Font('Segoe UI', [single](13 * $k), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
 $start = $(if ($Project) { 'Show this project on the wallpaper: ' } else { '' }); if ($start) { $t.Text = $start }
-$t.Width = $f.ClientSize.Width; $f.Controls.Add($t); $t.Location = New-Object System.Drawing.Point(0, [int](($f.ClientSize.Height - $t.Height) / 2))
+# The field grows with the words, a line at a time: upwards, as it lies at the foot of the panel; an answer downwards. The
+# page reads the number of lines from message-data.js and gives the bubble the same height (sayGrow in index.html).
+$row = [int](18 * $k); $base = $f.Bounds; $script:rows = 0
+$f.Controls.Add($t); $t.SetBounds(0, [int](($base.Height - $row) / 2), $base.Width, $row)
+function Set-Rows {
+    $n = [Math]::Max(1, [Math]::Min(8, $t.GetLineFromCharIndex($t.TextLength) + 1)); if ($n -eq $script:rows) { return }
+    $first = $script:rows -eq 0; $script:rows = $n; $more = ($n - 1) * $row
+    $f.SetBounds($base.Left, $(if ($Q) { $base.Top } else { $base.Top - $more }), $base.Width, $base.Height + $more); $t.Height = $row * $n
+    if ($n -lt 8) { [void][Front]::SendMessage($t.Handle, 0xB6, [IntPtr]::Zero, [IntPtr](-20)) }      # the first lines had moved out of sight
+    if (-not $first) { Set-Flag $n }
+}
+$t.add_TextChanged({ Set-Rows })
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 900; $timer.add_Tick({ $timer.Stop(); $f.Close() })
 $script:busy = $false; $script:kept = ''
 $again = New-Object System.Windows.Forms.Timer; $again.Interval = 3000; $again.add_Tick({ $again.Stop(); $t.ReadOnly = $false; $t.BackColor = $bg; $t.ForeColor = $fg; $t.Text = $script:kept; $t.SelectionStart = $t.Text.Length; $script:busy = $false })
@@ -184,5 +197,5 @@ $f.add_KeyDown({ param($s, $e)
     }
 })
 $f.add_Deactivate({ if (-not $script:busy -and (-not $t.Text.Trim() -or $t.Text.Trim() -eq $start.Trim())) { $f.Close() } })
-$f.add_Shown({ [Front]::Take($f.Handle); $f.Activate(); [void]$t.Focus(); $t.SelectionStart = $t.Text.Length; Set-Flag 1 })
+$f.add_Shown({ [Front]::Take($f.Handle); $f.Activate(); [void]$t.Focus(); $t.SelectionStart = $t.Text.Length; Set-Rows; Set-Flag $script:rows })
 try { [void]$f.ShowDialog() } finally { Set-Flag 0; $mutex.ReleaseMutex() }

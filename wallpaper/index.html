@@ -33,8 +33,8 @@
   #handLines::-webkit-scrollbar { width: 6px; } #handLines::-webkit-scrollbar-thumb { background: #24272c; border-radius: 3px; }
   #handLines .claude { color: #b9a6f5; } #handLines .codex { color: #6fd3b0; }
   /* one message to all the assistants: a tiny speech bubble under their lines */
-  #handSay, #handLines .say { pointer-events: auto; cursor: text; position: relative; z-index: 2; width: 360px; height: 24px; box-sizing: border-box; padding: 0 11px; margin-top: 8px; line-height: 22px; font-size: 11.5px; color: #565b63; background: #0b0c0f; border: 1px solid #24272c; border-radius: 12px 12px 12px 3px; }
-  #handLines .say { width: 240px; display: inline-block; vertical-align: middle; margin: 3px 0 4px; } #handLines .say:hover { color: #8a9099; border-color: #3a3d45; } #handLines .say.on { border-color: #6f757e; } #handLines .say.on span { visibility: hidden; }
+  #handSay, #handLines .say { pointer-events: auto; cursor: text; position: relative; z-index: 2; width: 470px; height: 32px; box-sizing: border-box; padding: 0 11px; margin-top: 8px; line-height: 30px; font-size: 13px; color: #565b63; background: #0b0c0f; border: 1px solid #24272c; border-radius: 12px 12px 12px 3px; }
+  #handLines .say { width: 320px; display: inline-block; vertical-align: middle; margin: 3px 0 4px; } #handLines .say:hover { color: #8a9099; border-color: #3a3d45; } #handLines .say.on { border-color: #6f757e; } #handLines .say.on span { visibility: hidden; }
   #handSay:hover { color: #8a9099; border-color: #3a3d45; } #handSay.on { border-color: #6f757e; } #handSay.on span { visibility: hidden; }
   .grip { display: none; position: absolute; left: 0; right: 0; top: -17px; height: 14px; cursor: ns-resize; pointer-events: auto; z-index: 3; }
   .grip:after { content: ""; position: absolute; left: 50%; top: 6px; width: 44px; height: 3px; margin-left: -22px; border-radius: 2px; background: #2e323a; } .grip:hover:after, .grip.on:after { background: #8a9099; width: 90px; margin-left: -45px; }
@@ -49,7 +49,7 @@
   #handLines .t { color: #6f757e; font-size: 10.5px; margin: 9px 0 3px; } #handLines .t:first-child { margin-top: 0; } #handLines .t.ask { color: #e8c26a; }
   #handLines .s { margin-bottom: 5px; color: #a3a9b2; font-size: 12px; overflow-wrap: anywhere; } #handLines .s b, #handLines .m b { font-weight: 600; margin-right: 6px; }
   #handLines .s i, #handLines .m i, #handLines .a i { font-style: normal; color: #6f757e; font-size: 10.5px; } #handLines .s i { margin-left: 6px; white-space: nowrap; } #handLines .s i.go { color: #e8c26a; cursor: pointer; margin-left: 10px; } #handLines .s i.go:hover { text-decoration: underline; }
-  #handLines .m .x { display: block; color: #8a9099; } #handLines .m { margin-bottom: 10px; } #handLines .m.mine .x { color: #c9cdd4; }
+  #handLines .m .x { display: block; color: #8a9099; font-size: 12.5px; line-height: 1.45; } #handLines .m { margin-bottom: 10px; } #handLines .m.mine .x { color: #c9cdd4; }
   #theme { width: 26px; height: 12px; border: 1px solid #3a3d45; border-radius: 7px; position: relative; cursor: pointer; }
   #theme i { position: absolute; left: 2px; top: 2px; width: 8px; height: 8px; border-radius: 50%; background: #7d838c; transition: left .3s; }
   body.light #theme i { left: 16px; }
@@ -1912,7 +1912,7 @@
   // Working now, Finished. Short or Full, at the right, is how much of each text is shown. Both choices are kept.
   // The everyday words come from Handoff/In plain words.md ("- 2026-12-31 11:50 Codex, done: ..."; also "now" and "needs
   // you"), claims from Active work.md, messages from Messages.md: all through handoff-data.js, which watch-live.ps1 rewrites.
-  var handKey = "", handFull = store("handFull") === "1", handTab = store("handTab") || "chat";
+  var handNewest = "", handKey = "", handFull = store("handFull") === "1", handTab = store("handTab") || "chat";
   // A tab for each assistant, beside Short and Full: only the owner's chats with that one, and the box below writes to it
   // (owner-message.ps1 reads the picked tab from page-data.js). From every other tab the box writes to everybody.
   var PEOPLE = [{ id: "claude", name: "Claude", re: /^claude\b/i, col: "#b9a6f5" }, { id: "codex", name: "Codex", re: /^(codex|chatgpt)\b/i, col: "#6fd3b0" }].concat(ASSISTANTS.map(function (a) {
@@ -1930,10 +1930,18 @@
   // One message to every assistant. The wallpaper gets no keys from Lively, so the wheel helper lays a
   // text field without any frame exactly inside this bubble (owner-message.ps1), which writes the message to
   // Handoff/Messages.md in every vault. While it is there (message-data.js says so) the bubble keeps its place.
-  var sayTop = null, sayAt = 0, saySeen = false;
+  var sayTop = null, sayAt = 0, saySeen = false, sayRows = 1, SAY_ROW = 18;      // SAY_ROW: the height of a line, as in owner-message.ps1
+  // The field gets a line higher each time the words need one, and the bubble with it: the message box upwards over the
+  // lines above it, an answer (in the list) downwards.
+  function sayGrow(n) {
+    n = Math.max(1, Math.min(8, n || 1)); if (n === sayRows) return;
+    var more = (n - 1) * SAY_ROW, main = sayEl === $("handSay");
+    if (main && sayTop !== null) sayTop -= (n - sayRows) * SAY_ROW;
+    sayRows = n; sayEl.style.height = more ? 32 + more + "px" : ""; sayEl.style.marginTop = more && main ? 8 - more + "px" : "";
+  }
   // The same field answers one question: a bubble under it, whose mark (q) tells the script which line it belongs to.
   var sayEl = $("handSay");
-  function sayEnd() { sayTop = null; sayEl.classList.remove("on"); sayEl.style.transform = ""; handKey = ""; }
+  function sayEnd() { sayTop = null; sayGrow(1); sayEl.classList.remove("on"); sayEl.style.transform = ""; handKey = ""; }
   function mark(date, s) { var h = 0, i; s = s.replace(/[^A-Za-z0-9]/g, ""); for (i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 1000000007; return date.replace(/\D/g, "") + "h" + h; }
   function sayIn(el, e, q, project) {
     e.stopPropagation(); e.preventDefault(); if (sayTop !== null && Date.now() - sayAt < 4000) return;
@@ -1949,9 +1957,9 @@
   setInterval(function () {
     if (sayTop === null) return; var s = document.createElement("script"); s.src = "message-data.js?t=" + Date.now();
     s.onerror = function () { s.remove(); };
-    s.onload = function () { s.remove(); if (sayTop === null) return; if (window.SAYING) saySeen = true; else if (saySeen || Date.now() - sayAt > 6000) { sayEnd(); loadHand(); } };
+    s.onload = function () { s.remove(); if (sayTop === null) return; if (window.SAYING) { saySeen = true; sayGrow(window.SAYING); } else if (saySeen || Date.now() - sayAt > 6000) { sayEnd(); loadHand(); } };
     document.head.appendChild(s);
-  }, 400);
+  }, 200);
   function setHand() {
     if (sayTop !== null && sayEl !== $("handSay")) return;      // the answer is being typed: its bubble must stay
     var H = window.HANDOFF || {}, L = vaultList(), names = vaultSel === "all" || (L[+vaultSel] || L[0]).kind === "project" ? L.map(function (v) { return v.name; }) : [(L[+vaultSel] || L[0]).name], many = names.length > 1;
@@ -2065,6 +2073,9 @@
         var busy = ASKED.filter(function (n) { var w = (window.CMDWIN || {})["ask" + n]; return (!T || T.id === n) && w && w.vault !== undefined && ((window.ASKING || {})[n] || {}).on; }).map(function (n) { return n.charAt(0).toUpperCase() + n.slice(1); });
         state = [ans.length && !T ? "answered by " + ans.join(", ") : "", busy.length ? busy.join(", ") + " working on it" : ""].filter(Boolean).join(" \u00B7 ") || (ans.length ? "" : T && ASKED.indexOf(T.id) < 0 ? "answers when it next reads the notes" : "no answer yet");
       }
+      // A new message: the list goes back to it, unless the pointer is on the list (somebody is reading further down).
+      var newest = handTab + (items[0] ? +items[0].d + items[0].n + norm(items[0].x) : "");
+      if (newest !== handNewest) { if (!lines.matches(":hover") || items[0] && items[0].n === "You") keep = 0; handNewest = newest; }
       items.forEach(function (m) {
         var d = add(lines, "div", "m mine" + (m.k === "ask" ? " asks" : "")); add(d, "b", m.n === "You" ? "you" : who(m.n), m.n);
         add(d, "i", "", [m.n === "You" && !T ? "to " + (/^all$/i.test(m.to) ? "everyone" : m.to) : m.n === "You" && /^all$/i.test(m.to) ? "to everyone" : m.k === "ask" ? "asks you" : "", when(m.d), m.lead ? "a task here goes to " + m.lead : "", m === said ? state : ""].filter(Boolean).join(" \u00B7 ")); add(d, "span", "x", cut(m.x, 500));
