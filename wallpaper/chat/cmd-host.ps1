@@ -501,12 +501,31 @@ $timer.add_Tick({
     if (-not $mine) { if (-not $script:back) { $script:back = $true; [void][CmdForm]::SetWindowPos($form.Handle, [IntPtr]1, 0, 0, 0, 0, 0x0013) } }
     elseif (-not $script:folded) { $f = [CmdForm]::GetFocus(); if ($f -ne [IntPtr]::Zero -and $f -ne $script:hwnd -and (-not $web -or $f -eq $form.Handle -or $f -eq $body.Handle)) { [CmdForm]::FocusChild($script:hwnd) } }
 })
-$form.add_Shown({ if (Test-Layout) { Set-Width }; if ($Quiet) { Set-Fold $true $true }; Set-Flag; $timer.Start(); if (-not $Quiet) { [void][CmdForm]::SetForegroundWindow($form.Handle) } })
+# The height dragged on the page is followed at once, while the mouse still moves: looking only at the file's time costs
+# next to nothing. The frame follows every step; the console inside is fitted once the height has been still for a moment,
+# because it redraws all its text each time.
+$pageFile = Join-Path $wall 'page-data.js'; $script:pageAt = [DateTime]::MinValue; $script:stepAt = Get-Date; $script:refit = $false
+$follow = New-Object System.Windows.Forms.Timer; $follow.Interval = 15
+$follow.add_Tick({
+    if ($script:folded -or $script:hwnd -eq [IntPtr]::Zero) { return }
+    $at = [System.IO.File]::GetLastWriteTimeUtc($pageFile)
+    if ($at -ne $script:pageAt) {
+        try { $fs = [System.IO.File]::Open($pageFile, 'Open', 'Read', 'ReadWrite'); try { $txt = (New-Object System.IO.StreamReader $fs).ReadToEnd() } finally { $fs.Close() } } catch { return }
+        if ($txt -notmatch '"winH":"(\d{3,4})"') { return }      # caught half written: the next look has it
+        $script:pageAt = $at; $new = [int]([Math]::Max(200, [Math]::Min([int]$Matches[1], $screen.Height / $scale - 300)) * $scale)
+        if ($new -eq $script:h) { return }
+        $script:h = $new; $script:layout = $script:layout -replace '\d+$', $new
+        $form.SetBounds($form.Left, $screen.Bottom - [int](72 * $scale) - $new, $form.Width, $new); $body.Height = $new - $head - $gap - $rim; if ($own) { $form.Invalidate() }
+        $form.Update(); $script:stepAt = $script:away = Get-Date; $script:refit = $true
+    }
+    elseif ($script:refit -and ((Get-Date) - $script:stepAt).TotalMilliseconds -ge 120) { $script:refit = $false; Set-Inside; Set-Flag }
+})
+$form.add_Shown({ $follow.Start(); if (Test-Layout) { Set-Width }; if ($Quiet) { Set-Fold $true $true }; Set-Flag; $timer.Start(); if (-not $Quiet) { [void][CmdForm]::SetForegroundWindow($form.Handle) } })
 # A web page's browser is asked to close and given a moment out of sight, so that it keeps its sign-in; only then is the
 # host gone. Asked for again meanwhile, the window starts anew once the browser has ended.
 $script:again = $false
 if ($web) { $form.add_FormClosing({
-    $timer.Stop(); $form.Hide(); try { [System.IO.File]::WriteAllText($flag, "window.CMDWIN = window.CMDWIN || {}; window.CMDWIN.$Who = { open: false };") } catch { }
+    $timer.Stop(); $follow.Stop(); $form.Hide(); try { [System.IO.File]::WriteAllText($flag, "window.CMDWIN = window.CMDWIN || {}; window.CMDWIN.$Who = { open: false };") } catch { }
     if ($script:hwnd -ne [IntPtr]::Zero -and -not $con.HasExited) {
         [void][CmdForm]::PostMessage($script:hwnd, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
         for ($i = 0; $i -lt 50 -and -not $con.HasExited; $i++) { [System.Windows.Forms.Application]::DoEvents(); if ($evt.WaitOne(0)) { $script:again = $true }; Start-Sleep -Milliseconds 100 }

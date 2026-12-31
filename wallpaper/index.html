@@ -2113,9 +2113,17 @@
   });
   window.addEventListener("mousemove", function (e) {
     if (!sizing) return; var dy = e.clientY - sizing.y; if (!sizing.moved && Math.abs(dy) < 3) return; sizing.moved = true;
-    if (sizing.k === "feed") feedSet = Math.max(1, Math.round(Math.max(0, sizing.h + dy) / innerHeight * 1000)); else winSet = Math.round(Math.max(200, Math.min(innerHeight - 300, sizing.h - dy)));
+    if (sizing.k === "feed") feedSet = Math.max(1, Math.round(Math.max(0, sizing.h + dy) / innerHeight * 1000)); else { winSet = Math.round(Math.max(200, Math.min(innerHeight - 300, sizing.h - dy))); sendWin(); }
     sizeRight();
   });
+  // While the line is dragged, the open chat window is told its height at once, one request at a time, so that it moves
+  // with the mouse; it used to follow only after the button was let go. The last height always goes out.
+  var winSent = 0, winBusy = false;
+  function sendWin() {
+    if (winBusy || winSent === winSet) return; winBusy = true; winSent = winSet;
+    var img = new Image(); img.onload = img.onerror = function () { winBusy = false; sendWin(); };
+    img.src = "http://127.0.0.1:47613/save?k=winH&v=" + winSet + "&t=" + Date.now();
+  }
   function gripEnd() {
     if (!sizing) return; var z = sizing; sizing = null; z.el.classList.remove("on"); if (!z.moved) return;
     if (z.k === "feed") { feedSet = Math.max(1, Math.round($("chatLines").offsetHeight / innerHeight * 1000)); store("feedH", String(feedSet)); } else { winHold = Date.now() + 5000; store("winH", String(winSet)); }
