@@ -4,17 +4,18 @@
 # elsewhere while it is empty. The message goes as one line, "- <time> Owner to All: ...", to the end of Handoff/Messages.md
 # in every vault (this one and those in vaults.json), where the assistants read it. message-data.js tells the page whether
 # the field is there.
-# An @ names who it is for (owner, 2026-12-31): "@claude ...", "@codex ...", "@dots ...", several of them, or @all, which is
+# An @ names who it is for: "@claude ...", "@codex ...", "@dots ...", several of them, or @all, which is
 # also what no @ means. Each of these three then gets it as a chat in a command window of its own (chat\ask.py, opened by
 # chat\cmd-host.ps1), in the vault the wallpaper shows. "@claude /new ..." starts that chat afresh, "@claude /stop" ends its
 # work. An assistant that works online is not on this PC: for it the line in the note is all this PC can do. Only what is typed here opens a
 # chat, never a line in a note, because every assistant can write there. A message to one of them goes to this vault's note only.
-# The tab picked in the Handoff panel (handTab in page-data.js) says who gets it (owner, 2026-12-31): an assistant's own tab
+# The tab picked in the Handoff panel (handTab in page-data.js) says who gets it: an assistant's own tab
 # sends to that one, every other tab to everybody. A message to everybody names one lead, who does any work it asks for, so
 # that they do not all do it: the one named with an @, else the next in turn who is not out of usage and not at work. The
 # line in the notes ends with "[lead: Claude]" for the assistants this script cannot open.
 param([int]$X = 4000, [int]$Y = 4000, [int]$W = 900, [int]$H = 140, [int]$Light = 0,   # the inside of the bubble, in ten-thousandths of the screen
       [string]$Q = '',   # the mark of a "needs you" line: what is typed is the answer to it, and goes only to who asked
+      [switch]$Project,  # "Add project", Message: the field starts with the request, and the owner adds which one
       [string]$Text = '', [string]$Tab = '', [string[]]$To = @())   # for testing: write this without a field; other folders
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -24,7 +25,7 @@ function Get-Files {
     $dirs = @($To)
     if (-not $dirs.Count) {
         $dirs = @(Split-Path -Parent $here); $vf = Join-Path $here 'vaults.json'
-        if (Test-Path -LiteralPath $vf) { try { $dirs += @(Get-Content -LiteralPath $vf -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { [string]$_.path }) } catch { } }
+        if (Test-Path -LiteralPath $vf) { try { $dirs += @(Get-Content -LiteralPath $vf -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.kind -ne 'project' } | ForEach-Object { [string]$_.path }) } catch { } }
     }
     @($dirs | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Handoff\Messages.md' } | Where-Object { Test-Path -LiteralPath $_ })
 }
@@ -59,7 +60,7 @@ if ($Q) {
 }
 # ---- who it is for
 $askRoot = $(if ($env:VAULT_ASK_DIR) { $env:VAULT_ASK_DIR } else { Join-Path $env:LOCALAPPDATA 'VaultWallpaper\ask' })
-$people = @{ claude = 'Claude'; codex = 'Codex'; chatgpt = 'Codex'; dots = 'Dots'; duet = 'Duet'; all = 'All'; everyone = 'All' }
+$people = @{ claude = 'Claude'; codex = 'Codex'; chatgpt = 'Codex'; dots = 'Dots'; all = 'All'; everyone = 'All' }
 $chats = 'Claude', 'Codex', 'Dots'
 function Split-Message([string]$t) {      # -> to: names, text, bad: a name nobody has
     $to = @(); $bad = ''; $rest = $t
@@ -115,7 +116,7 @@ function Send([string]$t) {
     $script:warn = ''; $m = $null
     if (-not $script:asks) {
         $m = Split-Message $t
-        if ($m.bad) { $script:warn = "Nobody is called @$($m.bad). Try @claude, @codex, @dots, @duet or @all"; return $null }
+        if ($m.bad) { $script:warn = "Nobody is called @$($m.bad). Try @claude, @codex$(if ($people.dots) { ', @dots' }) or @all"; return $null }
         if (-not $m.text) { $script:warn = 'Write the message after the name'; return $null }
         $who = $(if ($m.to -contains 'All') { $chats } else { @($m.to | Where-Object { $chats -contains $_ }) })
         if ($m.text -match '^/(stop|new)$') { if ($m.named.Count) { $who = @($m.named | Where-Object { $chats -contains $_ }) }; foreach ($w in $who) { Open-Ask $w @{ text = $m.text; kind = 'message' } }; return @(1, 1) }      # a command, not a message
@@ -164,6 +165,7 @@ $f.MinimumSize = New-Object System.Drawing.Size(1, 1)
 $f.Bounds = New-Object System.Drawing.Rectangle([int]($scr.Left + $scr.Width * $X / 10000), [int]($scr.Top + $scr.Height * $Y / 10000), [int]($scr.Width * $W / 10000), [int]($scr.Height * $H / 10000))
 $t = New-Object System.Windows.Forms.TextBox
 $t.BorderStyle = 'None'; $t.BackColor = $bg; $t.ForeColor = $fg; $t.MaxLength = 1500; $t.Font = New-Object System.Drawing.Font('Segoe UI', [single](11.5 * $k), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+$start = $(if ($Project) { 'Show this project on the wallpaper: ' } else { '' }); if ($start) { $t.Text = $start }
 $t.Width = $f.ClientSize.Width; $f.Controls.Add($t); $t.Location = New-Object System.Drawing.Point(0, [int](($f.ClientSize.Height - $t.Height) / 2))
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 900; $timer.add_Tick({ $timer.Stop(); $f.Close() })
 $script:busy = $false; $script:kept = ''
@@ -173,7 +175,7 @@ $f.add_KeyDown({ param($s, $e)
     if ($e.KeyCode -eq 'Escape') { $e.SuppressKeyPress = $true; $f.Close() }
     elseif ($e.KeyCode -eq 'Return') {
         $e.SuppressKeyPress = $true; if ($script:busy) { return }
-        if (-not $t.Text.Trim()) { $f.Close(); return }
+        if (-not $t.Text.Trim() -or $t.Text.Trim() -eq $start.Trim()) { $f.Close(); return }
         $r = Send $t.Text
         if ($script:warn) { $script:kept = $t.Text; $script:busy = $true; $t.ReadOnly = $true; $t.BackColor = $bg; $t.ForeColor = $bad; $t.Text = $script:warn; $again.Start(); return }      # the words come back in a moment
         if ($r[1] -gt 0 -and $r[0] -eq $r[1]) { Tell $(if ($script:only) { "Sent to $($script:only)" } else { 'Sent to everyone' }) $ok 900 }
@@ -181,6 +183,6 @@ $f.add_KeyDown({ param($s, $e)
         else { $t.ForeColor = $bad }      # not written: the words stay, Enter tries again
     }
 })
-$f.add_Deactivate({ if (-not $script:busy -and -not $t.Text.Trim()) { $f.Close() } })
-$f.add_Shown({ [Front]::Take($f.Handle); $f.Activate(); [void]$t.Focus(); Set-Flag 1 })
+$f.add_Deactivate({ if (-not $script:busy -and (-not $t.Text.Trim() -or $t.Text.Trim() -eq $start.Trim())) { $f.Close() } })
+$f.add_Shown({ [Front]::Take($f.Handle); $f.Activate(); [void]$t.Focus(); $t.SelectionStart = $t.Text.Length; Set-Flag 1 })
 try { [void]$f.ShowDialog() } finally { Set-Flag 0; $mutex.ReleaseMutex() }

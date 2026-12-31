@@ -5,7 +5,7 @@
 # A click on a chat's core in the graph passes that chat's id: a small chat that is not running is carried on
 # (claude --resume); a large one, a running one or a cloud one gets a fresh chat in the same folder.
 # Without a chat id (the panel's line, the .vbs, another vault picked in the menu) it always starts a fresh chat, in the
-# vault the wallpaper is showing (owner, 2026-12-31; before, it carried on the vault's newest small chat).
+# vault the wallpaper is showing.
 # Started again while open, it brings the window back instead of opening a second one. The X ends that chat.
 # It only places and colours the window, and reads only the end of that one transcript for its folder and size.
 # It logs and sends nothing, presses and types nothing, opens no port.
@@ -40,7 +40,7 @@ if ($Who -in 'claude', 'codex' -and $assist.Count -and $Session -match '^[0-9a-f
     }
 }
 # askclaude, askcodex, askdots: a message from the wallpaper's box. ask.py runs in the window and shows only the first and
-# the last thing the assistant says (owner, 2026-12-31). A window of its own, beside that tool's ordinary one.
+# the last thing the assistant says. A window of its own, beside that tool's ordinary one.
 $ask = ''; if ($Who -match '^ask(claude|codex|dots)$') { $ask = $Matches[1]; $Session = '' }
 $me = $assist | Where-Object { $_.id -eq $Who } | Select-Object -First 1
 if ($ask) {
@@ -387,11 +387,11 @@ function Find-Console {
 # tell it is a different one.
 $script:chatId = ''
 function Set-Flag { $open = 'true'; if ($script:folded) { $open = 'false' }; try { [System.IO.File]::WriteAllText($flag, "window.CMDWIN = window.CMDWIN || {}; window.CMDWIN.$Who = { open: $open, chat: `"$($script:chatId)`", paired: $($script:paired.ToString().ToLower()), vault: $inVault, w: $([int]($script:w / $scale)), h: $([int]($script:h / $scale)), hid: $($script:folded.ToString().ToLower()) };") } catch { } }
-$script:folded = [bool]$Quiet      # from the message box: minimized, its answers show in the Handoff panel (owner, 2026-12-31)
+$script:folded = [bool]$Quiet      # from the message box: minimized, its answers show in the Handoff panel
 if ($Quiet) { $form.SetBounds(-30000, -30000, $form.Width, $form.Height) }
 $AwaySeconds = 60; $script:away = Get-Date      # a window left alone this long minimizes itself; its chat runs on
 # Folded, it is out of sight: the page's Live chat list says "hidden, click to show" beside its name, and a click there
-# brings it back (owner, 2026-12-31: the tabs it used to leave at the right edge covered that list). The console is never
+# brings it back. The console is never
 # really hidden (a hidden console came back broken): the window only waits far outside the screen, and on opening the
 # console is nudged in size so it redraws everything.
 function Set-Fold([bool]$f, [bool]$quiet) {      # quiet: another window opened or closed, so the keyboard stays where it is

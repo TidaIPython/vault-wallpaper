@@ -78,10 +78,25 @@ function Get-Stamp($o) {
 # vaults can each have a Log. The page shows each note only in the vault it belongs to.
 $arrow = ' ' + [char]0x25B8 + ' '
 $vaults = @(); $wallNote = 'About the wallpaper'; $vaultFileRx = $null
+# A project folder (add-project.ps1) goes by its files instead of notes; its folder is looked through at most every 20 s.
+. (Join-Path $here 'project-files.ps1')
+$projectSeen = @{}; $hasProject = $false
 function Update-Vaults {
     $list = @(); $script:wallNote = 'About the wallpaper'; $found = $false
+    $script:hasProject = $false
     foreach ($v in (Get-Vaults)) {
         $root = ([string]$v.path).TrimEnd('\'); $isHome = ($list.Count -eq 0)
+        if ($v.kind -eq 'project') {
+            $script:hasProject = $true; $key = $root.ToLowerInvariant(); $pre = [string]$v.name + $arrow; $was = $script:projectSeen[$key]
+            if (-not $was -or $was.pre -ne $pre -or ((Get-Date) - $was.at).TotalSeconds -gt 20) {
+                $ids = @{}; $notes = @(foreach ($x in (Get-ProjectFiles $root)) {
+                    $full = $x.file.FullName; $ids[$full.ToLowerInvariant()] = $pre + $x.id
+                    @{ id = $pre + $x.id; name = $x.file.Name; leaf = $x.file.Name.ToLowerInvariant(); full = $full.ToLowerInvariant(); dir = $x.rel.Substring(0, $x.rel.Length - $x.file.Name.Length).Replace('/', '\').ToLowerInvariant(); path = $full; file = $x.file } })
+                $was = @{ at = (Get-Date); pre = $pre; ids = $ids; notes = $notes }; $script:projectSeen[$key] = $was
+            }
+            $list += @{ name = [string]$v.name; root = $root; key = $key; isHome = $false; pre = $pre; files = @(); notes = $was.notes; project = $true; ids = $was.ids }
+            continue
+        }
         $skipRx = $(if ($isHome) { '\\(Templates|_tools|_wallpaper|_outputs|\.obsidian|\.trash)\\' } else { '\\(_outputs|\.obsidian|\.trash)\\' })
         $files = @(Get-ChildItem -LiteralPath $root -Recurse -Filter *.md -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch $skipRx })
         $pre = $(if ($isHome) { '' } else { [string]$v.name + $arrow })
@@ -95,11 +110,12 @@ function Update-Vaults {
 function Get-VaultOf([string]$path) {
     if (-not $path) { return $null }
     $p = $path.Replace('/', '\').ToLowerInvariant()
-    foreach ($v in $script:vaults) { if ($p -eq $v.key -or $p.StartsWith($v.key + '\')) { return $v } }
-    return $null
+    $best = $null
+    foreach ($v in $script:vaults) { if (($p -eq $v.key -or $p.StartsWith($v.key + '\')) -and (-not $best -or $v.key.Length -gt $best.key.Length)) { $best = $v } }
+    return $best
 }
 function In-Vault([string]$path) { return ($null -ne (Get-VaultOf $path)) }
-function Get-NoteId([string]$path) { $v = Get-VaultOf $path; return ([string]$v.pre + [System.IO.Path]::GetFileNameWithoutExtension($path.Replace('/', '\'))) }
+function Get-NoteId([string]$path) { $v = Get-VaultOf $path; if ($v.project) { return $v.ids[$path.Replace('/', '\').ToLowerInvariant()] }; return ([string]$v.pre + [System.IO.Path]::GetFileNameWithoutExtension($path.Replace('/', '\'))) }
 function Test-NamesVault([string]$lower) { foreach ($v in $script:vaults) { if ($lower.Contains($v.key)) { return $true } }; return $false }
 # A folder of the project itself (a clone of its code): its name, or its git remote, carries the project word.
 function Test-ProjectFolder([string]$cwd) {
@@ -148,6 +164,7 @@ function Add-Event($s, $b, [int64]$ts) {
         if ($k -eq 'search') { $k = 'read' }
         if (In-Vault $p) {
             if ($p.ToLowerInvariant().StartsWith($vaultKey + '\_wallpaper\')) { $note = $script:wallNote; $act = "$verb $leaf" }
+            elseif ((Get-VaultOf $p).project) { $note = Get-NoteId $p; $act = "$verb $leaf" }
             elseif ($leaf -match '\.md$') { $note = Get-NoteId $p; $act = "$verb " + [System.IO.Path]::GetFileNameWithoutExtension($p) }
             else { $act = "$verb $leaf" }
         } else {
@@ -265,8 +282,8 @@ function Process-Line($s, [string]$line) {
             if (-not $path) { $path = [string]$b.input.path }
             if (In-Vault $path) {
                 $s.usesVault = $true
-                if ($kind -and $path.ToLowerInvariant().EndsWith('.md')) {
-                    $nm = Get-NoteId $path
+                $nm = $(if ($kind -and ($path.ToLowerInvariant().EndsWith('.md') -or (Get-VaultOf $path).project)) { Get-NoteId $path })
+                if ($nm) {
                     Add-Capped $s.notes @{ id = $nm; k = $kind; t = $ts } $MaxNotes
                     if ($b.name -eq 'Read' -and $b.id) { $s.pending[[string]$b.id] = $nm }
                 }
@@ -374,7 +391,7 @@ function Process-CodexLine($s, [string]$line) {
 $writeRx = [regex]'(?i)\b(set-content|add-content|out-file|new-item|move-item|copy-item|rename-item|tee|writeall\w+|appendall\w+|write_text|apply_patch)\b|\bsed\s+-i|>>?\s*["''$\w.\\]'
 function Find-Notes($s, [string]$norm) {
     $low = $norm.Replace("''", "'").ToLowerInvariant()
-    if (-not $low.Contains('.md')) { return @() }
+    if (-not $low.Contains('.md') -and -not $script:hasProject) { return @() }
     $hits = @()
     foreach ($v in $script:vaults) {
         if (-not $low.Contains($v.key + '\')) { continue }
@@ -384,13 +401,15 @@ function Find-Notes($s, [string]$norm) {
     if ($own) {
         foreach ($n in $own.notes) {
             if ($low.IndexOf($n.leaf, [StringComparison]::Ordinal) -lt 0) { continue }
+            $hit = $false
             foreach ($m in [regex]::Matches($low, '(?<![a-z0-9_-])' + [regex]::Escape($n.leaf) + '(?![a-z0-9])')) {
                 # the folders written before the name must be the note's own ("..\other\Log.md" or "$x\Log.md" is another file)
                 $b = $m.Index; while ($b -gt 0 -and " `t`r`n`"'``(),;=|<>".IndexOf($low[$b - 1]) -lt 0) { $b-- }
                 $before = $low.Substring($b, $m.Index - $b); if ($before.StartsWith('.\')) { $before = $before.Substring(2) }
                 if ($before -and $before -ne $n.dir) { continue }
-                $hits += @{ at = $m.Index; n = $n }; break
+                $hits += @{ at = $m.Index; n = $n }; $hit = $true; break
             }
+            if ($own.project -and -not $hit) { continue }      # a project can have the same name in several folders
             $low = $low.Replace($n.leaf, ('*' * $n.leaf.Length))
         }
     }
@@ -418,6 +437,7 @@ function Add-CommandWork($s, [string]$k, [string]$act, [string]$text, [int64]$ts
             if ($done[$m.Value.ToLowerInvariant()]) { continue }
             $vo = Get-VaultOf $m.Value; $p = $m.Groups[2].Value; $leaf = [System.IO.Path]::GetFileName($p); $nm = $null
             if ($vo.isHome -and $p.ToLowerInvariant().StartsWith('_wallpaper\')) { $nm = $script:wallNote }
+            elseif ($vo.project) { $nm = $vo.ids[$m.Value.ToLowerInvariant()] }
             elseif ($leaf -match '\.md$') { $nm = $vo.pre + [System.IO.Path]::GetFileNameWithoutExtension($leaf) }
             if ($nm -and $nm -match '[$*%?]') { $nm = $null }      # a path built from a variable or a pattern names no note
             if (-not $first) { $first = @{ n = $nm; leaf = $(if ($nm) { $nm.Substring($nm.LastIndexOf($arrow[1]) + 1).Trim() } else { $leaf }); k = $k } }
@@ -589,7 +609,7 @@ $handoffOut = Join-Path $here 'handoff-data.js'; $handoffSig = ''
 function Get-Vaults {
     $list = @(@{ name = $vaultName; path = $vault })
     $vf = Join-Path $here 'vaults.json'
-    if (Test-Path -LiteralPath $vf) { try { foreach ($v in @(Get-Content -LiteralPath $vf -Raw | ConvertFrom-Json | ForEach-Object { $_ })) { if ($v.path -and (Test-Path -LiteralPath $v.path)) { $list += @{ name = [string]$v.name; path = [string]$v.path } } } } catch { } }
+    if (Test-Path -LiteralPath $vf) { try { foreach ($v in @(Get-Content -LiteralPath $vf -Raw | ConvertFrom-Json | ForEach-Object { $_ })) { if ($v.path -and (Test-Path -LiteralPath $v.path)) { $list += @{ name = [string]$v.name; path = [string]$v.path; kind = [string]$v.kind } } } } catch { } }
     return $list
 }
 function Update-Handoff {
@@ -696,6 +716,10 @@ $tick = 0
 $started = Get-Date
 try {
     while ($true) {
+        # A newer version of this script on disk: stop, and the task that runs every minute starts that one.
+        if ($tick % 30 -eq 29 -and -not $OutPath -and (Get-Item -LiteralPath $PSCommandPath).LastWriteTime -gt $started) {
+            $bad = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($PSCommandPath, [ref]$null, [ref]$bad); if (-not $bad) { break }
+        }
         try {
             if ($tick % 2 -eq 0) { Update-Vaults }
             if ($tick % 5 -eq 0 -and (Test-Path -LiteralPath $codexDir)) { Update-CodexTimes }
@@ -754,6 +778,7 @@ try {
             if ($tick % 2 -eq 0) {
                 $cutT = (Get-Date).AddMinutes(-10)
                 $touched = @(foreach ($v in $vaults) { $pre = $v.pre
+                    if ($v.project) { $v.notes | Where-Object { $_.file.LastWriteTime -gt $cutT } | Sort-Object { $_.file.LastWriteTimeUtc } | ForEach-Object { @{ id = $_.id; t = [int64]($_.file.LastWriteTimeUtc - $epoch).TotalSeconds; size = [int]$_.file.Length } }; continue }
                     $v.files | Where-Object { $_.LastWriteTime -gt $cutT } | Sort-Object LastWriteTimeUtc |
                     ForEach-Object { @{ id = $pre + $_.BaseName; t = [int64]($_.LastWriteTimeUtc - $epoch).TotalSeconds; size = [int]$_.Length } } })
                 # A note made, renamed or deleted: draw the graph again now instead of at the next minute.

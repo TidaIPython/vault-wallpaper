@@ -1,4 +1,4 @@
-// VACANT | Claude
+// ACTIVE | Claude
 /* Orbit: optional local dashboard; no credentials or remote requests in the page. */
 window.makeOrbit = function (api) {
   "use strict";
@@ -33,7 +33,7 @@ window.makeOrbit = function (api) {
     day:"M21 12a9 9 0 1 1-9-9M12 7v5l4 2M16 4h.1M20 8h.1",
     needs:"M18 9a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8ZM10 20a2.5 2.5 0 0 0 4 0",
     pc:"M2 12h5l3-8 4 16 3-8h5",
-    game:"M6 2 22 6 18 22 2 18ZM10.5 9.5 14.5 10.5 13.5 14.5 9.5 13.5Z",
+    add:"M3 7V5h6l2 2h10v5M3 7v12h9M18 14v8M14 18h8",say:"M4 4h16v12H10l-5 4v-4H4Z",folder:"M3 5h6l2 2h10v12H3Z",
     fold:"m6 8 6 6 6-6",more:"m8 5 7 7-7 7",close:"M6 6l12 12M18 6 6 18",back:"M20 12H4m7 7-7-7 7-7"
   };
   function icon(p,k){
@@ -46,7 +46,7 @@ window.makeOrbit = function (api) {
   const header=el(panel,"header"),scroll=el(panel,"div");scroll.id="orbitScroll";
   const bar=el(root,"nav");bar.id="orbitBar";bar.setAttribute("aria-label","Live dashboard");
   const services={git:["GitHub",lilac],vault:["Vaults",sky],ai:["Assistants",mint],outputs:["Outputs",pink],
-    day:["Today",lilac],needs:["Needs you",amber],pc:["System",mint],game:["Roblox",sky],fold:["Fold controls","#adb3bf"]};
+    day:["Today",lilac],needs:["Needs you",amber],pc:["System",mint],add:["Add project",lilac],fold:["Fold controls","#adb3bf"]};
   const btn={},badges={},tips={};
   let path=[],lastAction=Date.now(),folded=false,screenKey="";
   const started=now();
@@ -58,7 +58,7 @@ window.makeOrbit = function (api) {
   }
   function toggleBar(v){
     folded=v;
-    for(const k in services)if(k!=="fold")btn[k].hidden=(v&&!btn[k].classList.contains("alert"))||(k==='git'&&!data().repos)||(k==='game'&&!data().game);
+    for(const k in services)if(k!=="fold")btn[k].hidden=(v&&!btn[k].classList.contains("alert"))||(k==='git'&&!data().repos);
     btn.fold.querySelector("svg").style.transform=v?"rotate(180deg)":"";
     btn.fold.setAttribute("aria-label",tips.fold.textContent=v?"Show controls":"Fold controls");
   }
@@ -265,7 +265,7 @@ window.makeOrbit = function (api) {
         set("pins",[...pinned]);arrange(tasks());render()
       });
       const g=cluster();
-      [...groups].sort((a,b)=>b[1].length-a[1].length).forEach(([k,notes],j)=>sat(g,k,notes.length,"notes",tones[j%5],()=>go("vault",name,k)));
+      [...groups].sort((a,b)=>b[1].length-a[1].length).forEach(([k,notes],j)=>sat(g,k,notes.length,vault.kind==="project"?"files":"notes",tones[j%5],()=>go("vault",name,k)));
     }else{
       const notes=groups.get(folder)||[];
       for(const n of [...notes].sort((a,b)=>(b.m||0)-(a.m||0))){
@@ -402,18 +402,12 @@ window.makeOrbit = function (api) {
     }
     row("GPU temperature",status(p),p.temperature==null?"Unavailable":p.temperature+" °C");
   }
-  function gamePage(){
-    const r=data().game;
-    if(!r?.ok)return hint("Waiting for the local Roblox feed.");
-    title(r.name);
-    const g=cluster();
-    for(const [label,k,c] of [["Playing","playing",mint],["Favorites","favoritedCount",amber],["Visits","visits",sky]]){
-      const n=r[k],d=sat(g,label,n>=1000?Intl.NumberFormat([], {notation:"compact"}).format(n):num(n),"",c);
-      d.title=num(n);
-    }
-    row("Experience updated",stamp(r.updated));
-    hint(status(r));
-    if(!seen.game||seen.game!==r.updated){seen.game=r.updated;set("seen",seen)}
+  // Any project folder can be shown beside the vaults: ask an assistant to connect it, or choose the folder in a small box.
+  function addPage(){
+    row("Message","Ask an AI to connect it",null,()=>{go();api.addProject("message")});
+    row("Manual","Choose its folder yourself",null,()=>{go();api.addProject("manual")});
+    for(const v of list().filter(v=>v.kind==="project"))row(v.name,"Shown now",(v.nodes||[]).length,()=>openVault(v.name));
+    hint("Its files show as dots, and light up while an AI works on them. Nothing in the project is changed.");
   }
   function dayPage(){
     const d=new Date(),day=[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
@@ -464,7 +458,7 @@ window.makeOrbit = function (api) {
     const label=k==="git"&&sub?(tab?({pulls:"Pull requests",branches:"Branches",checks:"Checks",issues:"Issues",releases:"Releases"})[tab]:data()[sub]?.name):k==="day"?"Today":k==="outputs"&&sub?"Document":tab||sub||services[k][0];
     el(header,"strong","",label);
     icon(action(el(header,"button"),()=>go(),"Close"),"close");
-    ({git:gitPage,vault:vaultPage,ai:aiPage,needs:needsPage,day:dayPage,outputs:sub?documentPage:outputPage,pc:pcPage,game:gamePage})[k](work);
+    ({git:gitPage,vault:vaultPage,ai:aiPage,needs:needsPage,day:dayPage,outputs:sub?documentPage:outputPage,pc:pcPage,add:addPage})[k](work);
     scroll.scrollTop=keep;
   }
   let loading=false;
@@ -475,7 +469,7 @@ window.makeOrbit = function (api) {
   }
   function tick(){
     const work=tasks(),d=data(),live=api.live();
-    if(!folded){btn.git.hidden=!d.repos?.length;btn.game.hidden=!d.game}observe(work);arrange(work);
+    if(!folded){btn.git.hidden=!d.repos?.length}observe(work);arrange(work);
     const gh=(d.repos||[]).reduce((s,k)=>s+unread(d[k],k),0);
     badge("git",gh,"GitHub · "+(gh?gh+" unread":d.repos?.length?d.repos.length+" repositories":"waiting"),!!gh);
     for(const key of d.repos||[]){
@@ -501,15 +495,6 @@ window.makeOrbit = function (api) {
     if(latest&&last.output&&latest>last.output&&latest>=started)flash("outputs");
     if(latest){last.output=latest;if(!seen.output||latest<started)seen.output=Math.max(seen.output||0,latest);if(path[0]==="outputs"&&seen.output!==latest){seen.output=latest;set("seen",seen)}}
     badge("outputs",latest>seen.output?"•":0,"Outputs"+(latest?" · "+stamp(latest):""),latest>seen.output);
-    const game=d.game;
-    if(game?.ok){
-      if(!seen.game){seen.game=game.updated;set("seen",seen)}
-      const changed=seen.game!==game.updated;
-      if(last.game&&(last.game!==game.updated||last.favorites!==game.favoritedCount||last.playing!==game.playing))flash("game");
-      last.favorites=game.favoritedCount;last.playing=game.playing;
-      last.game=game.updated;
-      badge("game",changed?"•":game.playing,"Roblox · "+game.playing+" playing · "+game.favoritedCount+" favorites",changed);
-    }
     const pc=d.pc||{};
     badge("pc",0,"System"+(pc.temperature!=null?" · GPU "+pc.temperature+" °C":""));
     const idle=Date.now()-lastAction;
@@ -524,7 +509,7 @@ window.makeOrbit = function (api) {
   }
   for(const n of get("pins",[]))pinned.add(n);
   // The existing side panels stay open during work. A quiet one can rest as an icon. The Handoff panel never does: it is
-  // the main thing on the right (owner, 2026-12-31).
+  // the main thing on the right.
   for(const [id,key,label] of [["chat","ai","Chat"],["feed","day","Activity"]]){
     const p=$(id); if(!p)continue;
     const rest=action(el(p,"button","orbitRest"),()=>{p.removeAttribute("data-rest");p.orbitTime=now()},label);

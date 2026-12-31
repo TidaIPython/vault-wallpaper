@@ -61,7 +61,9 @@ def write(path, data):
 def vaults():
     v = {os.path.basename(os.path.dirname(HERE)): os.path.dirname(HERE)}
     with open(os.path.join(HERE, 'vaults.json'), encoding='utf-8-sig') as f:
-        for x in json.load(f): v[os.path.basename(x['path'].rstrip('\\/'))] = x['path']
+        for x in json.load(f):
+            if x.get('kind') == 'project': continue      # a project shown by add-project.ps1 is never copied anywhere
+            v[os.path.basename(x['path'].rstrip('\\/'))] = x['path']
     return v
 
 

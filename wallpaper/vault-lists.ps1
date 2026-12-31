@@ -12,7 +12,7 @@ $settings = $null; try { $settings = [System.IO.File]::ReadAllText((Join-Path $h
 $homeName = [string]$settings.vaultName; if (-not $homeName) { $homeName = Split-Path -Leaf $homeVault }
 $all = @([pscustomobject]@{ name = $homeName; path = $homeVault; purpose = [string]$settings.vaultPurpose })
 try { $all += @([System.IO.File]::ReadAllText((Join-Path $here 'vaults.json')) | ConvertFrom-Json | ForEach-Object { $_ }) } catch { }
-$all = @($all | Where-Object { $_.path -and (Test-Path -LiteralPath $_.path -PathType Container) })
+$all = @($all | Where-Object { $_.path -and $_.kind -ne 'project' -and (Test-Path -LiteralPath $_.path -PathType Container) })
 foreach ($v in $all) {
     $q = New-Object System.Collections.Generic.List[string]
     $q.AddRange([string[]]@('---', 'type: index', '---', '# Vaults', '',

@@ -34,7 +34,7 @@ def full(p, base=''):
 def vaults():
     v = [(None, os.path.dirname(HERE))]
     try:
-        with open(os.path.join(HERE, 'vaults.json'), encoding='utf-8-sig') as f: v += [(x['name'], x['path']) for x in json.load(f)]
+        with open(os.path.join(HERE, 'vaults.json'), encoding='utf-8-sig') as f: v += [(x['name'], x['path']) for x in json.load(f) if x.get('kind') != 'project']
     except (OSError, ValueError, KeyError): pass
     return v
 

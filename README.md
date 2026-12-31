@@ -65,10 +65,19 @@ Click **Browsers** above the token rings to switch between **Claude** and **Code
 | `vaultName` | The name shown and used for the "Open in Obsidian" links. Defaults to the folder's name. |
 | `projectWord` | A word in the names of your project's other folders (a clone of its code). Chats there count as the vault's. Empty to turn off. |
 | `extraOutputFolders` | More folders to show pictures and clips from, besides `<vault>\_outputs`. `%USERPROFILE%` and the like are expanded. |
-| `fileNotes` | Files outside the vault and the note each belongs to, for example `{ "HANDOFF.md": "Handoff Index" }`. |
+| `fileNotes` | Files outside the vault and the note each belongs to, for example `{ "ROADMAP.md": "Plan" }`. |
 | `tools` | Which chat lines to show: `["claude"]`, `["codex"]` or both. Left out, the tools found on the PC. |
 | `projectFolder` | Where the project's code lives (written by the setup for reference; the scripts use `projectWord`). |
 | `vaultPurpose` | One line on what this vault is for, shown in the list of vaults (`Vaults.md`) that every vault holds. |
+
+**Any project on the wallpaper.** The last button on the bottom bar, **Add project**, shows a folder that is not a vault: its files as dots, with lines between files that name each other, lighting up while an assistant works on them. **Message** opens the message box, so an assistant finds the folder and connects it (write which project it is); **Manual** opens a small box where you choose the folder yourself. The project then stands in the vault menu. From a command line:
+
+```
+powershell -ExecutionPolicy Bypass -File add-project.ps1 -Path "C:\path\to\project" -Name "My project" -Purpose "What it is"
+powershell -ExecutionPolicy Bypass -File add-project.ps1 -Remove "My project"
+```
+
+At most 300 files are shown, the top folders first. Nothing in the project is changed.
 
 **More assistants.** Besides Claude Code and Codex you can have others with a name and a vault of their own. Make the vault with the +, then put a file `assistants-data.js` beside the page, for example `window.ASSISTANTS = [{"id":"duet","name":"Duet","tool":"claude","vault":"Duet"}];` (`tool` is `claude` or `codex`, `vault` the name of its folder, `id` 2 to 12 small letters). Each gets its own line, + button and window, side by side with the others. With `"tool":"web"` and a `"url"` (https) the window shows that web page instead of a chat, in a browser of its own (Chrome, else Edge) with a separate profile under `%LOCALAPPDATA%\VaultWallpaper`, where you sign in once. `"colors":{"main":"#D97757","light":"#FAF9F5","back":"#141413"}` gives an assistant its own colours.
 
@@ -105,6 +114,8 @@ wallpaper/
   index.html         the page Lively shows: the graph, the panels, the mouse
   update-graph.ps1   scans the notes and writes graph-data.js and notes-data.js, every minute
   watch-live.ps1     follows the chat transcripts and writes live-data.js, about once a second
+  add-project.ps1    shows any project folder on the wallpaper, or stops showing it
+  project-files.ps1  which files of a project are shown, and which never
   browser-pages.ps1  filters recent web tool destinations and links in assistant replies
   vault-lists.ps1    writes the list of all vaults (`Vaults.md`) into each vault, and lets Claude Code open the others
   wheel-helper.ps1   passes the mouse wheel and middle button to the wallpaper (Lively does not),
@@ -119,6 +130,7 @@ The `*-data.js` files beside the page are written by the scripts and are the onl
 
 ## Privacy
 
+- A project folder you add is only read: its text and code files are shown on your own wallpaper. Hidden files, files named like keys or passwords, and downloaded or built folders are left out, and values that look like keys are masked. It is never part of the private GitHub copy.
 - Only transcripts under `%USERPROFILE%\.claude\projects` (Claude Code) and `%USERPROFILE%\.codex\sessions` (Codex) are read, and only ones written in the last few minutes are followed. They are never changed or copied.
 - The browser tabs read web tool navigation requests and Markdown links from assistant replies. Simple HTTPS hosts and paths are kept for up to six hours in local live-data.js. Query strings and fragments are removed, so some links may open a more general page. URLs can include sensitive paths. Keep this file private. The panel does not inspect your personal browser history, cookies or tool output, and never preloads the sites.
 - The feed shows text you typed and replies the assistant wrote, with keys and passwords masked. Tool results are never shown.
@@ -151,4 +163,4 @@ It keeps only the two percentages and their reset times, prints nothing and send
 
 ## Credits
 
-Built for the design vault of a Roblox game, by its owner and Claude Code, over a few long evenings. The vault layout follows what people who pair Obsidian with AI coding assistants report working: a short instruction file, one page of current state, decisions in the owner's words, and a trail of what each session read. MIT licensed.
+Built with Claude Code. The vault layout follows what people who pair Obsidian with AI coding assistants report working: a short instruction file, one page of current state, decisions in your own words, and a trail of what each session read. MIT licensed.

@@ -83,7 +83,7 @@ if ($latest) {
     }
 }
 
-# Which game script belongs to which Systems note: taken from the Scripts tables in those notes, nothing guessed.
+# Which code file belongs to which Systems note: taken from the Scripts tables in those notes, nothing guessed.
 $epoch = [datetime]'1970-01-01'
 $scripts = @{}
 $rowRx = [regex]'(?m)^\|\s*`([^`|]+\.luau?)`\s*\|'
@@ -122,10 +122,53 @@ Move-Item -LiteralPath ($out + '.tmp') -Destination $out -Force
 # links and note texts, for its own view and for "show all". The same scan as above, without the chat trail extras.
 $vaultsFile = Join-Path $here 'vaults.json'; $vaultsOut = Join-Path $here 'vaults-data.js'
 $others = New-Object System.Collections.ArrayList
+# A project folder (add-project.ps1): its files, a dot for each folder that holds some, and one for the project. Lines go from
+# folder to file, and between files that name each other. Made again only when a file changed; kept in %LOCALAPPDATA%.
+. (Join-Path $here 'project-files.ps1')
+$projectRx = [regex]('(?i)[\w-]+(?:\.[\w-]+)*(?:' + ((@($projectTypes.Keys | Sort-Object Length -Descending) | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')\b')
+$importRx = [regex]'(?m)\b(?:import|from|require|include|use|mod|using)\b([^\r\n]{1,160})'; $wordRx = [regex]'[\w-]{3,}'
+$hideRx = [regex]'(?i)((?:password|passwd|secret|token|api[_-]?key|private[_-]?key)["'']?\s*[:=]\s*["'']?)([^\s"'',;]{6,})'
+function Get-ProjectJson($v) {
+    $root = ([string]$v.path).TrimEnd('\'); $name = [string]$v.name; $found = Get-ProjectFiles $root
+    $sig = "2|$name|" + (@($found | ForEach-Object { $_.rel + $_.file.LastWriteTimeUtc.Ticks + '.' + $_.file.Length }) -join '|')
+    $md5 = [System.Security.Cryptography.MD5]::Create(); $hash = { param($s) [BitConverter]::ToString($md5.ComputeHash($utf8.GetBytes($s))).Replace('-', '') }
+    $dir = Join-Path $env:LOCALAPPDATA 'VaultWallpaper\projects'; $keep = Join-Path $dir ((& $hash $root.ToLowerInvariant()) + '.json'); $sig = & $hash $sig
+    if (Test-Path -LiteralPath $keep) { $old = [System.IO.File]::ReadAllText($keep, $utf8); if ($old.StartsWith($sig)) { return $old.Substring($sig.Length) } }
+    $pn = New-Object System.Collections.ArrayList; $pl = New-Object System.Collections.ArrayList; $pt = @{}; $at = @{}; $inside = @{}; $byName = @{}; $byWord = @{}
+    [void]$pn.Add(@{ id = $name; g = 'top'; m = 0; s = 6000 }); $at[''] = 0; $inside[''] = New-Object System.Collections.ArrayList
+    foreach ($x in $found) {
+        $parts = $x.rel.Split('/'); $group = $(if ($parts.Length -gt 1) { $parts[0] } else { 'top' }); $up = ''
+        for ($i = 0; $i -lt $parts.Length - 1; $i++) {
+            $d = $up + $parts[$i] + '/'
+            if (-not $at.ContainsKey($d)) { $at[$d] = $pn.Count; [void]$pn.Add(@{ id = $d; g = $group; m = 0; s = 3000 }); [void]$pl.Add(@($at[$up], $at[$d])); $inside[$d] = New-Object System.Collections.ArrayList; [void]$inside[$up].Add($d) }
+            $up = $d
+        }
+        $n = $pn.Count; $x.n = $n; [void]$inside[$up].Add($x.id); [void]$pl.Add(@($at[$up], $n))
+        [void]$pn.Add(@{ id = $x.id; g = $group; m = [int64](($x.file.LastWriteTimeUtc - $epoch).TotalSeconds); s = [int]$x.file.Length })
+        $k = $x.file.Name.ToLowerInvariant(); if (-not $byName.ContainsKey($k)) { $byName[$k] = $n }
+        $w = [System.IO.Path]::GetFileNameWithoutExtension($k); if (-not $byWord.ContainsKey($w)) { $byWord[$w] = $n }
+    }
+    foreach ($x in $found) {
+        try { $t = [System.IO.File]::ReadAllText($x.file.FullName, [System.Text.Encoding]::UTF8) } catch { continue }
+        if ($t.Length -gt 60000) { $t = $t.Substring(0, 60000) }
+        $to = @{}
+        foreach ($m in $projectRx.Matches($t)) { $j = $byName[$m.Value.ToLowerInvariant()]; if ($null -ne $j) { $to[$j] = 1 } }
+        foreach ($m in $rx.Matches($t)) { $j = $byWord[$m.Groups[1].Value.Trim().ToLowerInvariant()]; if ($null -ne $j) { $to[$j] = 1 } }
+        if ($x.file.Extension -notmatch '^\.(md|txt|json|csv|html|css)$') { foreach ($m in $importRx.Matches($t)) { foreach ($q in $wordRx.Matches($m.Groups[1].Value)) { $j = $byWord[$q.Value.ToLowerInvariant()]; if ($null -ne $j) { $to[$j] = 1 } } } }
+        foreach ($j in @($to.Keys | Where-Object { $_ -ne $x.n } | Select-Object -First 12)) { [void]$pl.Add(@($x.n, $j)) }
+        $t = $hideRx.Replace($t, '$1[hidden]')
+        $pt[$x.id] = $(if ($t.Length -gt 6000) { $t.Substring(0, 6000) + "`n[cut here; open the file for the rest]" } else { $t })
+    }
+    foreach ($d in $inside.Keys) { $pt[$(if ($d) { $d } else { $name })] = (@($(if (-not $d -and $v.purpose) { [string]$v.purpose; '' }); @($inside[$d] | ForEach-Object { "- [[$_]]" })) -join "`n") }
+    $made = @{ name = $name; kind = 'project'; nodes = @($pn); links = @($pl); notes = $pt } | ConvertTo-Json -Depth 6 -Compress
+    [void][System.IO.Directory]::CreateDirectory($dir); [System.IO.File]::WriteAllText($keep, $sig + $made, $utf8)
+    return $made
+}
 if (Test-Path -LiteralPath $vaultsFile) {
     try { $listed = @(Get-Content -LiteralPath $vaultsFile -Raw | ConvertFrom-Json | ForEach-Object { $_ }) } catch { $listed = @() }
     foreach ($v in $listed) {
         $vp = [string]$v.path; if (-not $vp -or -not (Test-Path -LiteralPath $vp)) { continue }
+        if ($v.kind -eq 'project') { try { [void]$others.Add([string](Get-ProjectJson $v)) } catch { }; continue }
         $vf = Get-ChildItem -LiteralPath $vp -Recurse -Filter *.md -File -ErrorAction SilentlyContinue |
             Where-Object { $_.FullName -notmatch '\\(_outputs|\.obsidian|\.trash)\\' } | Sort-Object FullName | Select-Object -First 3000
         $vIndex = @{}; $vNodes = New-Object System.Collections.ArrayList; $vTexts = @{}; $vRaw = New-Object System.Collections.ArrayList
@@ -143,10 +186,10 @@ if (Test-Path -LiteralPath $vaultsFile) {
             $seen = @{}
             foreach ($m in $rx.Matches([string]$vRaw[$i])) { $tg = $m.Groups[1].Value.Trim(); if ($vIndex.ContainsKey($tg) -and -not $seen.ContainsKey($tg)) { $seen[$tg] = 1; $j = $vIndex[$tg]; if ($j -ne $i) { [void]$vLinks.Add(@($i, $j)) } } }
         }
-        [void]$others.Add(@{ name = [string]$v.name; nodes = @($vNodes); links = @($vLinks); notes = $vTexts })
+        [void]$others.Add((@{ name = [string]$v.name; nodes = @($vNodes); links = @($vLinks); notes = $vTexts } | ConvertTo-Json -Depth 5 -Compress))
     }
 }
-$vjson = (@{ home = $vaultName; list = @($others) } | ConvertTo-Json -Depth 6 -Compress)
+$vjson = '{"home":' + (ConvertTo-Json -InputObject ([string]$vaultName)) + ',"list":[' + (@($others) -join ',') + ']}'
 [System.IO.File]::WriteAllText($vaultsOut + '.tmp', 'window.VAULTS = ' + $vjson + ';', $utf8)
 Move-Item -LiteralPath ($vaultsOut + '.tmp') -Destination $vaultsOut -Force
 # New vaults go on Obsidian's list as soon as it is closed.

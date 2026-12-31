@@ -1,4 +1,4 @@
-# The chat behind the wallpaper's message box: "@claude ...", "@codex ...", "@dots ..." (owner, 2026-12-31).
+# The chat behind the wallpaper's message box: "@claude ...", "@codex ...", "@dots ...".
 # owner-message.ps1 puts what the owner typed into this assistant's inbox and opens cmd-host.ps1 -Tool ask<name>, which runs
 # this in a console on the wallpaper. It runs Claude Code or Codex without its own screen and shows only the first thing the
 # assistant says and the last one; in between, a clock. What it did can be read in its transcript as usual.
@@ -30,6 +30,13 @@ RULES = ('The owner wrote this in the message box on the wallpaper. They see onl
          'and the answer comes back to you in this same chat.')
 GREY, WHITE, BOLD, GOLD, RED, OFF = '\x1b[90m', '\x1b[37m', '\x1b[97m', '\x1b[93m', '\x1b[91m', '\x1b[0m'
 TINT = {'claude': '\x1b[95m', 'codex': '\x1b[92m', 'dots': '\x1b[96m'}
+
+
+def project_note(item):
+    """"Add project" on the wallpaper, Message: how to do what it asks."""
+    if not re.match(r'\s*Show this project on the wallpaper\b', item.get('text') or ''): return ''
+    return (f'\n\n(Added by the message box, not by the owner: to show a project, find its folder on this PC and run: powershell -NoProfile -ExecutionPolicy Bypass -File "{WALL / "add-project.ps1"}" -Path "<folder>" -Name "<short name>" -Purpose "<what it is, in a line>". '
+            'It only looks at the folder and adds it to the wallpaper\'s own list. If the project is only online, or several folders could be meant, ask which folder with NEEDS YOU. Change nothing in the project.)')
 
 
 def group_note(who, item):
@@ -199,7 +206,7 @@ class Ask:
         if not os.path.isdir(folder): folder = str(HOME)
         self.live = True; self.state['dir'] = folder
         self.say('You', shown, BOLD, datetime.datetime.now().strftime('%H:%M')); self.entry = self.note('you', shown, 'all' if item.get('lead') else '')
-        text += group_note(self.who, item)
+        text += project_note(item) + group_note(self.who, item)
         cmd = self.command(self.state.get('session'))
         if not cmd: self.save(); return self.say(self.name, f'The {self.tool} command is not installed on this PC.', RED)
         env = {k: v for k, v in os.environ.items() if k not in ('CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_SSE_PORT', 'CLAUDE_CODE_CHILD_SESSION')}

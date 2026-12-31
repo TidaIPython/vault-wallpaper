@@ -32,7 +32,7 @@
   #handLines .m { margin-bottom: 5px; overflow-wrap: anywhere; } #handLines .none { color: #4c5159; } #handLines .grey { color: #8a9099; }
   #handLines::-webkit-scrollbar { width: 6px; } #handLines::-webkit-scrollbar-thumb { background: #24272c; border-radius: 3px; }
   #handLines .claude { color: #b9a6f5; } #handLines .codex { color: #6fd3b0; }
-  /* one message to all the assistants: a tiny speech bubble under their lines (owner, 2026-12-31: no box that opens) */
+  /* one message to all the assistants: a tiny speech bubble under their lines */
   #handSay, #handLines .say { pointer-events: auto; cursor: text; position: relative; z-index: 2; width: 360px; height: 24px; box-sizing: border-box; padding: 0 11px; margin-top: 8px; line-height: 22px; font-size: 11.5px; color: #565b63; background: #0b0c0f; border: 1px solid #24272c; border-radius: 12px 12px 12px 3px; }
   #handLines .say { width: 240px; display: inline-block; vertical-align: middle; margin: 3px 0 4px; } #handLines .say:hover { color: #8a9099; border-color: #3a3d45; } #handLines .say.on { border-color: #6f757e; } #handLines .say.on span { visibility: hidden; }
   #handSay:hover { color: #8a9099; border-color: #3a3d45; } #handSay.on { border-color: #6f757e; } #handSay.on span { visibility: hidden; }
@@ -258,7 +258,7 @@
   var FADE_SECONDS = 480;    // a local chat's core, strings and glow dim steadily from its last activity and are gone after this long (8 minutes)
   var CLOUD_WINDOW = 1200;   // a session note written in the last 20 minutes counts as an active cloud chat (seconds)
   var STEP_MS = 1500;        // replay speed: time per note
-  var TURN_SECONDS = 450;    // one full turn of the model when left alone (a third of the first speed, owner 2026-12-30)
+  var TURN_SECONDS = 450;    // one full turn of the model when left alone (a third of the first speed)
   var HOVER_PX = 3;          // hover reaches this far beyond the drawn dot
   var HOLD_MS = 20000;       // how long a detached note stays pulled in after it was used
 
@@ -358,7 +358,7 @@
     Object.keys(size).forEach(function (k) { if (best < 0 || size[k] > size[best]) best = +k; });
     main = []; loose = []; maxDeg = 1; hub = null;
     // A note's dot is as large as the note: log of its size in bytes, from SIZE_MIN (and smaller: the smallest dot)
-    // to SIZE_MAX (and larger: the largest dot), so a long note stands out and a stub stays small (owner, 2026-12-31).
+    // to SIZE_MAX (and larger: the largest dot), so a long note stands out and a stub stays small.
     nodes.forEach(function (n) { n.su = n.size > 0 ? Math.max(0, Math.min(1, Math.log(n.size / SIZE_MIN) / Math.log(SIZE_MAX / SIZE_MIN))) : -1; });
     nodes.forEach(function (n) {
       n.loose = n.comp !== best;
@@ -400,7 +400,7 @@
   // Every active chat is shown at once: each Claude Code session on this PC that is using the vault (live),
   // and each session note written in the last 20 minutes (a chat that runs in the cloud). Only when nothing
   // is active does the page replay the newest session note.
-  // A game script belongs to the Systems note whose Scripts table lists it; anything else stays with the chat's core.
+  // A code file belongs to the Systems note whose Scripts table lists it; anything else stays with the chat's core.
   function scriptNote(f) {
     f = String(f).toLowerCase();
     for (var key in scripts) { if (f === key || f.slice(-key.length - 1) === "/" + key) return scripts[key]; }
@@ -529,7 +529,7 @@
       // A chat that has gone quiet is not cut off: from its last activity its core, strings and glow dim steadily
       // and are gone after FADE_SECONDS. Anything it does brings it back to full strength at once.
       var idle = now - ls.last, str = 1 - idle / FADE_SECONDS, online = /^online:/.test(ls.id), resting = online && idle >= FADE_SECONDS;
-      if (online) str = Math.max(0.35, str);      // an online assistant dims but stays (owner, 2026-12-31)
+      if (online) str = Math.max(0.35, str);      // an online assistant dims but stays
       if (str <= 0) return;
       var tool = ls.tool === "codex" || ls.own !== undefined ? ls.tool : "claude";
       var c = { kind: "live", key: ls.id, tool: tool, name: ls.title, short: ls.short || ls.title, shade: ls.own ? hexRgb(ls.own) : (tool === "codex" ? CODEX_SHADES : SHADES)[chats.length % SHADES.length], own: !!ls.own, online: online, rest: resting, str: str, items: [], cur: null, prev: null, phase: "", spark: true, tok: ls.tok || null };
@@ -539,8 +539,8 @@
       var cnt = notes.length, lastOf = {};
       notes.forEach(function (e, k) { lastOf[e.id] = k; });
       // A used note lights up for two seconds, fades back to dull over the next two and a half, then keeps a faint tint
-      // for the rest of the session (owner, 2026-12-31: "light up for a moment ... then a fade back to dull").
-      var rest = tool === "codex" ? 0.42 : 0.2;      // Codex's notes stay clearly green (owner, 2026-12-31)
+      // for the rest of the session.
+      var rest = tool === "codex" ? 0.42 : 0.2;      // Codex's notes stay clearly green
       notes.forEach(function (e, k) {
         localNotes[e.id] = 1;
         if (!byId[e.id] || lastOf[e.id] !== k) return;
@@ -950,7 +950,7 @@
 
   // Outputs: pictures and clips from the two output folders. Only the visible thumbnails are loaded.
   var outs = [], outKey = "", outSeen = null, outVault = null;
-  // only those of the vault being shown, or all of them under "Show all" (owner, 2026-12-31)
+  // only those of the vault being shown, or all of them under "Show all"
   function outsHere(data) {
     var list = SHOW_OUTPUTS && data && data.outputs ? data.outputs : []; if (vaultSel === "all") return list;
     var nm = (vaultList()[+vaultSel] || vaultList()[0]).name;
@@ -970,7 +970,7 @@
     var key = list.length ? vaultSel + "|" + list[0].path + "|" + list[0].t + "|" + list.length + "|" + JSON.stringify(data.outputCount || 0) : "";
     if (key === outKey) return;
     outKey = key; outs = list;
-    // The panel with the five newest is gone: the picture button at the bottom (orbit.js) shows them (owner, 2026-12-31).
+    // The panel with the five newest is gone: the picture button at the bottom (orbit.js) shows them.
     // The list itself stays, for that button, the feed and the viewer.
     $("outs").style.display = "none";
   }
@@ -987,7 +987,7 @@
   function nav() {
     $("winBack").style.display = hist.length > 1 && mediaAt < 0 && noteId ? "" : "none";
     $("winPrev").style.display = $("winNext").style.display = mediaAt >= 0 ? "" : "none";
-    $("winOpen").style.display = noteId ? "" : "none";
+    $("winOpen").style.display = noteId && !inProject(noteId) ? "" : "none";
   }
   function openWin(title, cls, x, y) {
     var box = $("win");
@@ -1041,6 +1041,7 @@
     body.textContent = "";
     if (typeof text !== "string") { body.textContent = "No text found for this note."; return; }
     text = text.replace(/\r/g, "");
+    if (inProject(id) && /\.\w+$/.test(id) && !/\.md$/i.test(id)) { var src = document.createElement("pre"); src.textContent = text; body.appendChild(src); return; }      // code as it is
     var fm = /^---\n([\s\S]*?)\n---\n?/.exec(text);
     if (fm) { var pr = document.createElement("div"); pr.className = "props"; pr.textContent = fm[1]; body.appendChild(pr); text = text.slice(fm[0].length); }
     var lines = text.split("\n"), i = 0, m, el, list = null, para = null;
@@ -1839,10 +1840,22 @@
       (v.nodes || []).forEach(function (n) { nodes.push({ id: v.name + " \u25B8 " + n.id, g: n.g, m: n.m, s: n.s }); });
       (v.links || []).forEach(function (l) { links.push([l[0] + at, l[1] + at]); });
       nodes.push({ id: v.name, g: "top", s: 4000 });
-      for (var k = 0; k < (v.nodes || []).length; k++) if (v.nodes[k].g === "top") links.push([hub, at + k]);
+      for (var k = 0; k < (v.nodes || []).length; k++) if (v.kind === "project" ? k === 0 : v.nodes[k].g === "top") links.push([hub, at + k]);
       if (g0.nodes.length) links.push([hub, hub0]);
     });
     return { nodes: nodes, links: links, recent: g0.recent, scripts: g0.scripts, session: g0.session };
+  }
+  // Is this one of a project's files (add-project.ps1), not a note of a vault?
+  function inProject(id) {
+    var L = vaultList(), cut = id.indexOf(" \u25B8 "), v = vaultSel === "all" ? (cut > 0 && L.filter(function (q) { return q.name === id.slice(0, cut); })[0]) : L[+vaultSel];
+    return !!v && v.kind === "project";
+  }
+  // "Add project" on the bar: a message to the AIs that starts with the request, or a small box that asks for the folder.
+  function addProject(how) {
+    vaultWatchUntil = Date.now() + 300000; setTimeout(loadVaults, 2000);
+    if (how === "manual") { var img = new Image(); img.src = "http://127.0.0.1:47613/addproject?t=" + Date.now(); return; }
+    if ($("hand").classList.contains("min")) $("handBtn").dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    setTimeout(function () { if (!$("handSay").getBoundingClientRect().width) return addProject("manual"); sayIn($("handSay"), { stopPropagation: function () {}, preventDefault: function () {} }, "", true); }, 300);
   }
   function noteText(id) {
     var L = vaultList(), cut = id.indexOf(" \u25B8 ");
@@ -1895,7 +1908,7 @@
   loadVaults();
 
   // ---------- the Handoff panel ----------
-  // One thing at a time, in tabs (owner, 2026-12-31: "to many things nested"): Chat (the owner's, with everybody), Needs you,
+  // One thing at a time, in tabs: Chat (the owner's, with everybody), Needs you,
   // Working now, Finished. Short or Full, at the right, is how much of each text is shown. Both choices are kept.
   // The everyday words come from Handoff/In plain words.md ("- 2026-12-31 11:50 Codex, done: ..."; also "now" and "needs
   // you"), claims from Active work.md, messages from Messages.md: all through handoff-data.js, which watch-live.ps1 rewrites.
@@ -1914,7 +1927,7 @@
       setHand(); $("handLines").scrollTop = 0;
     });
   });
-  // One message to every assistant (owner, 2026-12-31). The wallpaper gets no keys from Lively, so the wheel helper lays a
+  // One message to every assistant. The wallpaper gets no keys from Lively, so the wheel helper lays a
   // text field without any frame exactly inside this bubble (owner-message.ps1), which writes the message to
   // Handoff/Messages.md in every vault. While it is there (message-data.js says so) the bubble keeps its place.
   var sayTop = null, sayAt = 0, saySeen = false;
@@ -1922,11 +1935,11 @@
   var sayEl = $("handSay");
   function sayEnd() { sayTop = null; sayEl.classList.remove("on"); sayEl.style.transform = ""; handKey = ""; }
   function mark(date, s) { var h = 0, i; s = s.replace(/[^A-Za-z0-9]/g, ""); for (i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 1000000007; return date.replace(/\D/g, "") + "h" + h; }
-  function sayIn(el, e, q) {
+  function sayIn(el, e, q, project) {
     e.stopPropagation(); e.preventDefault(); if (sayTop !== null && Date.now() - sayAt < 4000) return;
     sayEnd(); sayEl = el; if (q) el.scrollIntoView({ block: "nearest" }); var r = el.getBoundingClientRect(), th = function (v, of) { return Math.max(0, Math.min(10000, Math.round(v / of * 10000))); };
     sayTop = r.top; sayAt = Date.now(); saySeen = false; window.SAYING = 0; el.classList.add("on");
-    var img = new Image(); img.src = "http://127.0.0.1:47613/say?x=" + th(r.left + 12, innerWidth) + "&y=" + th(r.top + 2, innerHeight) + "&w=" + th(r.width - 24, innerWidth) + "&h=" + th(r.height - 4, innerHeight) + "&l=" + (document.body.classList.contains("light") ? 1 : 0) + (q ? "&q=" + q : "") + "&t=" + Date.now();
+    var img = new Image(); img.src = "http://127.0.0.1:47613/say?x=" + th(r.left + 12, innerWidth) + "&y=" + th(r.top + 2, innerHeight) + "&w=" + th(r.width - 24, innerWidth) + "&h=" + th(r.height - 4, innerHeight) + "&l=" + (document.body.classList.contains("light") ? 1 : 0) + (q ? "&q=" + q : "") + (project ? "&p=1" : "") + "&t=" + Date.now();
   }
   $("handSay").addEventListener("mousedown", function (e) { sayIn(this, e); });
   setInterval(function () {
@@ -1941,7 +1954,7 @@
   }, 400);
   function setHand() {
     if (sayTop !== null && sayEl !== $("handSay")) return;      // the answer is being typed: its bubble must stay
-    var H = window.HANDOFF || {}, L = vaultList(), names = vaultSel === "all" ? L.map(function (v) { return v.name; }) : [(L[+vaultSel] || L[0]).name], many = names.length > 1;
+    var H = window.HANDOFF || {}, L = vaultList(), names = vaultSel === "all" || (L[+vaultSel] || L[0]).kind === "project" ? L.map(function (v) { return v.name; }) : [(L[+vaultSel] || L[0]).name], many = names.length > 1;
     var out = Array.isArray(window.USAGE) ? window.USAGE : [], now = new Date();
     var T0 = /^(ask|work|done)$/.test(handTab); $("handSay").firstChild.textContent = "Message " + (PEOPLE.filter(function (p) { return p.id === handTab; }).map(function (p) { return p.name; })[0] || "everyone");
     var key = JSON.stringify(names.map(function (n) { return H[n] || null; })) + names.join("|") + JSON.stringify(out) + JSON.stringify(window.ASKING || {}) + JSON.stringify(window.ASKLOG || {}) + (T0 ? "" : JSON.stringify(H)) + handFull + handTab + Math.floor(now / 600000); if (key === handKey) return; handKey = key;
@@ -1950,7 +1963,7 @@
     lines.textContent = ""; lines.className = handFull ? "full" : ""; $("handHead").textContent = "Handoff" + (many ? " \u00B7 all vaults" : " \u00B7 " + names[0]);
     Array.prototype.forEach.call(document.querySelectorAll("#handTabs span"), function (el) { el.className = (el.hasAttribute("data-tab") ? el.getAttribute("data-tab") === handTab : (el.getAttribute("data-v") === "1") === handFull) ? "on" : ""; });
     // whose line it is, for the colour of the name: the first of the names in it. Only names are coloured, the words stay
-    // grey (owner, 2026-12-31: whole lines in red look like errors).
+    // grey.
     function who(t) {
       var best = "", at = 1e9;
       [["claude", /\bclaude\b/i], ["codex", /\b(codex|chatgpt)\b/i]].concat(ASSISTANTS.map(function (a) { return [/^#[0-9a-f]{6}$/i.test(a.handColor || "") ? "hand-" + a.id : ownColor(a, "main") ? "own-" + a.id : "more-" + a.tool, new RegExp("\\b(" + a.id + (/^\w+$/.test(a.signs || "") ? "|" + a.signs : "") + ")\\b", "i")]; })).forEach(function (q) { var i = t.search(q[1]); if (i >= 0 && i < at) { at = i; best = q[0]; } });
@@ -2024,7 +2037,7 @@
       if (!done.length) add(lines, "div", "none", "Nothing finished in the last two days");
       done.forEach(function (x) { line(x.n, x.x, when(x.d)); });
     } else {
-      // The owner's chats only (owner, 2026-12-31: "so i can just see our chats"): what they wrote and what was answered. From
+      // The owner's chats only: what they wrote and what was answered. From
       // the notes, and word for word from ask-log-<name>.js, which chat/ask.py writes. A tab with a name: that one's only.
       var T = PEOPLE.filter(function (p) { return p.id === handTab; })[0], items = once(every).filter(function (m) { return m.n === "You" || toOwner.test(m.to); });
       function norm(t) { return clean(t).replace(/^Answer to ".*?": /, "").replace(/[^A-Za-z0-9]/g, "").toLowerCase().slice(0, 60); }
@@ -2068,9 +2081,9 @@
   }
   loadHand(); setInterval(loadHand, 2000);   // at once too: Lively pauses the page soon after a start when a window covers the desktop
 
-  // The live feed keeps a strip at the top right; the Handoff panel fills the rest of the right side (owner, 2026-12-31),
+  // The live feed keeps a strip at the top right; the Handoff panel fills the rest of the right side,
   // down to the Live chat line, or to a command window while one is open.
-  // Drag the line above a panel to give it more or less height (owner, 2026-12-31); two quick clicks put it back. The line over
+  // Drag the line above a panel to give it more or less height; two quick clicks put it back. The line over
   // the Handoff panel shares the height with the live feed; the one over an open chat window makes that window taller, which
   // cmd-host.ps1 follows from page-data.js. feedH is in thousandths of the screen, winH in pixels, 0 = by itself.
   var sizing = null, gripAt = 0, feedSet = +(store("feedH") || 0), winSet = +(store("winH") || 0), winHold = 0;
@@ -2118,7 +2131,7 @@
       if (view !== "vault") { view = "vault"; store("view", view); showView(); }
       if (vaultSel !== "all") pickVault("all");
     },
-    note: function (id) { openNote(id, W / 2, H / 2); }, answer: answerAt,
+    note: function (id) { openNote(id, W / 2, H / 2); }, answer: answerAt, addProject: addProject,
     media: function (file) {
       setOutputs(liveData);
       var index = outs.findIndex(function (o) { return o.url === file.url; });

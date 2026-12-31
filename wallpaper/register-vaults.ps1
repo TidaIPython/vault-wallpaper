@@ -11,7 +11,7 @@ if (-not $o) { 'none'; exit }
 if (-not $o.vaults) { $o | Add-Member -NotePropertyName vaults -NotePropertyValue ([pscustomobject]@{}) -Force }
 $known = @($o.vaults.PSObject.Properties | ForEach-Object { $_.Value.path })
 $want = @(Split-Path -Parent $here); $f = Join-Path $here 'vaults.json'
-if (Test-Path -LiteralPath $f) { $want += @([System.IO.File]::ReadAllText($f, $utf8) | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { $_.path }) }
+if (Test-Path -LiteralPath $f) { $want += @([System.IO.File]::ReadAllText($f, $utf8) | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.kind -ne 'project' } | ForEach-Object { $_.path }) }
 $new = @($want | Where-Object { $_ -and $known -notcontains $_ -and (Test-Path -LiteralPath $_) })
 if (-not $new.Count) { 'known'; exit }
 if (-not $EvenIfRunning -and (Get-Process Obsidian -ErrorAction SilentlyContinue)) { 'waiting'; exit }

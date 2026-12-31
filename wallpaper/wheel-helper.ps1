@@ -45,7 +45,7 @@ public static class Wheel {
   [DllImport("user32.dll")] static extern uint GetDpiForSystem();
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
   [DllImport("kernel32.dll")] static extern bool SetHandleInformation(IntPtr h, uint mask, uint flags);
-  static volatile bool openAsked = false, vaultAsked = false; static volatile string openSession = "", openTool = "claude", openVault = "0"; static DateTime lastOpen = DateTime.MinValue; static string hostScript;
+  static volatile bool openAsked = false, vaultAsked = false, projectAsked = false; static volatile string openSession = "", openTool = "claude", openVault = "0"; static DateTime lastOpen = DateTime.MinValue; static string hostScript;
   // The page's request when a chat's core is clicked. A request carrying a web site's address (Origin or Referer with
   // http or https) is refused, so no page on the internet can open a chat here.
   static System.Collections.Generic.SortedDictionary<string, string> saved = new System.Collections.Generic.SortedDictionary<string, string>();
@@ -101,7 +101,7 @@ public static class Wheel {
     LoadSaved();
     // The port can still be held by an earlier copy that is shutting down, or by the one this replaced; a single try
     // that gave up left the helper running with a dead port, and the page's clicks went nowhere until it was restarted
-    // (2026-12-30), so keep trying every few seconds instead.
+    //, so keep trying every few seconds instead.
     TcpListener l = null;
     while (l == null) { try { l = new TcpListener(IPAddress.Loopback, 47613); l.Start(); } catch { l = null; System.Threading.Thread.Sleep(3000); } }
     // The chat window this starts must not inherit the listening socket: when it did, the port stayed taken by the
@@ -130,9 +130,11 @@ public static class Wheel {
           if (fr.Success && !web) Front(fr.Groups[1].Value);
           // the vault menu's +: new-vault.ps1 asks for a name and makes the vault
           if (!web && Regex.IsMatch(req, @"^GET /newvault(\?t=\d+)? HTTP")) vaultAsked = true;
+          // the bar's "Add project", Manual: add-project.ps1 asks for the folder
+          if (!web && Regex.IsMatch(req, @"^GET /addproject(\?t=\d+)? HTTP")) projectAsked = true;
           // the Handoff panel's bubble: the text field is a window of its own, because the wallpaper gets no keys
-          var say = Regex.Match(req, @"^GET /say\?x=(\d{1,5})&y=(\d{1,5})&w=(\d{1,5})&h=(\d{1,5})&l=([01])(&q=(\d{12}h\d{1,10}))?(&t=\d+)? HTTP");
-          if (say.Success && !web) { sayAt = " -X " + say.Groups[1].Value + " -Y " + say.Groups[2].Value + " -W " + say.Groups[3].Value + " -H " + say.Groups[4].Value + " -Light " + say.Groups[5].Value + (say.Groups[7].Success ? " -Q " + say.Groups[7].Value : ""); sayAsked = true; }
+          var say = Regex.Match(req, @"^GET /say\?x=(\d{1,5})&y=(\d{1,5})&w=(\d{1,5})&h=(\d{1,5})&l=([01])(&q=(\d{12}h\d{1,10}))?(&p=1)?(&t=\d+)? HTTP");
+          if (say.Success && !web) { sayAt = " -X " + say.Groups[1].Value + " -Y " + say.Groups[2].Value + " -W " + say.Groups[3].Value + " -H " + say.Groups[4].Value + " -Light " + say.Groups[5].Value + (say.Groups[7].Success ? " -Q " + say.Groups[7].Value : "") + (say.Groups[8].Success ? " -Project" : ""); sayAsked = true; }
           var r = Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"); st.Write(r, 0, r.Length);
         }
       } catch { }
@@ -177,9 +179,9 @@ public static class Wheel {
   }
   static DateTime lastVault = DateTime.MinValue;
   static void NewVault() {
-    if (!vaultAsked) return; vaultAsked = false;
+    if (!vaultAsked && !projectAsked) return; string which = vaultAsked ? "new-vault.ps1" : "add-project.ps1"; vaultAsked = projectAsked = false;
     if ((DateTime.UtcNow - lastVault).TotalSeconds < 5) return; lastVault = DateTime.UtcNow;
-    string script = Path.Combine(Path.GetDirectoryName(hostScript), "..", "new-vault.ps1"); if (!File.Exists(script)) return;
+    string script = Path.Combine(Path.GetDirectoryName(hostScript), "..", which); if (!File.Exists(script)) return;
     try { var si = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + Path.GetFullPath(script) + "\""); si.UseShellExecute = false; si.CreateNoWindow = true; Process.Start(si); } catch { }
   }
   // An assistant from assistants-data.js with "tool":"web" and "in":"browser" has no window here: its page opens in the

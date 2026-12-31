@@ -12,7 +12,7 @@
 #           powershell -ExecutionPolicy Bypass -File setup.ps1
 # Without questions (every answer given):
 #           powershell -ExecutionPolicy Bypass -File setup.ps1 -Vault "C:\Users\me\Documents\My Vault" -Tool both `
-#               -ProjectFolder "C:\Users\me\code\my-game" -OutputsFolder "C:\Users\me\Downloads\my-game" -LinkProject -Yes
+#               -ProjectFolder "C:\Users\me\code\my-project" -OutputsFolder "C:\Users\me\Downloads\my-project" -LinkProject -Yes
 param(
     [string]$Vault = '',          # the vault folder (made if missing)
     [string]$Tool = '',           # claude, codex, or both
