@@ -5,6 +5,8 @@
 # for a chat at http://127.0.0.1:47613/open?s=<chat id, or new>&tool=<claude or codex>, and this starts chat\cmd-host.ps1
 # (that chat in a command window in the panel's place). Only this PC can reach that address, only the wallpaper's own
 # page (no web site) is listened to, and nothing but a chat id and the tool's name is read from the request.
+# The page also asks it to keep what was chosen there (/save?k=<name>&v=<value>: the vault, folded panels, light or dark),
+# in page-data.js, because Lively starts the page with an empty browser profile every time.
 # It never swallows or delays the wheel for any program: every event is handed on unchanged,
 # and a copy goes to the wallpaper only when the pointer is over the bare desktop. No administrator rights, no port.
 # It stops when Lively stops. To switch it off: create an empty file "wheel-off.txt" beside this script.
@@ -43,7 +45,19 @@ public static class Wheel {
   static volatile bool openAsked = false, vaultAsked = false; static volatile string openSession = "", openTool = "claude", openVault = "0"; static DateTime lastOpen = DateTime.MinValue; static string hostScript;
   // The page's request when a chat's core is clicked. A request carrying a web site's address (Origin or Referer with
   // http or https) is refused, so no page on the internet can open a chat here.
+  static System.Collections.Generic.SortedDictionary<string, string> saved = new System.Collections.Generic.SortedDictionary<string, string>();
+  static string savedFile { get { return Path.Combine(Path.GetDirectoryName(outFile), "page-data.js"); } }
+  static void LoadSaved() {
+    try { foreach (Match m in Regex.Matches(File.ReadAllText(savedFile), "\"([A-Za-z]{1,20})\":\"([A-Za-z0-9]{0,20})\"")) saved[m.Groups[1].Value] = m.Groups[2].Value; } catch { }
+  }
+  static void Save(string k, string v) {
+    if (!saved.ContainsKey(k) && saved.Count >= 20) return;
+    saved[k] = v; var parts = new System.Collections.Generic.List<string>();
+    foreach (var p in saved) parts.Add("\"" + p.Key + "\":\"" + p.Value + "\"");
+    File.WriteAllText(savedFile, "window.SAVED = {" + string.Join(",", parts.ToArray()) + "};");
+  }
   static void Listen() {
+    LoadSaved();
     // The port can still be held by an earlier copy that is shutting down, or by the one this replaced; a single try
     // that gave up left the helper running with a dead port, and the page's clicks went nowhere until it was restarted
     // (2026-12-30), so keep trying every few seconds instead.
@@ -62,6 +76,8 @@ public static class Wheel {
           var m = Regex.Match(req, @"^GET /open\?s=([0-9a-f-]{36}|cloud|new)(&tool=(claude|codex))?(&v=(\d{1,3}))?(&t=\d+)? HTTP");
           bool web = Regex.IsMatch(req, @"(?im)^(origin|referer):\s*https?:");
           if (m.Success && !web) { openSession = m.Groups[1].Value; openTool = m.Groups[3].Success ? m.Groups[3].Value : "claude"; openVault = m.Groups[5].Success ? m.Groups[5].Value : "0"; openAsked = true; }
+          var sv = Regex.Match(req, @"^GET /save\?k=([A-Za-z]{1,20})&v=([A-Za-z0-9]{0,20})(&t=\d+)? HTTP");
+          if (sv.Success && !web) Save(sv.Groups[1].Value, sv.Groups[2].Value);
           // the vault menu's +: new-vault.ps1 asks for a name and makes the vault
           if (!web && Regex.IsMatch(req, @"^GET /newvault(\?t=\d+)? HTTP")) vaultAsked = true;
           var r = Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"); st.Write(r, 0, r.Length);
