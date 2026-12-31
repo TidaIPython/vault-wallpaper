@@ -1,6 +1,7 @@
 # Written by the scripts while the wallpaper runs; never part of the repo
 wallpaper/*-data.js
 wallpaper/window-*.js
+wallpaper/ask-*.js
 wallpaper/settings.json
 wallpaper/vaults.json
 wallpaper/wallpaper-sessions.txt

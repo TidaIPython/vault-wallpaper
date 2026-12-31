@@ -78,6 +78,8 @@ With `"in":"browser"` as well, a click opens the page in your default browser an
 
 **One message to all the assistants.** Click the small bubble under the Handoff panel, type, press Enter (Esc leaves it). The message is written to `Handoff/Messages.md` in every vault; the Summary shows it with the answers. An assistant sees it when it next reads that note, so one that is not running answers later.
 
+**Ask one of them.** Start with `@claude` or `@codex` (or both; no @ means everybody). Each opens a small command window beside the panels that shows only its first reply and its last one. Type there to go on; `/new` starts afresh, `/stop` ends the work. A question for you rings the bell, and your answer goes back into the same chat. Needs Python. Claude Code runs in its auto mode, Codex with the settings in its own config.
+
 **Who read a note today (needs Python).** The label under a note names the assistant that last read or changed it today, and when. `reads.py` works it out every minute from the chats on this PC and keeps names and times only.
 
 **Who is out of usage (needs Python).** `usage.cmd` shows who can work, `usage out codex 06:45` and `usage back codex` set it, in `Handoff/Usage.md`. Claude Code and Codex are marked by themselves from 95% of a limit. The Handoff panel shows who is out.

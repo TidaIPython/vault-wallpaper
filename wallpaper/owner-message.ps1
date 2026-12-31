@@ -3,7 +3,12 @@
 # bubble the page draws, so that it looks like typing in the bubble itself. Enter sends, Esc leaves it, and so does a click
 # elsewhere while it is empty. The message goes as one line, "- <time> Owner to All: ...", to the end of Handoff/Messages.md
 # in every vault (this one and those in vaults.json), where the assistants read it. message-data.js tells the page whether
-# the field is there. It writes nothing else and sends nothing anywhere.
+# the field is there.
+# An @ names who it is for (owner, 2026-12-31): "@claude ...", "@codex ...", "@dots ...", several of them, or @all, which is
+# also what no @ means. Each of these three then gets it as a chat in a command window of its own (chat\ask.py, opened by
+# chat\cmd-host.ps1), in the vault the wallpaper shows. "@claude /new ..." starts that chat afresh, "@claude /stop" ends its
+# work. An assistant that works online is not on this PC: for it the line in the note is all this PC can do. Only what is typed here opens a
+# chat, never a line in a note, because every assistant can write there. A message to one of them goes to this vault's note only.
 param([int]$X = 4000, [int]$Y = 4000, [int]$W = 900, [int]$H = 140, [int]$Light = 0,   # the inside of the bubble, in ten-thousandths of the screen
       [string]$Q = '',   # the mark of a "needs you" line: what is typed is the answer to it, and goes only to who asked
       [string]$Text = '', [string[]]$To = @())   # for testing: write this without a field; other folders
@@ -48,13 +53,58 @@ if ($Q) {
     if (-not $script:asks) { exit 1 }      # answered or taken back meanwhile
     $script:askFiles = @(@(Get-Files)[0]) + $in | Select-Object -Unique      # this vault's note and the one the question stands in
 }
+# ---- who it is for
+$askRoot = $(if ($env:VAULT_ASK_DIR) { $env:VAULT_ASK_DIR } else { Join-Path $env:LOCALAPPDATA 'VaultWallpaper\ask' })
+$people = @{ claude = 'Claude'; codex = 'Codex'; chatgpt = 'Codex'; dots = 'Dots'; duet = 'Duet'; all = 'All'; everyone = 'All' }
+$chats = 'Claude', 'Codex', 'Dots'
+function Split-Message([string]$t) {      # -> to: names, text, bad: a name nobody has
+    $to = @(); $bad = ''; $rest = $t
+    while ($rest -match '^@([A-Za-z]+)[,:]?(\s+(and|&)(?=\s+@))?(\s+|$)') { $n = $Matches[1].ToLower(); $rest = $rest.Substring($Matches[0].Length); if ($people[$n]) { $to += $people[$n] } else { $bad = $n; break } }
+    if (-not $bad) { foreach ($m in [regex]::Matches($rest, '(?<!\S)@([A-Za-z]+)\b')) { $n = $people[$m.Groups[1].Value.ToLower()]; if ($n) { $to += $n } } }
+    if (-not $to.Count -or $to -contains 'All') { $to = @('All') }
+    return @{ to = @($to | Select-Object -Unique); text = $rest.Trim(); bad = $bad }
+}
+# The vault the page shows: its number in vaults.json (0 = this one) and its folder
+function Get-Shown {
+    $n = 0; try { if ((Get-Content -LiteralPath (Join-Path $here 'page-data.js') -Raw) -match '"vault":"(\d+)"') { $n = [int]$Matches[1] } } catch { }
+    $v = @(Split-Path -Parent $here); try { $v += @(Get-Content -LiteralPath (Join-Path $here 'vaults.json') -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { [string]$_.path }) } catch { }
+    if ($n -ge $v.Count) { $n = 0 }
+    $dots = @($v | Where-Object { (Split-Path -Leaf $_) -eq 'Dots' })[0]
+    return @{ n = $n; path = $v[$n]; dots = $dots }
+}
+function Open-Ask([string]$name, [hashtable]$item) {      # into that chat's inbox, and its window to the front
+    $id = $name.ToLower(); $in = Join-Path $askRoot "$id\in"; [void][System.IO.Directory]::CreateDirectory($in); $at = Get-Shown
+    $item.dir = $(if ($id -eq 'dots' -and $at.dots) { $at.dots } else { $at.path })
+    $f = Join-Path $in ('{0:D20}' -f [DateTime]::UtcNow.Ticks)
+    [System.IO.File]::WriteAllText("$f.tmp", ($item | ConvertTo-Json -Compress), $utf8); [System.IO.File]::Move("$f.tmp", "$f.json")
+    if ($env:VAULT_ASK_DIR) { return }      # testing: no window
+    Start-Process -FilePath "$PSHOME\powershell.exe" -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$(Join-Path $here 'chat\cmd-host.ps1')`"", '-Tool', "ask$id", '-VaultIndex', $at.n
+}
+# Did one of these chats ask this question? Then the answer goes back into it.
+function Test-Asked([string]$name, [string]$q) {
+    if ($chats -notcontains $name) { return $false }
+    try { $st = [System.IO.File]::ReadAllText((Join-Path $askRoot ($name.ToLower() + '\state.json')), $utf8) | ConvertFrom-Json; return @($st.asks | Where-Object { $_.q -ceq $q }).Count -gt 0 } catch { return $false }
+}
+if (-not (Get-Shown).dots) { $chats = 'Claude', 'Codex'; $people.Remove('dots') }      # no such vault here
+$script:warn = ''
 function Send([string]$t) {
     $t = ($t -replace '\s+', ' ').Trim(); if (-not $t) { return $null }
-    $line = '- ' + (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) + $(if ($script:asks) { ' Owner to ' + $script:asks[0] + ': Answer to "' + $script:asks[1] + '": ' } else { ' Owner to All: ' }) + $t
-    $files = $(if ($script:asks) { @($script:askFiles) } else { @(Get-Files) }); $ok = 0; foreach ($f in $files) { if (Add-Line $f $line) { $ok++ } }
+    $script:warn = ''; $m = $null
+    if (-not $script:asks) {
+        $m = Split-Message $t
+        if ($m.bad) { $script:warn = "Nobody is called @$($m.bad). Try @claude, @codex, @dots, @duet or @all"; return $null }
+        if (-not $m.text) { $script:warn = 'Write the message after the name'; return $null }
+        $who = $(if ($m.to -contains 'All') { $chats } else { @($m.to | Where-Object { $chats -contains $_ }) })
+        if ($m.text -match '^/(stop|new)$') { foreach ($w in $who) { Open-Ask $w @{ text = $m.text; kind = 'message' } }; return @(1, 1) }      # a command, not a message
+        $say = $m.text -replace '^/new\s+', ''
+    }
+    $line = '- ' + (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) + $(if ($script:asks) { ' Owner to ' + $script:asks[0] + ': Answer to "' + $script:asks[1] + '": ' + $t } else { ' Owner to ' + ($m.to -join ', ') + ': ' + $say })
+    $files = $(if ($script:asks) { @($script:askFiles) } elseif ($m.to -contains 'All') { @(Get-Files) } else { @(@(Get-Files)[0]) }); $ok = 0; foreach ($f in $files) { if (Add-Line $f $line) { $ok++ } }
+    if ($script:asks) { if (Test-Asked $script:asks[0] $script:asks[1]) { Open-Ask $script:asks[0] @{ text = $t; kind = 'answer'; q = $script:asks[1] } } }
+    else { foreach ($w in $who) { Open-Ask $w @{ text = $m.text; kind = 'message' } } }
     return @($ok, $files.Count)
 }
-if ($Text) { $r = Send $Text; "written to $($r[0]) of $($r[1])"; exit 0 }
+if ($Text) { $r = Send $Text; if ($script:warn) { $script:warn; exit 1 }; "written to $($r[0]) of $($r[1])"; exit 0 }
 
 $created = $false; $mutex = New-Object System.Threading.Mutex($true, 'Local\VaultWallpaperMessage', [ref]$created)
 if (-not $created) { exit 0 }      # the box is already open
@@ -92,7 +142,8 @@ $t = New-Object System.Windows.Forms.TextBox
 $t.BorderStyle = 'None'; $t.BackColor = $bg; $t.ForeColor = $fg; $t.MaxLength = 1500; $t.Font = New-Object System.Drawing.Font('Segoe UI', [single](11.5 * $k), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
 $t.Width = $f.ClientSize.Width; $f.Controls.Add($t); $t.Location = New-Object System.Drawing.Point(0, [int](($f.ClientSize.Height - $t.Height) / 2))
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 900; $timer.add_Tick({ $timer.Stop(); $f.Close() })
-$script:busy = $false
+$script:busy = $false; $script:kept = ''
+$again = New-Object System.Windows.Forms.Timer; $again.Interval = 3000; $again.add_Tick({ $again.Stop(); $t.ReadOnly = $false; $t.BackColor = $bg; $t.ForeColor = $fg; $t.Text = $script:kept; $t.SelectionStart = $t.Text.Length; $script:busy = $false })
 function Tell([string]$s, $col, [int]$ms) { $script:busy = $true; $t.ReadOnly = $true; $t.BackColor = $bg; $t.ForeColor = $col; $t.Text = $s; $t.SelectionLength = 0; $timer.Interval = $ms; $timer.Start() }
 $f.add_KeyDown({ param($s, $e)
     if ($e.KeyCode -eq 'Escape') { $e.SuppressKeyPress = $true; $f.Close() }
@@ -100,6 +151,7 @@ $f.add_KeyDown({ param($s, $e)
         $e.SuppressKeyPress = $true; if ($script:busy) { return }
         if (-not $t.Text.Trim()) { $f.Close(); return }
         $r = Send $t.Text
+        if ($script:warn) { $script:kept = $t.Text; $script:busy = $true; $t.ReadOnly = $true; $t.BackColor = $bg; $t.ForeColor = $bad; $t.Text = $script:warn; $again.Start(); return }      # the words come back in a moment
         if ($r[1] -gt 0 -and $r[0] -eq $r[1]) { Tell 'Sent' $ok 900 }
         elseif ($r[0] -gt 0) { Tell "Sent, but missed $($r[1] - $r[0]) of $($r[1]) vaults" $bad 4000 }
         else { $t.ForeColor = $bad }      # not written: the words stay, Enter tries again

@@ -147,6 +147,7 @@
   #chat .open.more[data-on="claude"] .p, #chatAdd span.more[data-on="claude"], #handLines .more-claude { color: #e39ac4; }
   #chat .open.more[data-on="codex"] .p, #chatAdd span.more[data-on="codex"], #handLines .more-codex { color: #63bfe0; }
   #chat .open.more:hover { border-bottom-color: currentColor; }
+  .asked:not(.waiting) { display: none !important; }      /* a hidden window with an answer from the message box */
   #chat.docked .body { height: 588px; }   /* room for the real window: 560 and its 22 heading, so the row with + codex sits just above it, not behind it */
   #chat.docked:not(.min) #chatHead, #chat.docked:not(.min) #chatBtn { visibility: hidden; }   /* the window has its own heading and fold button */
   #chat.docked #chatAdd { right: 0; top: -9px; }
@@ -196,7 +197,7 @@
 <canvas id="c"></canvas>
 <div class="hud" id="clock"></div>
 <div class="hud" id="usage"></div>
-<div class="hud" id="feedBox"><div class="panel" id="feed"><div class="btn" id="feedBtn">&#8722;</div><div class="cap" id="feedHead"></div><div class="body"><div id="chatTabs"></div><div id="chatLines"></div></div></div><div class="panel" id="hand"><div class="btn" id="handBtn">&#8722;</div><div class="cap" id="handHead">Handoff</div><div class="body"><div id="handTabs"><span data-v="0">Summary</span><span data-v="1">Full</span></div><div id="handLines"></div><div id="handSay"><span>Message everyone</span></div></div></div></div>
+<div class="hud" id="feedBox"><div class="panel" id="feed"><div class="btn" id="feedBtn">&#8722;</div><div class="cap" id="feedHead"></div><div class="body"><div id="chatTabs"></div><div id="chatLines"></div></div></div><div class="panel" id="hand"><div class="btn" id="handBtn">&#8722;</div><div class="cap" id="handHead">Handoff</div><div class="body"><div id="handTabs"><span data-v="0">Summary</span><span data-v="1">Full</span></div><div id="handLines"></div><div id="handSay"><span>@claude, @codex, @dots or everyone</span></div></div></div></div>
 <div class="hud" id="left">
   <section id="browsers" aria-label="Assistant browsers">
     <button id="browserToggle" aria-expanded="false" aria-controls="browserPanel" title="Recent browser activity">
@@ -693,16 +694,25 @@
     [s, o].forEach(function (el) { el.setAttribute("data-tool", a.id); el.setAttribute("data-on", a.tool); });
     $("chatAdd").appendChild(s); document.querySelector("#chat .body").appendChild(o);
   });
+  // The chats the message box opens (chat/ask.py): each has a window of its own, listed here only while it is hidden.
+  var ASKED = ["claude", "codex", "dots"];
+  ASKED.forEach(function (n) {
+    var id = "ask" + n, s = document.createElement("span"), o = document.createElement("div"), h = document.createElement("span"), p = document.createElement("span");
+    s.className = "asked"; s.textContent = n + "'s answer"; o.className = "open asked"; h.className = "h"; p.className = "p"; p.textContent = "\u203A"; o.appendChild(h); o.appendChild(p); o.appendChild(document.createTextNode(n + "'s answer to you"));
+    [s, o].forEach(function (el) { el.setAttribute("data-tool", id); el.setAttribute("data-on", n === "claude" ? "claude" : "codex"); });
+    $("chatAdd").appendChild(s); document.querySelector("#chat .body").appendChild(o);
+  });
   // While the real Claude window is docked in the chat panel's place, the read-only feed is hidden and only its heading stays.
   var docked = false;
   setInterval(function () {
     // One status file per tool's window (window-claude.js, window-codex.js); window-data.js is from older windows.
-    ["window-claude.js", "window-codex.js", "window-data.js"].concat(ASSISTANTS.map(function (a) { return "window-" + a.id + ".js"; })).forEach(function (f) {
+    ["window-claude.js", "window-codex.js", "window-data.js"].concat(ASSISTANTS.map(function (a) { return "window-" + a.id + ".js"; }), ASKED.map(function (n) { return "window-ask" + n + ".js"; }), ASKED.map(function (n) { return "ask-" + n + ".js"; })).forEach(function (f) {
       var s = document.createElement("script"); s.src = f + "?t=" + Date.now();
       s.onload = s.onerror = function () { s.remove(); };
       document.head.appendChild(s);
     });
-    var w = window.CMDWIN || {}, d = !!((w.claude && w.claude.open) || (w.codex && w.codex.open) || (window.CLAUDEWIN && window.CLAUDEWIN.open) || ASSISTANTS.some(function (a) { return w[a.id] && w[a.id].open; }));
+    var w = window.CMDWIN || {}, d = !!((w.claude && w.claude.open) || (w.codex && w.codex.open) || (window.CLAUDEWIN && window.CLAUDEWIN.open) || ASSISTANTS.some(function (a) { return w[a.id] && w[a.id].open; }) || ASKED.some(function (n) { return w["ask" + n] && w["ask" + n].open; }));
+    Array.prototype.forEach.call(document.querySelectorAll(".asked"), function (el) { el.classList.toggle("waiting", !!foldedWin(el.getAttribute("data-tool"))); });
     if (d !== docked) { docked = d; $("chat").classList.toggle("docked", d); chatKey = "x"; openKey = "x"; }
     Array.prototype.forEach.call(document.querySelectorAll("#chat .open"), function (el) { var f = foldedWin(el.getAttribute("data-tool")), h = el.querySelector(".h"), x = f ? "hidden \u00B7 click to show" : "click to open"; if (h && h.textContent !== x) h.textContent = x; });
     Array.prototype.forEach.call(document.querySelectorAll("#chatAdd span"), function (el) { var q = el.getAttribute("data-tool"); el.classList.toggle("isopen", !!((w[q] && w[q].open) || (q === "claude" && window.CLAUDEWIN && window.CLAUDEWIN.open))); });
@@ -952,12 +962,9 @@
     var key = list.length ? vaultSel + "|" + list[0].path + "|" + list[0].t + "|" + list.length + "|" + JSON.stringify(data.outputCount || 0) : "";
     if (key === outKey) return;
     outKey = key; outs = list;
-    if (!list.length) { $("outs").style.display = "none"; return; }
-    $("outCap").textContent = "Outputs";
-    var box = $("thumbs"); box.textContent = "";
-    list.slice(0, 5).forEach(function (o, idx) { box.appendChild(thumb(o, idx, outSeen !== null && o.t > outSeen)); });
-    outSeen = list[0].t;
-    $("outs").style.display = "block";
+    // The panel with the five newest is gone: the picture button at the bottom (orbit.js) shows them (owner, 2026-12-31).
+    // The list itself stays, for that button, the feed and the viewer.
+    $("outs").style.display = "none";
   }
   $("outAll").addEventListener("mousedown", function (e) {
     e.stopPropagation(); e.preventDefault();
@@ -1374,7 +1381,7 @@
   // that chat's folder: chat\cmd-host.ps1 carries a small chat on and gives a large, running or cloud one a fresh start.
   // The page cannot start programs, so it asks wheel-helper.ps1, which listens only on this PC.
   var coreDown = null;
-  function askChat(id, tool, inVault) { var img = new Image(); img.src = "http://127.0.0.1:47613/open?s=" + id + "&tool=" + (tool === "codex" || ASSISTANTS.some(function (a) { return a.id === tool; }) ? tool : "claude") + "&v=" + (inVault !== undefined ? inVault : vaultSel === "all" ? 0 : +vaultSel || 0) + "&t=" + Date.now(); }
+  function askChat(id, tool, inVault) { var img = new Image(); img.src = "http://127.0.0.1:47613/open?s=" + id + "&tool=" + (tool === "codex" || /^ask(claude|codex|dots)$/.test(tool) || ASSISTANTS.some(function (a) { return a.id === tool; }) ? tool : "claude") + "&v=" + (inVault !== undefined ? inVault : vaultSel === "all" ? 0 : +vaultSel || 0) + "&t=" + Date.now(); }
   function openCore(k) { if (/^online:/.test(k.chat.key)) return askChat("new", k.chat.tool); askChat(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(k.chat.key) ? k.chat.key : "cloud", k.chat.tool); }
   // A folded window waits out of sight with its chat (cmd-host.ps1). Its line says so, and a click shows that same chat
   // again, also when the page shows another vault by now.
@@ -1383,6 +1390,7 @@
   // or with its last one if it was closed. The others live in an app or the browser, which the helper brings to the front.
   function answerAt(n) {
     n = String(n).toLowerCase();
+    if (((window.ASKING || {})[n] || {}).asking) return askChat("new", "ask" + n);      // asked in a chat of the message box: that one
     var a = ASSISTANTS.filter(function (x) { return x.id === n || String(x.name).toLowerCase() === n || String(x.signs || "").toLowerCase() === n; })[0];
     if (a && (a.app || a.window) || /\(thread\)/.test(n)) { new Image().src = "http://127.0.0.1:47613/front?a=" + (a ? a.id : /codex/.test(n) ? "codex" : "claude") + "&t=" + Date.now(); return; }
     var q = a ? a.id : /codex/.test(n) ? "codex" : "claude", w = (window.CMDWIN || {})[q], last = (store("last_" + q) || "").split("|");
@@ -1915,7 +1923,7 @@
     if (sayTop !== null && sayEl !== $("handSay")) return;      // the answer is being typed: its bubble must stay
     var H = window.HANDOFF || {}, L = vaultList(), names = vaultSel === "all" ? L.map(function (v) { return v.name; }) : [(L[+vaultSel] || L[0]).name], many = names.length > 1;
     var out = Array.isArray(window.USAGE) ? window.USAGE : [], now = new Date();
-    var key = JSON.stringify(names.map(function (n) { return H[n] || null; })) + names.join("|") + JSON.stringify(out) + handFull + Math.floor(now / 600000); if (key === handKey) return; handKey = key;
+    var key = JSON.stringify(names.map(function (n) { return H[n] || null; })) + names.join("|") + JSON.stringify(out) + JSON.stringify(window.ASKING || {}) + handFull + Math.floor(now / 600000); if (key === handKey) return; handKey = key;
     var box = $("hand"), lines = $("handLines"), keep = lines.scrollTop;
     if (!names.some(function (n) { return H[n]; })) { box.style.display = "none"; return; }
     lines.textContent = ""; lines.className = handFull ? "full" : ""; $("handHead").textContent = "Handoff" + (many ? " \u00B7 all vaults" : " \u00B7 " + names[0]);
@@ -1974,7 +1982,8 @@
       var said = msgs.filter(function (m) { return m.n === "You" && now - m.d < 864e5 && !/^Answer to "/.test(m.x); })[0];
       if (said) {
         var ans = []; msgs.forEach(function (m) { if (/(^|,|&|\band )\s*owner\s*($|,|&| and\b)/i.test(m.to) && m.n && m.d >= said.d && ans.indexOf(m.n) < 0) ans.push(m.n); });
-        add(lines, "div", "t", "Your last message"); line("You", said.x.length > 200 ? said.x.slice(0, 197) + "\u2026" : said.x, when(said.d) + " \u00B7 " + (ans.length ? "answered by " + ans.join(", ") : "no answer yet"));
+        var busy = ASKED.filter(function (n) { var w = (window.CMDWIN || {})["ask" + n]; return w && w.vault !== undefined && ((window.ASKING || {})[n] || {}).on; }).map(function (n) { return n.charAt(0).toUpperCase() + n.slice(1); });
+        add(lines, "div", "t", said.to && !/^all$/i.test(said.to) ? "Your last message, to " + said.to : "Your last message"); line("You", said.x.length > 200 ? said.x.slice(0, 197) + "\u2026" : said.x, when(said.d) + " \u00B7 " + (ans.length || busy.length ? [ans.length ? "answered by " + ans.join(", ") : "", busy.length ? busy.join(", ") + " working on it" : ""].filter(Boolean).join(" \u00B7 ") : "no answer yet"));
         msgs.filter(function (m) { return /(^|,|&|\band )\s*owner\s*($|,|&| and\b)/i.test(m.to) && m.d >= said.d; }).slice(0, 4).forEach(function (m) { var x = clean(m.x); line(m.n, x.length > 200 ? x.slice(0, 197) + "\u2026" : x, when(m.d)); });
       }
       add(lines, "div", "t", claims.length || out.length ? "Working now" : "Nobody is working right now");

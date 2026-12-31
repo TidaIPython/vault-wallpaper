@@ -524,7 +524,7 @@ window.makeOrbit = function (api) {
   }
   for(const n of get("pins",[]))pinned.add(n);
   // The existing side panels stay open during work. A quiet one can rest as an icon.
-  for(const [id,key,label] of [["chat","ai","Chat"],["feed","day","Activity"],["hand","needs","Handoff"],["outs","outputs","Outputs"]]){
+  for(const [id,key,label] of [["chat","ai","Chat"],["feed","day","Activity"],["hand","needs","Handoff"]]){
     const p=$(id); if(!p)continue;
     const rest=action(el(p,"button","orbitRest"),()=>{p.removeAttribute("data-rest");p.orbitTime=now()},label);
     icon(rest,key);rest.title=label;
@@ -533,7 +533,7 @@ window.makeOrbit = function (api) {
     p.addEventListener("mousedown",()=>p.orbitTime=now());
     setInterval(()=>{
       const inUse=p.matches(":hover,:focus-within,.docked,.min")||p.style.display==="none";
-      const busy=id==="outs"?last.output>now()-120:id==="hand"?tasks().some(t=>!t.plain||t.type==="needs you"):
+      const busy=id==="hand"?tasks().some(t=>!t.plain||t.type==="needs you"):
         (api.live().sessions||[]).some(s=>now()-s.last<150);
       if(inUse||busy)p.orbitTime=now();
       if(inUse||busy||now()-p.orbitTime<120)p.removeAttribute("data-rest");else p.setAttribute("data-rest","");

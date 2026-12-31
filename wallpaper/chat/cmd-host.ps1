@@ -38,14 +38,21 @@ if ($Who -in 'claude', 'codex' -and $assist.Count -and $Session -match '^[0-9a-f
         foreach ($a in $assist) { $ho = Get-Home $a; if ($a.tool -eq $Who -and $ho -gt 0 -and ($cwd + '\').StartsWith($vaultPaths[$ho] + '\', [StringComparison]::OrdinalIgnoreCase)) { $Who = [string]$a.id; break } }
     }
 }
+# askclaude, askcodex, askdots: a message from the wallpaper's box. ask.py runs in the window and shows only the first and
+# the last thing the assistant says (owner, 2026-12-31). A window of its own, beside that tool's ordinary one.
+$ask = ''; if ($Who -match '^ask(claude|codex|dots)$') { $ask = $Matches[1]; $Session = '' }
 $me = $assist | Where-Object { $_.id -eq $Who } | Select-Object -First 1
-if ($me) {
+if ($ask) {
+    $Tool = $(if ($ask -eq 'claude') { 'claude' } else { 'codex' })
+    if ($ask -eq 'dots') { $d = $assist | Where-Object { $_.id -eq 'dots' } | Select-Object -First 1; if ($d) { $VaultIndex = [Math]::Max(0, (Get-Home $d)) } }
+}
+elseif ($me) {
     $Tool = [string]$me.tool; $VaultIndex = Get-Home $me
     if ($Tool -eq 'web') { $VaultIndex = [Math]::Max(0, $VaultIndex) }
     elseif ($VaultIndex -lt 1) { if ($DryRun) { Write-Output "no vault called $($me.vault)" }; exit 1 }
 }
 else { if ($Who -ne 'codex') { $Who = 'claude' }; $Tool = $Who }
-$order = @('claude', 'codex') + @($assist | ForEach-Object { [string]$_.id })      # from the right edge to the left
+$order = @('claude', 'codex') + @($assist | ForEach-Object { [string]$_.id }) + @('askclaude', 'askcodex', 'askdots')      # from the right edge to the left
 $slot = [Array]::IndexOf($order, $Who)
 $web = $Tool -eq 'web'
 # An assistant may have colours of its own: "colors": { "main": "#rrggbb", "light": "#rrggbb", "back": "#rrggbb" }
@@ -98,6 +105,7 @@ $showName = 'Local\VaultWallpaperCmdShow-' + $Who; $closeName = 'Local\VaultWall
 if (-not $DryRun) { $evt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', $showName, [ref]$mine) }
 $closeEvt = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', $closeName)
 if (-not $mine) {
+    if ($ask) { [void]$evt.Set(); exit 0 }      # ask.py in the open window finds the message by itself
     $openChat = ''
     try { $fl = Get-Content -LiteralPath $flag -Raw; if ($fl -match 'chat:\s*"([0-9a-f-]+)"') { $openChat = $Matches[1] } } catch { }
     $other = $openChat -and $Session -match '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' -and $Session -ne $openChat
@@ -315,14 +323,16 @@ if ($file -and $Tool -eq 'claude') {
     if ($ctx -lt $LargeTokens -and -not (Test-Running $Session $file)) { $resume = " --resume $Session"; $what = 'carried on' }
 }
 if ($Tool -eq 'claude') { $run = 'claude' + $resume }
+if ($ask) { $run = 'python "' + (Join-Path $here 'ask.py') + '" ' + $ask }
 # A plain console window (conhost), never a terminal tab, so it can be set into the panel.
 # The folder is given as the window's starting folder, so no path has to survive being quoted twice.
-$cmdLine = '/k "title ' + $vaultName + ' ' + $Who + ' & ' + $run + '"'
+$cmdLine = $(if ($ask) { '/c' } else { '/k' }) + ' "title ' + $vaultName + ' ' + $Who + ' & ' + $run + '"'
 # the vault this window works in, for the next click: the chat's own folder when it was named by its id
 $inVault = $VaultIndex
 if ($isId) { $i = 0; $roots = @((Split-Path -Parent $wall)); try { $roots += @(Get-Content -LiteralPath (Join-Path $wall 'vaults.json') -Raw | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { [string]$_.path }) } catch { }
     foreach ($r in $roots) { if ($r -and ($dir + '\').StartsWith($r.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { $inVault = $i }; $i++ } }
 $dot = '  ' + [char]0x00B7 + '  '; $title.Text = 'LIVE CHAT' + $dot + $Who.ToUpper() + $dot + $what.ToUpper() + $dot + (Split-Path -Leaf $dir).ToUpper()
+if ($ask) { $title.Text = 'YOU ASKED ' + $ask.ToUpper() + $dot + (Split-Path -Leaf $dir).ToUpper() }
 if ($web) { $title.Text = ([string]$me.name).ToUpper() + $dot + ([uri]$me.url).Host.ToUpper() }
 if ($DryRun -and $web) { Write-Output ("heading: " + $title.Text); Write-Output ("page:    " + $me.url); exit 0 }
 if ($DryRun) { Write-Output ("heading: " + $title.Text); Write-Output ("folder:  " + $dir); Write-Output ("cmd:     " + $cmdLine); Write-Output ("file:    " + $(if ($file) { $file.FullName } else { '(none)' })); exit 0 }
@@ -469,7 +479,7 @@ $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 300
 $timer.add_Tick({
     if ($con.HasExited) { $form.Close(); return }
     if ($script:hwnd -eq [IntPtr]::Zero) { $script:tries++; if ($script:tries -gt 60) { $form.Close(); return }; Find-Console; return }
-    $script:tTick++; if (-not $web -and $script:tTick % 10 -eq 0) { Update-Tokens }
+    $script:tTick++; if (-not $web -and -not $ask -and $script:tTick % 10 -eq 0) { Update-Tokens }
     if ($web) { if (-not [CmdForm]::IsWindow($script:hwnd)) { $form.Close(); return }      # the page closed itself
         # a pixel either way is only rounding
         if ($script:tTick % 3 -eq 0 -and -not $script:folded) { $a = [CmdForm]::Around($script:hwnd); if ($a) { $d = 0; for ($i = 0; $i -lt 4; $i++) { $d = [Math]::Max($d, [Math]::Abs($a[$i] - $script:around[$i])) }; if ($d -gt 2) { Set-Inside } } } }
