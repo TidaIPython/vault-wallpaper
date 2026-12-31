@@ -76,7 +76,7 @@ With `"in":"browser"` as well, a click opens the page in your default browser an
 
 **The Handoff panel: Summary and Full.** Click the words above it to switch; it remembers the last one. **Summary** is for you: what needs you, who works on what, what was finished lately, in the short lines the assistants write in `Handoff/In plain words.md`. **Full** has every claim and message, newest first.
 
-**One message to all the assistants.** Click **Message all the AIs** in the Handoff panel, type, press Enter. The message is written to `Handoff/Messages.md` in every vault; the Summary shows it with the answers. An assistant sees it when it next reads that note, so one that is not running answers later.
+**One message to all the assistants.** Click the small bubble under the Handoff panel, type, press Enter (Esc leaves it). The message is written to `Handoff/Messages.md` in every vault; the Summary shows it with the answers. An assistant sees it when it next reads that note, so one that is not running answers later.
 
 **Who is out of usage (needs Python).** `usage.cmd` shows who can work, `usage out codex 06:45` and `usage back codex` set it, in `Handoff/Usage.md`. Claude Code and Codex are marked by themselves from 95% of a limit. The Handoff panel shows who is out.
 

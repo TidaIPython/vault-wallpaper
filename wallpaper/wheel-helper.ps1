@@ -8,7 +8,7 @@
 # /visit accepts only a random key for a recent HTTPS link in live-data.js.
 # The page also asks it to keep what was chosen there (/save?k=<name>&v=<value>: the vault, folded panels, light or dark),
 # in page-data.js, because Lively starts the page with an empty browser profile every time.
-# /say opens owner-message.ps1, the box for one message to all the assistants; only the place for it (three numbers) is read.
+# /say opens owner-message.ps1, the box for one message to all the assistants; only the place for it (four numbers, and light or dark) is read.
 # It never swallows or delays the wheel for any program: every event is handed on unchanged,
 # and a copy goes to the wallpaper only when the pointer is over the bare desktop. No administrator rights, no port.
 # It stops when Lively stops. To switch it off: create an empty file "wheel-off.txt" beside this script.
@@ -126,9 +126,9 @@ public static class Wheel {
           if (sv.Success && !web) Save(sv.Groups[1].Value, sv.Groups[2].Value);
           // the vault menu's +: new-vault.ps1 asks for a name and makes the vault
           if (!web && Regex.IsMatch(req, @"^GET /newvault(\?t=\d+)? HTTP")) vaultAsked = true;
-          // the Handoff panel's "Message all the AIs": the box is a window of its own, because the wallpaper gets no keys
-          var say = Regex.Match(req, @"^GET /say\?x=(\d{1,4})&y=(\d{1,4})&w=(\d{1,4})(&t=\d+)? HTTP");
-          if (say.Success && !web) { sayAt = " -X " + say.Groups[1].Value + " -Y " + say.Groups[2].Value + " -W " + say.Groups[3].Value; sayAsked = true; }
+          // the Handoff panel's bubble: the text field is a window of its own, because the wallpaper gets no keys
+          var say = Regex.Match(req, @"^GET /say\?x=(\d{1,5})&y=(\d{1,5})&w=(\d{1,5})&h=(\d{1,5})&l=([01])(&t=\d+)? HTTP");
+          if (say.Success && !web) { sayAt = " -X " + say.Groups[1].Value + " -Y " + say.Groups[2].Value + " -W " + say.Groups[3].Value + " -H " + say.Groups[4].Value + " -Light " + say.Groups[5].Value; sayAsked = true; }
           var r = Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"); st.Write(r, 0, r.Length);
         }
       } catch { }

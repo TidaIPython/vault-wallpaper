@@ -31,7 +31,9 @@
   #handLines .m { margin-bottom: 5px; overflow-wrap: anywhere; } #handLines .none { color: #4c5159; } #handLines .grey { color: #8a9099; }
   #handLines::-webkit-scrollbar { width: 6px; } #handLines::-webkit-scrollbar-thumb { background: #24272c; border-radius: 3px; }
   #handLines .claude { color: #b9a6f5; } #handLines .codex { color: #6fd3b0; }
-  #handSay { pointer-events: auto; cursor: text; border: 1px solid #2a2d34; border-radius: 5px; padding: 5px 9px; margin: 2px 6px 8px 0; color: #7d838c; font-size: 12px; } #handSay:hover { color: #c9cdd4; border-color: #4a4f59; }
+  /* one message to all the assistants: a tiny speech bubble under their lines (owner, 2026-12-31: no box that opens) */
+  #handSay { pointer-events: auto; cursor: text; position: relative; z-index: 2; width: 240px; height: 24px; box-sizing: border-box; padding: 0 11px; margin-top: 8px; line-height: 22px; font-size: 11.5px; color: #565b63; background: #0b0c0f; border: 1px solid #24272c; border-radius: 12px 12px 12px 3px; }
+  #handSay:hover { color: #8a9099; border-color: #3a3d45; } #handSay.on { border-color: #6f757e; } #handSay.on span { visibility: hidden; }
   #handLines b.you { color: #e6e8ec; }
   /* its two versions: Summary (everyday words) and Full (every claim and message) */
   #handTabs { pointer-events: auto; margin-bottom: 6px; } #handTabs span { display: inline-block; cursor: pointer; padding: 2px 0; margin-right: 14px; color: #6f757e; font-size: 11px; border-bottom: 1px solid transparent; }
@@ -192,7 +194,7 @@
 <canvas id="c"></canvas>
 <div class="hud" id="clock"></div>
 <div class="hud" id="usage"></div>
-<div class="hud" id="feedBox"><div class="panel" id="feed"><div class="btn" id="feedBtn">&#8722;</div><div class="cap" id="feedHead"></div><div class="body"><div id="chatTabs"></div><div id="chatLines"></div></div></div><div class="panel" id="hand"><div class="btn" id="handBtn">&#8722;</div><div class="cap" id="handHead">Handoff</div><div class="body"><div id="handSay">Message all the AIs&#8230;</div><div id="handTabs"><span data-v="0">Summary</span><span data-v="1">Full</span></div><div id="handLines"></div></div></div></div>
+<div class="hud" id="feedBox"><div class="panel" id="feed"><div class="btn" id="feedBtn">&#8722;</div><div class="cap" id="feedHead"></div><div class="body"><div id="chatTabs"></div><div id="chatLines"></div></div></div><div class="panel" id="hand"><div class="btn" id="handBtn">&#8722;</div><div class="cap" id="handHead">Handoff</div><div class="body"><div id="handTabs"><span data-v="0">Summary</span><span data-v="1">Full</span></div><div id="handLines"></div><div id="handSay"><span>Message everyone</span></div></div></div></div>
 <div class="hud" id="left">
   <section id="browsers" aria-label="Assistant browsers">
     <button id="browserToggle" aria-expanded="false" aria-controls="browserPanel" title="Recent browser activity">
@@ -1838,12 +1840,27 @@
   Array.prototype.forEach.call(document.querySelectorAll("#handTabs span"), function (el) {
     el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); handFull = el.getAttribute("data-v") === "1"; store("handFull", handFull ? "1" : "0"); setHand(); $("handLines").scrollTop = 0; });
   });
-  // One message to every assistant (owner, 2026-12-31). The wallpaper gets no keys from Lively, so the wheel helper opens
-  // a small box over this line (owner-message.ps1), which writes the message to Handoff/Messages.md in every vault.
+  // One message to every assistant (owner, 2026-12-31). The wallpaper gets no keys from Lively, so the wheel helper lays a
+  // text field without any frame exactly inside this bubble (owner-message.ps1), which writes the message to
+  // Handoff/Messages.md in every vault. While it is there (message-data.js says so) the bubble keeps its place.
+  var sayTop = null, sayAt = 0, saySeen = false;
+  function sayEnd() { sayTop = null; $("handSay").className = ""; $("handSay").style.transform = ""; }
   $("handSay").addEventListener("mousedown", function (e) {
-    e.stopPropagation(); e.preventDefault(); var r = this.getBoundingClientRect(), th = function (v, of) { return Math.max(0, Math.min(1000, Math.round(v / of * 1000))); };
-    var img = new Image(); img.src = "http://127.0.0.1:47613/say?x=" + th(r.left, innerWidth) + "&y=" + th(r.top, innerHeight) + "&w=" + th(r.width, innerWidth) + "&t=" + Date.now();
+    e.stopPropagation(); e.preventDefault(); if (sayTop !== null && Date.now() - sayAt < 4000) return;
+    sayEnd(); var r = this.getBoundingClientRect(), th = function (v, of) { return Math.max(0, Math.min(10000, Math.round(v / of * 10000))); };
+    sayTop = r.top; sayAt = Date.now(); saySeen = false; window.SAYING = 0; this.className = "on";
+    var img = new Image(); img.src = "http://127.0.0.1:47613/say?x=" + th(r.left + 12, innerWidth) + "&y=" + th(r.top + 2, innerHeight) + "&w=" + th(r.width - 24, innerWidth) + "&h=" + th(r.height - 4, innerHeight) + "&l=" + (document.body.classList.contains("light") ? 1 : 0) + "&t=" + Date.now();
   });
+  setInterval(function () {
+    if (sayTop === null) return; var el = $("handSay"), was = +(/-?[\d.]+/.exec(el.style.transform) || [0])[0], off = sayTop - (el.getBoundingClientRect().top - was);
+    if (Math.abs(off - was) > 0.4) el.style.transform = "translateY(" + off + "px)";
+  }, 50);
+  setInterval(function () {
+    if (sayTop === null) return; var s = document.createElement("script"); s.src = "message-data.js?t=" + Date.now();
+    s.onerror = function () { s.remove(); };
+    s.onload = function () { s.remove(); if (sayTop === null) return; if (window.SAYING) saySeen = true; else if (saySeen || Date.now() - sayAt > 6000) { sayEnd(); loadHand(); } };
+    document.head.appendChild(s);
+  }, 400);
   function setHand() {
     var H = window.HANDOFF || {}, L = vaultList(), names = vaultSel === "all" ? L.map(function (v) { return v.name; }) : [(L[+vaultSel] || L[0]).name], many = names.length > 1;
     var out = Array.isArray(window.USAGE) ? window.USAGE : [], now = new Date();
@@ -1897,9 +1914,9 @@
       // the owner's last message, and who has answered it ("... to Owner: ...") since
       var said = msgs.filter(function (m) { return m.n === "You" && now - m.d < 864e5; })[0];
       if (said) {
-        var ans = []; msgs.forEach(function (m) { if (/\bowner\b/i.test(m.to) && m.n && m.d >= said.d && ans.indexOf(m.n) < 0) ans.push(m.n); });
+        var ans = []; msgs.forEach(function (m) { if (/(^|,|&|\band )\s*owner\s*($|,|&| and\b)/i.test(m.to) && m.n && m.d >= said.d && ans.indexOf(m.n) < 0) ans.push(m.n); });
         add(lines, "div", "t", "Your last message"); line("You", said.x.length > 200 ? said.x.slice(0, 197) + "\u2026" : said.x, when(said.d) + " \u00B7 " + (ans.length ? "answered by " + ans.join(", ") : "no answer yet"));
-        msgs.filter(function (m) { return /\bowner\b/i.test(m.to) && m.d >= said.d; }).slice(0, 4).forEach(function (m) { var x = clean(m.x); line(m.n, x.length > 200 ? x.slice(0, 197) + "\u2026" : x, when(m.d)); });
+        msgs.filter(function (m) { return /(^|,|&|\band )\s*owner\s*($|,|&| and\b)/i.test(m.to) && m.d >= said.d; }).slice(0, 4).forEach(function (m) { var x = clean(m.x); line(m.n, x.length > 200 ? x.slice(0, 197) + "\u2026" : x, when(m.d)); });
       }
       add(lines, "div", "t", claims.length || out.length ? "Working now" : "Nobody is working right now");
       out.forEach(function (u) { line(name(u.name), outText(u)); });

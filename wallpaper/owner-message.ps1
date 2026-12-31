@@ -1,9 +1,11 @@
-# The wallpaper's "Message all the AIs": a small box in which the owner types one message for every assistant. Lively
-# passes no keys on to the wallpaper, so the page asks wheel-helper.ps1, which starts this, and the box opens over the line
-# that was clicked. The message goes as one line, "- <time> Owner to All: ...", to the end of Handoff/Messages.md in every
-# vault (this one and those in vaults.json), where the assistants read it. It writes nothing else and sends nothing anywhere.
-param([int]$X = -1, [int]$Y = -1, [int]$W = 0,      # where the clicked line is, in thousandths of the screen
-      [string]$Text = '', [string[]]$To = @(), [string]$Shot = '')   # for testing: no box; other folders; a picture of the box
+# The wallpaper's speech bubble under the Handoff panel, for one message to every assistant. Lively passes no keys on to the
+# wallpaper, so the page asks wheel-helper.ps1, which starts this: a text field without a frame, laid exactly inside the
+# bubble the page draws, so that it looks like typing in the bubble itself. Enter sends, Esc leaves it, and so does a click
+# elsewhere while it is empty. The message goes as one line, "- <time> Owner to All: ...", to the end of Handoff/Messages.md
+# in every vault (this one and those in vaults.json), where the assistants read it. message-data.js tells the page whether
+# the field is there. It writes nothing else and sends nothing anywhere.
+param([int]$X = 4000, [int]$Y = 4000, [int]$W = 900, [int]$H = 140, [int]$Light = 0,   # the inside of the bubble, in ten-thousandths of the screen
+      [string]$Text = '', [string[]]$To = @())   # for testing: write this without a field; other folders
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -39,7 +41,7 @@ function Send([string]$t) {
 if ($Text) { $r = Send $Text; "written to $($r[0]) of $($r[1])"; exit 0 }
 
 $created = $false; $mutex = New-Object System.Threading.Mutex($true, 'Local\VaultWallpaperMessage', [ref]$created)
-if (-not $created -and -not $Shot) { exit 0 }      # the box is already open
+if (-not $created) { exit 0 }      # the box is already open
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
 using System; using System.Runtime.InteropServices;
@@ -59,36 +61,34 @@ public static class Front {
 }
 '@
 [void][Front]::SetProcessDPIAware()
-$g = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero); $k = $g.DpiX / 96; $g.Dispose()
-function P([double]$v) { [int][Math]::Round($v * $k) }
-$bg = [System.Drawing.Color]::FromArgb(16, 18, 22); $in = [System.Drawing.Color]::FromArgb(11, 12, 15); $fg = [System.Drawing.Color]::FromArgb(213, 216, 221); $dim = [System.Drawing.Color]::FromArgb(125, 131, 140)
+$flag = Join-Path $here 'message-data.js'
+function Set-Flag([int]$on) { try { [System.IO.File]::WriteAllText($flag, "window.SAYING = $on;", $utf8) } catch { } }
 $scr = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-$wide = P 440; if ($W -gt 0) { $wide = [Math]::Max((P 360), [int]($scr.Width * $W / 1000)) }
+$g = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero); $k = $g.DpiX / 96; $g.Dispose()
+# the page's own colours, so nothing of the field shows but its words
+$bg = [System.Drawing.Color]::FromArgb(11, 12, 15); $fg = [System.Drawing.Color]::FromArgb(201, 205, 211); $ok = [System.Drawing.Color]::FromArgb(111, 211, 176); $bad = [System.Drawing.Color]::FromArgb(232, 194, 106)
+if ($Light) { $bg = [System.Drawing.Color]::FromArgb(244, 243, 240); $fg = [System.Drawing.Color]::FromArgb(50, 52, 56); $ok = [System.Drawing.Color]::FromArgb(20, 110, 80); $bad = [System.Drawing.Color]::FromArgb(140, 95, 10) }
 $f = New-Object System.Windows.Forms.Form
-$f.Text = 'Message all the AIs'; $f.FormBorderStyle = 'None'; $f.AutoScaleMode = 'None'; $f.BackColor = $bg; $f.ForeColor = $fg; $f.TopMost = $true; $f.ShowInTaskbar = $false; $f.KeyPreview = $true
-$f.Font = New-Object System.Drawing.Font('Segoe UI', 10); $f.ClientSize = New-Object System.Drawing.Size($wide, (P 132)); $f.StartPosition = 'Manual'
-$left = $scr.Left + ($scr.Width - $wide) / 2; $top = $scr.Top + $scr.Height / 3
-if ($X -ge 0 -and $Y -ge 0) { $left = $scr.Left + $scr.Width * $X / 1000; $top = $scr.Top + $scr.Height * $Y / 1000 }
-$f.Location = New-Object System.Drawing.Point([int][Math]::Max($scr.Left, [Math]::Min($left, $scr.Right - $wide)), [int][Math]::Max($scr.Top, [Math]::Min($top, $scr.Bottom - $f.Height)))
-$f.add_Paint({ param($s, $e) $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(58, 61, 69)); $e.Graphics.DrawRectangle($pen, 0, 0, $f.ClientSize.Width - 1, $f.ClientSize.Height - 1); $pen.Dispose() })
+$f.Text = 'Message all the AIs'; $f.FormBorderStyle = 'None'; $f.AutoScaleMode = 'None'; $f.BackColor = $bg; $f.TopMost = $true; $f.ShowInTaskbar = $false; $f.KeyPreview = $true; $f.StartPosition = 'Manual'
+$f.MinimumSize = New-Object System.Drawing.Size(1, 1)
+$f.Bounds = New-Object System.Drawing.Rectangle([int]($scr.Left + $scr.Width * $X / 10000), [int]($scr.Top + $scr.Height * $Y / 10000), [int]($scr.Width * $W / 10000), [int]($scr.Height * $H / 10000))
 $t = New-Object System.Windows.Forms.TextBox
-$t.Multiline = $true; $t.BorderStyle = 'None'; $t.BackColor = $in; $t.ForeColor = $fg; $t.MaxLength = 1500; $t.SetBounds((P 12), (P 12), ($wide - (P 24)), (P 72)); $f.Controls.Add($t)
-$l = New-Object System.Windows.Forms.Label; $l.Text = 'Goes to every AI. Enter sends, Esc closes.'; $l.ForeColor = $dim; $l.Font = New-Object System.Drawing.Font('Segoe UI', 8.5); $l.TextAlign = 'MiddleLeft'; $l.SetBounds((P 10), (P 94), ($wide - (P 200)), (P 28)); $f.Controls.Add($l)
-function B([string]$s, [int]$right, $col) { $b = New-Object System.Windows.Forms.Button; $b.Text = $s; $b.FlatStyle = 'Flat'; $b.ForeColor = $col; $b.FlatAppearance.BorderColor = [System.Drawing.Color]::FromArgb(58, 61, 69); $b.SetBounds(($wide - (P $right)), (P 94), (P 80), (P 28)); $f.Controls.Add($b); return $b }
-$send = B 'Send' 180 $fg; $no = B 'Close' 92 $dim
-$timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 1400; $timer.add_Tick({ $timer.Stop(); $f.Close() })
-$go = {
-    if (-not $t.Text.Trim() -or -not $t.Enabled) { return }
-    $r = Send $t.Text
-    if ($r[1] -gt 0 -and $r[0] -eq $r[1]) { $t.Enabled = $false; $send.Enabled = $false; $l.ForeColor = [System.Drawing.Color]::FromArgb(111, 211, 176); $l.Text = 'Sent.'; $timer.Start() }
-    elseif ($r[0] -gt 0) { $t.Enabled = $false; $send.Enabled = $false; $l.ForeColor = [System.Drawing.Color]::FromArgb(232, 194, 106); $l.Text = "Sent, but $($r[1] - $r[0]) of $($r[1]) vaults were busy." }
-    else { $l.ForeColor = [System.Drawing.Color]::FromArgb(232, 194, 106); $l.Text = 'Not sent: the notes could not be written.' }
-}
-$send.add_Click($go); $no.add_Click({ $f.Close() })
+$t.BorderStyle = 'None'; $t.BackColor = $bg; $t.ForeColor = $fg; $t.MaxLength = 1500; $t.Font = New-Object System.Drawing.Font('Segoe UI', [single](11.5 * $k), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+$t.Width = $f.ClientSize.Width; $f.Controls.Add($t); $t.Location = New-Object System.Drawing.Point(0, [int](($f.ClientSize.Height - $t.Height) / 2))
+$timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 900; $timer.add_Tick({ $timer.Stop(); $f.Close() })
+$script:busy = $false
+function Tell([string]$s, $col, [int]$ms) { $script:busy = $true; $t.ReadOnly = $true; $t.BackColor = $bg; $t.ForeColor = $col; $t.Text = $s; $t.SelectionLength = 0; $timer.Interval = $ms; $timer.Start() }
 $f.add_KeyDown({ param($s, $e)
     if ($e.KeyCode -eq 'Escape') { $e.SuppressKeyPress = $true; $f.Close() }
-    elseif ($e.KeyCode -eq 'Return' -and -not $e.Shift -and -not $no.Focused) { $e.SuppressKeyPress = $true; & $go }
+    elseif ($e.KeyCode -eq 'Return') {
+        $e.SuppressKeyPress = $true; if ($script:busy) { return }
+        if (-not $t.Text.Trim()) { $f.Close(); return }
+        $r = Send $t.Text
+        if ($r[1] -gt 0 -and $r[0] -eq $r[1]) { Tell 'Sent' $ok 900 }
+        elseif ($r[0] -gt 0) { Tell "Sent, but missed $($r[1] - $r[0]) of $($r[1]) vaults" $bad 4000 }
+        else { $t.ForeColor = $bad }      # not written: the words stay, Enter tries again
+    }
 })
-if ($Shot) { $f.CreateControl(); $t.Text = 'Test text'; $bmp = New-Object System.Drawing.Bitmap($f.Width, $f.Height); $f.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle(0, 0, $f.Width, $f.Height))); $bmp.Save($Shot); "$($f.Bounds)"; exit 0 }
-$f.add_Shown({ [Front]::Take($f.Handle); $f.Activate(); [void]$t.Focus() })
-try { [void]$f.ShowDialog() } finally { $mutex.ReleaseMutex() }
+$f.add_Deactivate({ if (-not $script:busy -and -not $t.Text.Trim()) { $f.Close() } })
+$f.add_Shown({ [Front]::Take($f.Handle); $f.Activate(); [void]$t.Focus(); Set-Flag 1 })
+try { [void]$f.ShowDialog() } finally { Set-Flag 0; $mutex.ReleaseMutex() }
