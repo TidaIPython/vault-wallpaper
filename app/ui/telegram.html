@@ -1,14 +1,14 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Telegram</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
 <style>
-:root{--bg:#0e0f13;--card:#16181e;--line:#262933;--text:#dfe2e8;--dim:#9299a6;--accent:#b9a6f5;--ok:#6fd3b0;--warn:#e8c26a}
+:root{--bg:#14171e;--card:#1b1e26;--line:#262933;--text:#dfe2e8;--dim:#9299a6;--accent:#b9a6f5;--ok:#6fd3b0;--warn:#e8c26a}
 *{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;height:100%}body{background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif;display:flex;flex-direction:column;overflow:hidden}
 button{font:inherit;color:var(--text);background:#1e2129;border:1px solid var(--line);border-radius:8px;padding:6px 13px;cursor:pointer}button:hover{background:#272b35}button:disabled{opacity:.5;cursor:default}
 button.main{background:var(--accent);border-color:var(--accent);color:#17131f;font-weight:600}button.main:hover{background:#c9baf8}
 :is(button,input,textarea):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-input,textarea{font:inherit;color:var(--text);background:#111318;border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0}
+input,textarea{font:inherit;color:var(--text);background:#0f1116;border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#343946;border-radius:5px;border:2px solid var(--bg)}
-#tabs{height:46px;flex:none;display:flex;align-items:center;gap:4px;padding:0 10px;border-bottom:1px solid var(--line)}
+#hide{flex:none}#tabs{height:46px;flex:none;display:flex;align-items:center;gap:4px;padding:0 10px;border-bottom:1px solid var(--line)}
 #tabs button{background:none;border:0;color:var(--dim);padding:6px 12px}#tabs button:hover{background:#181a21}#tabs button.on{background:#1d2028;color:var(--text)}
 .n{background:var(--accent);color:#17131f;border-radius:9px;padding:0 6px;font-size:11px;font-weight:700;margin-left:6px}
 #state{margin-left:auto;color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#state.bad{color:var(--warn)}
@@ -25,9 +25,9 @@ main{flex:1;min-height:0;display:flex}p{margin:0 0 12px;color:var(--dim)}
 #warn,#draft,#err{margin:0 16px 8px;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-size:13px}#warn,#err{background:#2a2417;color:var(--warn);border-color:#43391f}#warn{margin-top:8px}
 #draft{display:flex;gap:10px;align-items:flex-end}#draft div{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:110px;overflow:auto}#draft b{display:block;font-size:12px;color:var(--accent)}
 #reply{display:flex;gap:8px;padding:10px 16px 14px;align-items:flex-end}#text{flex:1;resize:none;height:38px;max-height:150px}
-@media(max-width:640px){#list{width:150px}}
+@media(max-width:640px){#list{width:110px}#about{padding:8px}.mid{padding:12px 14px}#draft{flex-wrap:wrap;gap:6px}#draft div{flex:1 0 100%;max-height:64px}#draft button{padding:3px 10px}#warn{font-size:12px;padding:6px 10px;max-height:62px;overflow:auto}#title{padding:6px 16px}#warn,#draft,#err{margin:0 10px 6px}#reply{padding:6px 10px 10px}#msgs{padding:10px}}
 </style></head><body>
-<nav id="tabs"><button id="tMine">My Telegram</button><button id="tBot">Bot<span class="n" id="n" hidden></span></button><span id="state"></span></nav>
+<nav id="tabs"><button id="tMine">My Telegram</button><button id="tBot">Bot<span class="n" id="n" hidden></span></button><span id="state"></span><button id="hide" aria-label="Close" title="Close">✕</button></nav>
 <main id="mineView"><div class="mid" id="mineText"><p>Opening Telegram…</p></div><div class="mid" id="mineErr" hidden><h2>Telegram did not open</h2><p>Look at your internet connection, then try again.</p><button class="main" id="again">Try again</button></div></main>
 <main id="setup" hidden><div class="mid"><h2>Connect your bot</h2><p>A bot is an extra Telegram account that reads and answers a chat from here. What you send from this tab comes from the bot, not from you.</p>
 <ol><li>Open <button id="father">BotFather</button> in Telegram and send <code>/newbot</code>. It asks for a name, then gives you a key.<small>If a bot already runs your chat, make a second one. Two programs cannot read the same bot.</small></li>

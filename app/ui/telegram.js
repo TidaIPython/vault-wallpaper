@@ -1,7 +1,7 @@
 "use strict";
 // The bot tab of the Telegram window. Messages come from strangers: they are only ever set as text, never as HTML.
 const $=id=>document.getElementById(id),app=window.chrome.webview,say=(what,more)=>app.postMessage({do:what,...more});
-let s=null,sending=false,sure=0;const typed={};let shown=null;
+let s=null,sending=false,sentText="",sure=0;const typed={};let shown=null;
 const el=(p,tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;p.appendChild(n);return n};
 const clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}),day=t=>new Date(t*1000).toLocaleDateString([],{weekday:"long",month:"long",day:"numeric"});
 function grow(){const t=$("text");t.style.height="38px";t.style.height=Math.min(150,t.scrollHeight+2)+"px"}
@@ -26,17 +26,18 @@ function draw(){
   box.scrollTop=low?box.scrollHeight:was;
 }
 function busy(on){sending=on;$("send").disabled=on}
-function send(){const text=$("text").value.trim();if(!text||sending||!shown)return;busy(true);error();say("send",{chat:shown,text})}
+function send(){const text=$("text").value.trim();if(!text||sending||!shown)return;busy(true);error();sentText=text;say("send",{chat:shown,text})}
 app.addEventListener("message",e=>{
   const m=e.data;
   if(m.state){s=m.state;draw()}
   if(m.webError){$("mineText").hidden=true;$("mineErr").hidden=false}
-  if(m.sent){busy(false);delete typed[m.sent];if(m.sent===shown){$("text").value="";grow();$("msgs").scrollTop=$("msgs").scrollHeight;$("text").focus()}}
+  if(m.sent){busy(false);/* what was written meanwhile stays */if((typed[m.sent]||"").trim()===sentText)delete typed[m.sent];if(m.sent===shown){if($("text").value.trim()===sentText)$("text").value="";grow();$("msgs").scrollTop=$("msgs").scrollHeight;$("text").focus()}}
   if(m.notSent)busy(false);
   if(m.done==="key"){$("key").value="";error()}
   if(m.error)error(m.error);if(m.error||m.done)$("connect").disabled=false;
 });
 $("tMine").onclick=()=>say("tab",{to:"mine"});$("tBot").onclick=()=>say("tab",{to:"bot"});
+$("hide").onclick=()=>say("hide");
 $("again").onclick=()=>{$("mineText").hidden=false;$("mineErr").hidden=true;say("again")};$("father").onclick=()=>say("botfather");
 $("keyForm").onsubmit=e=>{e.preventDefault();const key=$("key").value.trim();if(!key)return;error();$("connect").disabled=true;say("key",{key})};
 $("reply").onsubmit=e=>{e.preventDefault();send()};$("text").oninput=grow;

@@ -49,7 +49,8 @@ window.makeOrbit = function (api) {
   const services={git:["GitHub",lilac],vault:["Vaults",sky],ai:["Assistants",mint],outputs:["Outputs",pink],
     day:["Today",lilac],needs:["Needs you",amber],pc:["System",mint],add:["Add project",lilac],telegram:["Telegram",sky],fold:["Fold controls","#adb3bf"]};
   const btn={},badges={},tips={};
-  const inApp=!!window.chrome?.webview; // Telegram opens in a window of the app, so a browser has no such button
+  const inApp=!!window.chrome?.webview; // the app lays Telegram over the page, so a browser has no such button
+  let telegramOn=false;
   let path=[],lastAction=Date.now(),folded=false,screenKey="";
   const started=now();
   const seen=get("seen",{}),last={},active=new Map(),pinned=new Set(),folds=new Set();
@@ -87,7 +88,7 @@ window.makeOrbit = function (api) {
     btn[k].classList.toggle("alert",urgent);
     if(folded)btn[k].hidden=!urgent;
   }
-  window.telegramBadge=n=>{if(inApp)badge("telegram",n,n?`Telegram: ${n} new for your bot`:"")};
+  window.telegramBadge=(n,on)=>{if(!inApp)return;telegramOn=!!on;btn.telegram.classList.toggle("on",telegramOn);badge("telegram",n,n?`Telegram: ${n} new for your bot`:"")};
   function flash(k){
     const b=btn[k];b.hidden=false;b.classList.remove("flash");void b.offsetWidth;b.classList.add("flash");
     if(folded)setTimeout(()=>{if(folded&&!b.classList.contains("alert"))b.hidden=true},2500);
@@ -95,7 +96,8 @@ window.makeOrbit = function (api) {
   function go(...route){
     path=route;lastAction=Date.now();panel.hidden=!route.length;
     for(const k in btn){btn[k].classList.toggle("on",route[0]===k);btn[k].setAttribute("aria-expanded",String(route[0]===k))}
-    if(route.length){scroll.scrollTop=0;render()}
+    btn.telegram.classList.toggle("on",telegramOn);
+    if(route.length){if(telegramOn)window.chrome.webview.postMessage("telegram away");scroll.scrollTop=0;render()} // it would lie over the panel
   }
   root.addEventListener("pointermove",()=>lastAction=Date.now());
   root.addEventListener("wheel",()=>lastAction=Date.now());

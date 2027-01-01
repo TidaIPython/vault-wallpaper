@@ -188,53 +188,81 @@ namespace VaultWallpaper
     }
 
     /// <summary>
-    /// Telegram in an ordinary window, so that it gets the keyboard. Two tabs: the owner's own account, which is Telegram's
-    /// own web page (the app sees neither the sign-in nor the chats), and the bot, drawn by ui\telegram.html.
+    /// Telegram as a panel of the wallpaper: no frame, not in the taskbar, and behind every other window unless it is being
+    /// used. It is still a window of its own, because what lies behind the icons never gets the keyboard. Two tabs: the
+    /// owner's own account, which is Telegram's own web page (the app sees neither the sign-in nor the chats), and the bot,
+    /// drawn by ui\telegram.html.
     /// </summary>
     public class TelegramWindow : Form
     {
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int n);
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
-        const string Web = "https://web.telegram.org/", Ui = "https://app.vault/"; static readonly Color Dark = Color.FromArgb(14, 15, 19);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr p);
+        [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool on);
+        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+        const string Web = "https://web.telegram.org/", Ui = "https://app.vault/"; static readonly Color Dark = Color.FromArgb(20, 23, 30);
+        // Telegram's own dark look in the wallpaper's colours: style only, and only on top of its dark theme
+        const string Look = "(()=>{const s=new CSSStyleSheet();s.replaceSync('html.theme-dark{--color-background:#14171e!important;--theme-background-color:#0f1116!important;--color-background-secondary:#101218!important;--color-borders:#262933!important}html.theme-dark body{background:#14171e!important}');document.adoptedStyleSheets=[...document.adoptedStyleSheets,s]})()";
+        static readonly bool Test = Environment.GetEnvironmentVariable("VAULT_APP_DIR") != null && Environment.GetEnvironmentVariable("VAULT_TELEGRAM_API") != null;      // a test stays off the screen and leaves the keyboard alone
         readonly App app; readonly TelegramBot bot; readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-        readonly WebView2 shell = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Dark }, mine = new WebView2 { Visible = false, DefaultBackgroundColor = Dark };
-        string chat, last = ""; bool ready, leaving, opening;
+        readonly WebView2 shell = new WebView2 { DefaultBackgroundColor = Dark }, mine = new WebView2 { Visible = false, DefaultBackgroundColor = Dark };
+        readonly System.Windows.Forms.Timer watch = new System.Windows.Forms.Timer { Interval = 300 }; IntPtr before;
+        string chat, last = ""; bool ready, leaving, opening, placing, paused;
         public TelegramWindow(App app, TelegramBot bot)
         {
-            this.app = app; this.bot = bot; Text = "Telegram"; Icon = App.Icon; BackColor = Dark; AutoScaleMode = AutoScaleMode.None; StartPosition = FormStartPosition.Manual; KeyPreview = true;
-            float k = Native.Scale(Handle); int strip = (int)(46 * k); MinimumSize = new Size((int)(400 * k), (int)(380 * k)); Rectangle a = Screen.PrimaryScreen.WorkingArea, r = default;
-            var p = (app.Config.telegramWindow ?? "").Split(',').Select(s => int.TryParse(s, out int n) ? n : -99999).ToArray();
-            if (p.Length == 4 && p[2] >= MinimumSize.Width && p[3] >= MinimumSize.Height) r = new Rectangle(p[0], p[1], p[2], p[3]);
-            if (r.IsEmpty || !Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(new Rectangle(r.X + 60, r.Y, Math.Max(1, r.Width - 120), strip))))
-            {
-                int w = Math.Min((int)(940 * k), a.Width - 40), h = Math.Min((int)(700 * k), a.Height - (int)(130 * k)); r = new Rectangle(a.Left + (a.Width - w) / 2, a.Bottom - h - (int)(95 * k), w, h);      // above the buttons
-            }
-            Bounds = r; Controls.Add(mine); Controls.Add(shell); mine.BringToFront(); int dark = 1; DwmSetWindowAttribute(Handle, 20, ref dark, 4); Fit();
-            Load += async (o, e) => { try { await Open(); } catch (Exception x) { Log.Write("Telegram window: " + x.Message); MessageBox.Show(this, "This needs the Microsoft Edge WebView2 Runtime.\n\n" + x.Message, "Telegram"); } };
-            Resize += (o, e) => Fit(); Move += (o, e) => Fit(); bot.Changed += Push;
+            this.app = app; this.bot = bot; Text = "Telegram"; Icon = App.Icon; BackColor = Dark; AutoScaleMode = AutoScaleMode.None; StartPosition = FormStartPosition.Manual; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false;
+            Controls.Add(mine); Controls.Add(shell); mine.BringToFront(); int round = 2, edge = 0x00493C36; DwmSetWindowAttribute(Handle, 33, ref round, 4); DwmSetWindowAttribute(Handle, 34, ref edge, 4); Place();
+            Load += async (o, e) => { try { await Open(); } catch (Exception x) { Log.Write("Telegram panel: " + x.Message); MessageBox.Show("This needs the Microsoft Edge WebView2 Runtime.\n\n" + x.Message, "Telegram"); } };
+            Resize += (o, e) => Fit(); ResizeEnd += (o, e) => { float k = Native.Scale(Handle); app.Config.telegramWindow = (int)(Width / k) + "," + (int)(Height / k); app.Config.Save(); Place(); };
+            Deactivate += (o, e) => Back(); watch.Tick += (o, e) => Watch(); bot.Changed += Push;
         }
-        void Fit() { int strip = (int)Math.Ceiling(46 * Native.Scale(Handle)); mine.Bounds = new Rectangle(0, strip, ClientSize.Width, Math.Max(1, ClientSize.Height - strip)); }
-        protected override void OnFormClosing(FormClosingEventArgs e)
+        protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x80; return p; } }      // not in Alt+Tab
+        /// <summary>In the middle, right above the buttons. A drag on the edge changes only the size.</summary>
+        public void Place()
         {
-            Remember(); if (!leaving && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Away(); } else bot.Changed -= Push; base.OnFormClosing(e);
+            if (placing) return; placing = true; Rectangle s = Screen.PrimaryScreen.Bounds; if (Test) s.Offset(-20000, 0); Location = new Point(s.Left + s.Width / 4, s.Top + s.Height / 4); float k = Native.Scale(Handle);
+            var p = (app.Config.telegramWindow ?? "").Split(',').Select(x => int.TryParse(x, out int n) ? n : 0).ToArray(); if (p.Length != 2) p = new[] { 940, 700 };      // in the page's pixels
+            int w = Math.Max((int)(420 * k), Math.Min((int)(p[0] * k), s.Width - (int)(40 * k))), h = Math.Max((int)(360 * k), Math.Min((int)(p[1] * k), s.Height - (int)(130 * k)));
+            Bounds = new Rectangle(s.Left + (s.Width - w) / 2, s.Bottom - h - (int)(84 * k), w, h); placing = false; Fit();
         }
-        void Remember() { if (WindowState != FormWindowState.Normal) return; string s = Left + "," + Top + "," + Width + "," + Height; if (s != app.Config.telegramWindow) { app.Config.telegramWindow = s; app.Config.Save(); } }
-        public void End() { leaving = true; Close(); Dispose(); }
+        int Rim => (int)(4 * Native.Scale(Handle));
+        void Fit()
+        {
+            int r = Rim, strip = (int)Math.Ceiling(46 * Native.Scale(Handle)); var all = new Rectangle(r, r, Math.Max(1, ClientSize.Width - 2 * r), Math.Max(1, ClientSize.Height - 2 * r));
+            shell.Bounds = all; mine.Bounds = new Rectangle(all.X, all.Y + strip, all.Width, Math.Max(1, all.Height - strip));
+        }
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m); if (m.Msg != 0x84) return;      // the rim: where the size is dragged
+            var p = PointToClient(new Point((short)(m.LParam.ToInt64() & 0xFFFF), (short)((m.LParam.ToInt64() >> 16) & 0xFFFF))); int c = 4 * Rim; bool l = p.X < c, r = p.X >= ClientSize.Width - c, t = p.Y < Rim;
+            m.Result = (IntPtr)(t || p.Y < c && (p.X < Rim || p.X >= ClientSize.Width - Rim) ? (l ? 13 : r ? 14 : 12) : p.X < Rim ? 10 : p.X >= ClientSize.Width - Rim ? 11 : 1);
+        }
+        /// <summary>Behind the other windows again, as part of the wallpaper.</summary>
+        void Back() { watch.Stop(); if (Visible && !leaving) Native.SetWindowPos(Handle, (IntPtr)1, 0, 0, 0, 0, 0x0013); }
+        protected override void OnFormClosing(FormClosingEventArgs e) { if (!leaving && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Away(); } else bot.Changed -= Push; base.OnFormClosing(e); }
+        public void End() { leaving = true; watch.Dispose(); Close(); Dispose(); }
 
-        /// <summary>The button: shows the window, brings it to the front, or puts it away when it is already there to see.</summary>
-        public void Toggle() { if (Visible && WindowState != FormWindowState.Minimized && OnTop()) { Remember(); Away(); } else Front(); }
+        /// <summary>Windows may keep the keyboard from the panel; then nothing says when another window is taken, so it is looked for.</summary>
+        void Watch() { IntPtr f = Native.GetForegroundWindow(); if (f == Handle || f == before || f == IntPtr.Zero) return; string c = Native.Class(f); if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd") { before = f; return; } Back(); }
+        void Take()
+        {
+            before = Native.GetForegroundWindow(); uint me = GetCurrentThreadId(), other = GetWindowThreadProcessId(before, IntPtr.Zero); bool joined = other != 0 && other != me && AttachThreadInput(me, other, true);
+            try { TopMost = true; TopMost = false; Activate(); SetForegroundWindow(Handle); } finally { if (joined) AttachThreadInput(me, other, false); }
+            watch.Start();
+        }
+        /// <summary>The button: shows the panel, brings it out from behind other windows, or puts it away when it is there to see.</summary>
+        public void Toggle() { if (Visible && OnTop()) Away(); else Front(); }
         bool OnTop()
         {
             int seen = 0; foreach (int x in new[] { 1, 2, 3 }) foreach (int y in new[] { 1, 2, 3 })
                 if (Native.GetAncestor(Native.WindowFromPoint(new Native.POINT { X = Left + Width * x / 4, Y = Top + Height * y / 4 }), 2) == Handle) seen++;
             return seen >= 7;
         }
-        public void Front()
-        {
-            if (!Visible) Show(); if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
-            TopMost = true; TopMost = false; Activate(); SetForegroundWindow(Handle); ShowTab();
-        }
-        void Away() { Hide(); mine.Visible = false; Rest(); }
+        protected override bool ShowWithoutActivation => Test;
+        public void Front() { Place(); if (!Visible) Show(); if (!Test) Take(); ShowTab(); app.Badge(); }
+        public void Away() { if (!Visible) return; watch.Stop(); Hide(); mine.Visible = false; Rest(); app.Badge(); }
+        /// <summary>A program fills the screen: Telegram's page rests too.</summary>
+        public void Pause(bool on) { paused = on; if (on) { mine.Visible = false; Rest(); } else if (Visible) ShowTab(); }
         async void Rest() { try { if (mine.CoreWebView2 != null && !mine.Visible) await mine.CoreWebView2.TrySuspendAsync(); } catch (Exception) { } }      // no work while nobody looks
 
         async Task Open()
@@ -248,7 +276,7 @@ namespace VaultWallpaper
         static void Plain(CoreWebView2 w) { w.Settings.IsStatusBarEnabled = false; w.Settings.AreDevToolsEnabled = Program.Debug; w.Settings.IsGeneralAutofillEnabled = w.Settings.IsPasswordAutosaveEnabled = false; }
         async void ShowTab()
         {
-            bool own = app.Config.telegramTab != "bot"; if (!own) { mine.Visible = false; Rest(); return; } if (!Visible) return;
+            bool own = app.Config.telegramTab != "bot"; if (!own) { mine.Visible = false; Rest(); return; } if (!Visible || paused) return;
             try
             {
                 if (mine.CoreWebView2 == null)
@@ -258,9 +286,9 @@ namespace VaultWallpaper
                     w.NavigationStarting += (o, e) => { if (!e.Uri.StartsWith(Web)) { e.Cancel = true; PageView.Outside(e.Uri); } }; w.NewWindowRequested += (o, e) => { e.Handled = true; PageView.Outside(e.Uri); };
                     w.NavigationCompleted += (o, e) => { if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) { Log.Write("Telegram's page did not load: " + e.WebErrorStatus); mine.Visible = false; Post(new { webError = true }); } };
                     w.ProcessFailed += (o, e) => { if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) BeginInvoke((Action)(() => w.Reload())); };
-                    w.Navigate(Web + "a/"); opening = false;
+                    await w.AddScriptToExecuteOnDocumentCreatedAsync(Look); w.Navigate(Web + "a/"); opening = false;
                 }
-                mine.Visible = Visible && app.Config.telegramTab != "bot"; if (mine.Visible) { if (mine.CoreWebView2.IsSuspended) mine.CoreWebView2.Resume(); mine.Focus(); } else Rest();
+                mine.Visible = Visible && !paused && app.Config.telegramTab != "bot"; if (mine.Visible) { if (mine.CoreWebView2.IsSuspended) mine.CoreWebView2.Resume(); if (Native.GetForegroundWindow() == Handle) mine.Focus(); } else Rest();
             }
             catch (Exception e) { opening = false; mine.Visible = false; Log.Write("Telegram's page: " + e.Message); Post(new { webError = true }); }
         }
@@ -269,7 +297,7 @@ namespace VaultWallpaper
         /// <summary>What the bot tab shows, whenever that changed.</summary>
         public void Push()
         {
-            if (!ready || IsDisposed) return; if (chat == null || bot.Chat(chat) == null) chat = bot.Chats.FirstOrDefault()?.id; bool look = Visible && app.Config.telegramTab == "bot" && WindowState != FormWindowState.Minimized && Native.GetForegroundWindow() == Handle;
+            if (!ready || IsDisposed) return; if (chat == null || bot.Chat(chat) == null) chat = bot.Chats.FirstOrDefault()?.id; bool look = Visible && app.Config.telegramTab == "bot" && Native.GetForegroundWindow() == Handle;
             if (look && chat != null && bot.Chat(chat).unread > 0) { bot.Read(chat); return; }      // Read pushes again
             string s = json.Serialize(new
             {
@@ -290,6 +318,7 @@ namespace VaultWallpaper
                 case "tab": app.Config.telegramTab = V("to") == "bot" ? "bot" : "mine"; app.Config.Save(); ShowTab(); break;
                 case "again": if (mine.CoreWebView2 != null) mine.CoreWebView2.Navigate(Web + "a/"); ShowTab(); break;
                 case "key": await bot.Connect(V("key")); Post(new { done = "key" }); break;
+                case "hide": Away(); return;
                 case "forget": bot.Forget(); break;
                 case "open": chat = V("chat"); bot.Read(chat); break;
                 case "dropDraft": bot.DropDraft(V("chat")); break;

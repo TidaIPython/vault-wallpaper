@@ -106,7 +106,7 @@ namespace VaultWallpaper
             menu.Opening += (o, e) => showItem.Checked = Config.showOnDesktop;
             tray = new NotifyIcon { Icon = Icon, Text = "Vault Wallpaper", ContextMenuStrip = menu, Visible = true }; tray.MouseClick += (o, e) => { if (e.Button == MouseButtons.Left) OpenWindow(); };
             mouse = new Mouse(() => Paused ? null : Desktop); mouse.ExplorerRestarted += () => { Log.Write("Explorer started anew"); nextTry = DateTime.UtcNow.AddSeconds(2); CloseDesktop(); };
-            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (o, e) => ui.Post(_ => { if (Desktop?.Alive == true) Desktop.Fit(); }, null);
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (o, e) => ui.Post(_ => { if (Desktop?.Alive == true) Desktop.Fit(); telegram?.Place(); }, null);
             Log.Write("Started, version " + typeof(App).Assembly.GetName().Version.ToString(3)); timer.Tick += (o, e) => Tick(); timer.Start();
             bot.Changed += Badge; bot.Start(); Begin(); if (open || !Config.Ready) OpenWindow();
         }
@@ -145,7 +145,7 @@ namespace VaultWallpaper
             }
             if (Desktop != null && Desktop.Page.Loaded)
             {
-                bool p = Config.pauseFullscreen && Desktop.Covered(); if (p != Paused) { Paused = p; Desktop.Page.Visible = !p; }
+                bool p = Config.pauseFullscreen && Desktop.Covered(); if (p != Paused) { Paused = p; Desktop.Page.Visible = !p; telegram?.Pause(p); }
             }
             if (tick % 2 == 0 && !measuring && (Desktop != null && !Paused || pageWindow != null))
             {
@@ -154,8 +154,8 @@ namespace VaultWallpaper
             }
             if (tick % 5 == 0) Badge(); telegram?.Push(); window?.Push();
         }
-        void Badge() { string s = "window.telegramBadge&&telegramBadge(" + bot.Unread + ")"; if (!Paused) Desktop?.Page.Run(s); pageWindow?.Page.Run(s); }
-        void Asked(string what) { if (what == "telegram") Telegram().Toggle(); }
+        public void Badge() { string s = "window.telegramBadge&&telegramBadge(" + bot.Unread + "," + (telegram?.Visible == true ? "true" : "false") + ")"; if (!Paused) Desktop?.Page.Run(s); pageWindow?.Page.Run(s); }
+        void Asked(string what) { if (what == "telegram") Telegram().Toggle(); else if (what == "telegram away") telegram?.Away(); }
         TelegramWindow Telegram() => telegram ?? (telegram = new TelegramWindow(this, bot));
         public void OpenTelegram() => Telegram().Front();
 
