@@ -39,7 +39,9 @@ RULES = ('The owner wrote this in the message box on the wallpaper. They see onl
          'When a message is an answer to a question, your first sentence says that you have read it. '
          'If you cannot go on without the owner, for an approval or an answer, make the very last line of your final message start with NEEDS YOU: '
          'followed by one short question, under 110 characters, that can be answered in a few words. It rings the bell on the wallpaper, '
-         'and the answer comes back to you in this same chat.')
+         'and the answer comes back to you in this same chat. '
+         'Every picture, clip, document or other file you make goes into the _outputs folder of the vault you work in, in a folder named like your session note, '
+         'never loose in Documents, Downloads, the Desktop or a project folder. Code stays in its project; scratch files go in the temp folder and are removed.')
 GREY, WHITE, BOLD, GOLD, RED, OFF = '\x1b[90m', '\x1b[37m', '\x1b[97m', '\x1b[93m', '\x1b[91m', '\x1b[0m'
 TINT = {'claude': '\x1b[95m', 'codex': '\x1b[92m', 'dots': '\x1b[96m'}
 

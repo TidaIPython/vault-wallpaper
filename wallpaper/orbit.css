@@ -9,11 +9,11 @@
 #orbitBar{display:flex;align-items:center;justify-content:center;gap:clamp(5px,1.1vw,20px);padding:5px 8px;position:relative;pointer-events:auto}
 #orbitBar:before{content:"";position:absolute;left:24px;right:24px;height:1px;background:linear-gradient(90deg,transparent,#acbac449 12%,#acbac449 88%,transparent);z-index:-1}
 #orbit .service{position:relative;border:1px solid #424754;background:#14171ef5;border-radius:50%;display:grid;place-items:center;color:var(--tone);width:40px;height:40px;box-shadow:0 2px 6px #0003;transition:transform .2s,background .25s,border-color .25s,color .25s}
-#orbit .service:hover,#orbit .service.on{border-color:var(--tone);transform:translateY(-4px);background:#242833}
+#orbit .service:is(:hover,.hov),#orbit .service.on{border-color:var(--tone);transform:translateY(-4px);background:#242833}
 #orbit .service svg{width:19px;height:19px}
 #orbit .service .badge{position:absolute;right:-5px;top:-4px;border-radius:12px;background:var(--tone);color:#111520;padding:1px 4px;font-size:10px;font-weight:700;min-width:16px;box-shadow:0 0 0 2px #0b0c0f}
 #orbit .tip{display:none;color:#e6e7f0;position:absolute;bottom:calc(100% + 9px);left:50%;transform:translateX(-50%);background:#191d27;border:1px solid #383f4a;border-radius:7px;font-size:11px;white-space:nowrap;padding:5px 10px;pointer-events:none}
-#orbit .service:hover .tip,#orbit .service:focus-visible .tip{display:block}
+#orbit .service:is(:hover,.hov) .tip,#orbit .service:focus-visible .tip{display:block}
 /* The button lifts when pointed at; this keeps the pointer on it at its lower edge, so the name does not flicker. */
 #orbit .service:before{content:"";position:absolute;inset:-5px -4px -10px;border-radius:50%}
 #orbitBar{z-index:2}
@@ -22,12 +22,12 @@
 #orbit .service.fold{width:25px;height:25px;color:#8e97a5;border-color:#333744}
 #orbit .service.fold svg{width:14px;height:14px}
 #orbit.quiet .service:not(.flash):not(.alert):not(.on){transform:scale(.82);color:#88909e;border-color:#393e49}
-#orbit.quiet:hover .service:not(.flash):not(.alert){transform:none;color:var(--tone)}
+#orbit.quiet:is(:hover,.hov) .service:not(.flash):not(.alert){transform:none;color:var(--tone)}
 #orbitPanel{pointer-events:auto;position:absolute;bottom:96px;width:min(398px,calc(100vw - 32px));left:50%;transform:translateX(-50%);background:linear-gradient(135deg,#171a22fa,#101218fa 75%);border:1px solid #363c49;border-radius:21px;box-shadow:0 10px 44px #0007;overflow:hidden}
 #orbitPanel header{display:flex;align-items:center;gap:11px;padding:15px 16px;border-bottom:1px solid var(--edge)}
 #orbitPanel header strong{font-size:16px;font-weight:500;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #orbitPanel header button{color:#c0c8d4;display:grid;place-items:center;width:27px;height:27px;border-radius:50%}
-#orbitPanel header button:hover{background:#ffffff16}
+#orbitPanel header button:is(:hover,.hov){background:#ffffff16}
 #orbitPanel header svg{width:17px;height:17px;color:var(--ink)}
 #orbitScroll{max-height:min(54vh,478px);overflow:auto;overscroll-behavior:contain;padding:5px 15px 13px;scrollbar-width:thin;scrollbar-color:#414755 transparent}
 #orbit .line{display:flex;align-items:center;text-align:left;gap:11px;padding:10px 6px;border-bottom:1px solid #ffffff0b;width:100%;border-radius:6px}
@@ -36,7 +36,7 @@
 #orbit .line b,#orbit .sat b{font-weight:500}
 #orbit small{display:block;color:var(--muted);font-size:11.5px;line-height:1.5;margin-top:2px;overflow-wrap:anywhere}
 #orbit .line em{font:11px Consolas,monospace;color:var(--ink);white-space:nowrap}
-#orbit button.line:hover,#orbit .sat:hover{background:#ffffff0a}
+#orbit button.line:is(:hover,.hov),#orbit .sat:is(:hover,.hov){background:#ffffff0a}
 #orbit .line svg{width:15px;height:15px;color:var(--ink)}
 #orbit .title{margin:14px 5px 4px;color:#a7afbd;letter-spacing:1.2px;text-transform:uppercase;font-size:10px}
 #orbit .hint{padding:11px 6px;color:#a7afbd;font-size:12px}
@@ -45,7 +45,7 @@
 #orbit .sat b{max-width:100%;line-height:1.35}
 #orbit .sat small{font-size:10.5px;margin:0}
 #orbit .dot{display:grid;place-items:center;width:49px;height:49px;border-radius:50%;border:1px solid color-mix(in srgb,var(--c) 50%,transparent);color:var(--c);background:radial-gradient(circle at 32% 20%,color-mix(in srgb,var(--c) 17%,#151821),#12141b 85%);font:16px "Segoe UI",sans-serif;position:relative;box-shadow:0 0 0 4px #ffffff03;margin:4px 0 5px}
-#orbit .sat:hover .dot{border-color:var(--c)}
+#orbit .sat:is(:hover,.hov) .dot{border-color:var(--c)}
 #orbit .dot img,#orbit .dot video{width:47px;height:47px;border-radius:50%;object-fit:cover}
 body.light #orbit .dot img,body.light #orbit .dot video{filter:invert(1) hue-rotate(180deg)}
 #orbit .sat.media{flex:0 0 31%;min-width:0}
@@ -57,7 +57,7 @@ body.light #orbit .dot img,body.light #orbit .dot video{filter:invert(1) hue-rot
 #orbit .dial strong{font-weight:400;font-size:25px;text-align:center}
 #orbit .dial small{font-size:11px;margin:0}
 #orbit .dial circle{cursor:pointer}
-#orbit .dial circle:hover{stroke:#fff}
+#orbit .dial circle:is(:hover,.hov){stroke:#fff}
 #orbit .mini{width:33px;height:33px;border:1px solid var(--edge);border-radius:50%;display:grid;place-items:center;color:var(--ink);font-size:11px;flex:none}
 #orbit .mini img{width:31px;height:31px;border-radius:50%;object-fit:cover}
 @media(max-width:1100px){#orbitBar{gap:7px}#orbit .service{width:35px;height:35px}#orbit{bottom:13px}}

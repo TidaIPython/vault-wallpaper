@@ -146,6 +146,7 @@ wallpaper/
   vault-lists.ps1    writes the list of all vaults (`Vaults.md`) into each vault, and lets Claude Code open the others
   wheel-helper.ps1   passes the mouse wheel and middle button to the wallpaper (Lively does not),
                      and handles local clicks for chats, vaults, preferences and recent pages
+  collect-outputs.py      moves pictures and clips made elsewhere into _outputs ("collectOutputsFrom" in settings.json)
   chat/limits.py          asks both for their 5-hour and weekly usage every five minutes
   chat/claude-limits.ps1  keeps Claude's 5-hour and weekly usage for the token panel (see "Usage left")
   chat/cmd-host.ps1  the chat window: a plain console running claude or codex, set into the panel

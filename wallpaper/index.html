@@ -16,15 +16,15 @@
   #corner { right: 24px; bottom: 22px; display: flex; align-items: center; gap: 12px; pointer-events: auto; }
   #viewName { color: #565b63; font-size: 11px; }
   #viewBtn { cursor: pointer; font-size: 17px; width: 22px; text-align: center; color: #6f757e; }
-  #viewBtn:hover, #viewMenu div:hover { color: #d5d8dd; }
+  #viewBtn:is(:hover, .hov), #viewMenu div:is(:hover, .hov) { color: #d5d8dd; }
   #viewMenu { position: absolute; right: 40px; bottom: 26px; display: none; background: #101216; border: 1px solid #2a2d34; border-radius: 6px; padding: 4px 0; white-space: nowrap; }
   #viewMenu div { padding: 4px 16px; cursor: pointer; }
   /* Top middle: the vault menu. A small gem; a click lists the vaults, "show all" and + for a new one. */
   #vaultBar { left: 50%; top: 12px; transform: translateX(-50%); pointer-events: auto; text-align: center; font-size: 11px; }
-  #vaultBtn { display: inline-block; width: 22px; height: 22px; cursor: pointer; opacity: .55; } #vaultBtn:hover { opacity: 1; }
+  #vaultBtn { display: inline-block; width: 22px; height: 22px; cursor: pointer; opacity: .55; } #vaultBtn:is(:hover, .hov) { opacity: 1; }
   #vaultName { display: block; color: #4c5159; font-size: 10px; letter-spacing: .5px; text-transform: uppercase; margin-top: 1px; }
   #vaultMenu { display: none; margin-top: 4px; background: #101216; border: 1px solid #2a2d34; border-radius: 6px; padding: 4px 0; white-space: nowrap; text-align: left; color: #8a9099; }
-  #vaultMenu div { padding: 4px 18px; cursor: pointer; } #vaultMenu div:hover { color: #d5d8dd; } #vaultMenu div.on { color: #c3b4f5; }
+  #vaultMenu div { padding: 4px 18px; cursor: pointer; } #vaultMenu div:is(:hover, .hov) { color: #d5d8dd; } #vaultMenu div.on { color: #c3b4f5; }
   #vaultMenu .sep { border-top: 1px solid #1f2227; margin: 4px 0; padding: 0; cursor: default; }
   /* The Handoff panel, under the feed: what Claude Code and Codex have claimed and what they told each other. */
   #hand { margin-top: 20px; font-size: 11.5px; color: #666c75; }
@@ -37,21 +37,21 @@
   #handLines .claude { color: #b9a6f5; } #handLines .codex { color: #6fd3b0; }
   /* one message to all the assistants: a tiny speech bubble under their lines */
   #handSay, #handLines .say { pointer-events: auto; cursor: text; position: relative; z-index: 2; width: 470px; height: 32px; box-sizing: border-box; padding: 0 11px; margin-top: 8px; line-height: 30px; font-size: 13px; color: #565b63; background: #0b0c0f; border: 1px solid #24272c; border-radius: 12px 12px 12px 3px; }
-  #handLines .say { width: 320px; display: inline-block; vertical-align: middle; margin: 3px 0 4px; } #handLines .say:hover { color: #8a9099; border-color: #3a3d45; } #handLines .say.on { border-color: #6f757e; } #handLines .say.on span { visibility: hidden; }
-  #handSay:hover { color: #8a9099; border-color: #3a3d45; } #handSay.on { border-color: #6f757e; } #handSay.on span { visibility: hidden; }
+  #handLines .say { width: 320px; display: inline-block; vertical-align: middle; margin: 3px 0 4px; } #handLines .say:is(:hover, .hov) { color: #8a9099; border-color: #3a3d45; } #handLines .say.on { border-color: #6f757e; } #handLines .say.on span { visibility: hidden; }
+  #handSay:is(:hover, .hov) { color: #8a9099; border-color: #3a3d45; } #handSay.on { border-color: #6f757e; } #handSay.on span { visibility: hidden; }
   .grip { display: none; position: absolute; left: 0; right: 0; top: -17px; height: 14px; cursor: ns-resize; pointer-events: auto; z-index: 3; }
-  .grip:after { content: ""; position: absolute; left: 50%; top: 6px; width: 44px; height: 3px; margin-left: -22px; border-radius: 2px; background: #2e323a; } .grip:hover:after, .grip.on:after { background: #8a9099; width: 90px; margin-left: -45px; }
+  .grip:after { content: ""; position: absolute; left: 50%; top: 6px; width: 44px; height: 3px; margin-left: -22px; border-radius: 2px; background: #2e323a; } .grip:is(:hover, .hov):after, .grip.on:after { background: #8a9099; width: 90px; margin-left: -45px; }
   #hand:not(.min) > .grip, #chat.docked:not(.min) > .grip { display: block; } #chat > .grip { top: -21px; }
   #handLines .m .x { white-space: pre-line; } #handLines .m.asks .x { color: #e8c26a; }
   #handLines b.you { color: #e6e8ec; }
   /* its tabs, and at the right how much of each text is shown */
   #handTabs { pointer-events: auto; margin-bottom: 6px; } #handTabs span { display: inline-block; cursor: pointer; padding: 2px 0; margin-right: 13px; color: #6f757e; font-size: 12px; border-bottom: 1px solid transparent; }
   #handTabs { display: flex; border-bottom: 1px solid #1f2227; padding-bottom: 3px; } #handTabs em { font-style: normal; margin-left: 5px; font-size: 10.5px; } #handTabs em:empty { display: none; }
-  #handTabs .how { margin-left: auto; } #handTabs .how, #handWho { display: flex; } #handTabs .how span { margin: 0 4px 0 6px; font-size: 11px; } #handWho { border-right: 1px solid #24272c; margin-right: 4px; padding-right: 5px; } #handTabs #handWho span { font-size: 12px; opacity: .75; } #handTabs #handWho span.on, #handTabs #handWho span:hover { opacity: 1; }
-  #handTabs span:hover { color: #b9bec6; } #handTabs span.on { color: #c9cdd4; border-bottom-color: #6f757e; cursor: default; } #handTabs span.ask { color: #e8c26a; }
+  #handTabs .how { margin-left: auto; } #handTabs .how, #handWho { display: flex; } #handTabs .how span { margin: 0 4px 0 6px; font-size: 11px; } #handWho { border-right: 1px solid #24272c; margin-right: 4px; padding-right: 5px; } #handTabs #handWho span { font-size: 12px; opacity: .75; } #handTabs #handWho span.on, #handTabs #handWho span:is(:hover, .hov) { opacity: 1; }
+  #handTabs span:is(:hover, .hov) { color: #b9bec6; } #handTabs span.on { color: #c9cdd4; border-bottom-color: #6f757e; cursor: default; } #handTabs span.ask { color: #e8c26a; }
   #handLines .t { color: #6f757e; font-size: 10.5px; margin: 9px 0 3px; } #handLines .t:first-child { margin-top: 0; } #handLines .t.ask { color: #e8c26a; }
   #handLines .s { margin-bottom: 5px; color: #a3a9b2; font-size: 12px; overflow-wrap: anywhere; } #handLines .s b, #handLines .m b { font-weight: 600; margin-right: 6px; }
-  #handLines .s i, #handLines .m i, #handLines .a i { font-style: normal; color: #6f757e; font-size: 10.5px; } #handLines .s i { margin-left: 6px; white-space: nowrap; } #handLines .s i.go { color: #e8c26a; cursor: pointer; margin-left: 10px; } #handLines .s i.go:hover { text-decoration: underline; }
+  #handLines .s i, #handLines .m i, #handLines .a i { font-style: normal; color: #6f757e; font-size: 10.5px; } #handLines .s i { margin-left: 6px; white-space: nowrap; } #handLines .s i.go { color: #e8c26a; cursor: pointer; margin-left: 10px; } #handLines .s i.go:is(:hover, .hov) { text-decoration: underline; }
   #handLines .m .x { display: block; color: #8a9099; font-size: 12.5px; line-height: 1.45; } #handLines .m { margin-bottom: 10px; } #handLines .m.mine .x { color: #c9cdd4; }
   #theme { width: 26px; height: 12px; border: 1px solid #3a3d45; border-radius: 7px; position: relative; cursor: pointer; }
   #theme i { position: absolute; left: 2px; top: 2px; width: 8px; height: 8px; border-radius: 50%; background: #7d838c; transition: left .3s; }
@@ -74,7 +74,7 @@
   #browsers button:focus-visible { outline: 1px solid #b5abed; outline-offset: -2px; }
   #browsers svg { stroke: currentColor; fill: none; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; width: 15px; height: 15px; }
   #browsers #browserToggle { height: 30px; gap: 8px; padding: 0 11px; border: 1px solid #323741; background: #14171df5; border-radius: 9px; font-size: 11px; font-weight: 500; letter-spacing: .3px; transition: border-color .2s, color .2s; }
-  #browsers #browserToggle:hover, #browsers #browserToggle[aria-expanded=true] { color: #f1f3f8; border-color: #555e70; }
+  #browsers #browserToggle:is(:hover, .hov), #browsers #browserToggle[aria-expanded=true] { color: #f1f3f8; border-color: #555e70; }
   #browserToggle .up { width: 11px; margin-left: 3px; color: #868e9e; transition: transform .2s; }
   #browserToggle[aria-expanded=true] .up { transform: rotate(180deg); }
   #browsers .signals { display: flex; gap: 4px; }
@@ -88,7 +88,7 @@
   .browserTools { display: flex; border-bottom: 1px solid #2b303a; background: #14171d; }
   #browsers .browserTools button { flex: 1; gap: 8px; padding: 12px 14px; font-weight: 500; color: #9ba4b3; }
   #browsers .browserTools button[aria-selected=true] { background: var(--wash); box-shadow: inset 0 -2px var(--tint); color: var(--tint); }
-  #browsers .browserTools button:hover { color: #fff; }
+  #browsers .browserTools button:is(:hover, .hov) { color: #fff; }
   .browserTools span { margin-left: auto; font-size: 11px; font-variant-numeric: tabular-nums; }
   .browserMeta, #browserHint { font-size: 10.5px; color: #939dab; padding: 10px 14px; }
   .browserMeta { display: flex; justify-content: space-between; padding-bottom: 6px; }
@@ -96,7 +96,7 @@
   #browserList { margin: 0 6px 6px; overflow-y: auto; max-height: clamp(64px, calc(100vh - 630px), 208px); scrollbar-width: thin; scrollbar-color: #353b46 transparent; }
   #browserList .empty { color: #aeb7c6; padding: 10px 8px 15px; line-height: 1.55; }
   #browsers .browserPage { width: 100%; padding: 8px; gap: 10px; text-align: left; border-radius: 7px; }
-  #browsers .browserPage:hover { background: var(--wash); color: var(--tint); }
+  #browsers .browserPage:is(:hover, .hov) { background: var(--wash); color: var(--tint); }
   .browserPage b { flex: none; width: 28px; height: 28px; line-height: 28px; text-align: center; border-radius: 7px; background: var(--wash); color: var(--tint); font-weight: 600; }
   .browserPage div { flex: 1; min-width: 0; }
   .browserPage strong, .browserPage small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -124,12 +124,12 @@
   .cap { font-size: 10px; letter-spacing: .5px; text-transform: uppercase; color: #565b63; margin-bottom: 4px; padding-right: 30px; }
   .panel { position: relative; display: none; }
   .btn { position: absolute; right: -6px; top: -9px; width: 26px; height: 26px; line-height: 24px; text-align: center; font-size: 15px; color: #6f757e; cursor: pointer; pointer-events: auto; }
-  .btn:hover, .lnk:hover { color: #b9bec6; }
+  .btn:is(:hover, .hov), .lnk:is(:hover, .hov) { color: #b9bec6; }
   .lnk { cursor: pointer; pointer-events: auto; color: #6f757e; }
   .panel.min .body, #outs.min #thumbs { display: none; }   /* #thumbs sets its own display, so it needs naming here */
   /* A folded panel collapses sideways into a thin tab at the right edge, its name running down it; a click opens it. */
   .panel.min { width: 16px; margin-left: auto; cursor: pointer; pointer-events: auto; border-left: 1px solid #1f2227; }
-  .panel.min:hover { border-left-color: #8a5cf5; }
+  .panel.min:is(:hover, .hov) { border-left-color: #8a5cf5; }
   .panel.min .cap { writing-mode: vertical-rl; white-space: nowrap; padding: 20px 0 6px 2px; margin: 0; max-height: 220px; overflow: hidden; }
   .panel.min .cap .lnk { display: none; }
   .panel.min .btn { right: -5px; top: -6px; width: 22px; }
@@ -143,8 +143,8 @@
   /* the chat tools stand in one row, so the Handoff panel above gets the height */
   #chat:not(.docked) .body { display: flex; flex-wrap: wrap; gap: 4px 20px; } #chat.min .body { display: none; }
   #chat .open { display: inline-flex; align-items: baseline; padding: 4px 0 5px; border-bottom: 1px solid #2a2d34; color: #8a9099; font: 12.5px "Cascadia Mono", Consolas, monospace; cursor: pointer; pointer-events: auto; }
-  #chat .open:hover { border-bottom-color: #8a5cf5; color: #d5d8dd; } #chat .open .p { color: #a78bfa; margin-right: 8px; } #chat .open .h { order: 2; color: #8a9099; font: 10px "Segoe UI", system-ui, sans-serif; letter-spacing: .5px; text-transform: uppercase; margin-left: 8px; } #chat .open .h:empty { display: none; }
-  #chat .open.codex:hover { border-bottom-color: #2fb38a; } #chat .open.codex .p { color: #4ec9a4; }   /* the Codex line in ChatGPT's green */
+  #chat .open:is(:hover, .hov) { border-bottom-color: #8a5cf5; color: #d5d8dd; } #chat .open .p { color: #a78bfa; margin-right: 8px; } #chat .open .h { order: 2; color: #8a9099; font: 10px "Segoe UI", system-ui, sans-serif; letter-spacing: .5px; text-transform: uppercase; margin-left: 8px; } #chat .open .h:empty { display: none; }
+  #chat .open.codex:is(:hover, .hov) { border-bottom-color: #2fb38a; } #chat .open.codex .p { color: #4ec9a4; }   /* the Codex line in ChatGPT's green */
   #chat.docked .open { display: none; }
   /* While one tool's window is docked, its heading offers the other: "+ codex" or "+ claude" */
   #chat { position: relative; } #chatAdd { display: none; position: absolute; right: 26px; top: -3px; font: 10.5px "Cascadia Mono", Consolas, monospace; pointer-events: auto; }
@@ -152,12 +152,12 @@
   /* "+ codex" / "+ claude": a small outlined button in the LIVE CHAT heading, there while a window is open */
   #chatAdd span { margin-left: 10px; cursor: pointer; padding: 2px 9px; border: 1px solid currentColor; border-radius: 4px; font-size: 12px; }
   #chatAdd span[data-tool="codex"] { color: #4ec9a4; } #chatAdd span[data-tool="claude"] { color: #a78bfa; }
-  #chatAdd span:hover { color: #eef0f3; background: rgba(78, 201, 164, .14); }
+  #chatAdd span:is(:hover, .hov) { color: #eef0f3; background: rgba(78, 201, 164, .14); }
   #chatAdd span.isopen { display: none !important; }      /* its window is open already */
   /* More assistants (assistants-data.js): Claude ones in rose, Codex ones in blue green, so they are told from the first two */
   #chat .open.more[data-on="claude"] .p, #chatAdd span.more[data-on="claude"], #handLines .more-claude { color: #e39ac4; }
   #chat .open.more[data-on="codex"] .p, #chatAdd span.more[data-on="codex"], #handLines .more-codex { color: #63bfe0; }
-  #chat .open.more:hover { border-bottom-color: currentColor; }
+  #chat .open.more:is(:hover, .hov) { border-bottom-color: currentColor; }
   .asked:not(.waiting) { display: none !important; }      /* a hidden window with an answer from the message box */
   #chat.docked .body { height: 588px; }   /* room for the real window: 560 and its 22 heading, so the row with + codex sits just above it, not behind it */
   #chat.docked:not(.min) #chatHead, #chat.docked:not(.min) #chatBtn { visibility: hidden; }   /* the window has its own heading and fold button */
@@ -168,7 +168,7 @@
   #chatLines.cards { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: 12px; box-sizing: border-box; padding: 8px; margin: 0 -8px; -webkit-mask-image: none; mask-image: none; }
   .card { --c: #a78bfa; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 7px 11px 0; border-radius: 9px; cursor: pointer; background: color-mix(in srgb, var(--c) 6%, #0b0c0f); border: 1px solid color-mix(in srgb, var(--c) 28%, #14161b); transition: border-color .6s; }
   .card:after { content: ""; position: absolute; inset: -1px; border-radius: 9px; pointer-events: none; opacity: .12; transition: opacity .6s; box-shadow: 0 0 10px color-mix(in srgb, var(--c) 75%, transparent), inset 0 0 16px color-mix(in srgb, var(--c) 30%, transparent); }
-  .card.live { border-color: color-mix(in srgb, var(--c) 75%, #14161b); } .card.live:after { animation: cardGlow 2.8s steps(14) infinite; } .card:hover { border-color: var(--c); }
+  .card.live { border-color: color-mix(in srgb, var(--c) 75%, #14161b); } .card.live:after { animation: cardGlow 2.8s steps(14) infinite; } .card:is(:hover, .hov) { border-color: var(--c); }
   @keyframes cardGlow { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
   .card .top { flex: none; display: flex; gap: 8px; align-items: baseline; font-size: 10.5px; color: #6f757e; white-space: nowrap; margin-bottom: 3px; } .card .top b { color: var(--c); font-weight: 600; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; } .card .top i { font-style: normal; margin-left: auto; }
   .card .say1 { flex: 1; min-height: 0; overflow: hidden; color: #8a9099; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; -webkit-mask-image: linear-gradient(to bottom, #000 65%, transparent); mask-image: linear-gradient(to bottom, #000 65%, transparent); } .card.live .say1 { color: #c9cdd4; }
@@ -182,21 +182,21 @@
   #thumbs { display: flex; flex-wrap: wrap; gap: 6px; pointer-events: auto; }
   .th { width: 156px; height: 100px; background: #121418; border: 1px solid #1f2227; border-radius: 3px; overflow: hidden; cursor: pointer; flex: none; }
   .th img, .th video { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .75; pointer-events: none; }
-  .th:hover img, .th:hover video { opacity: 1; }
+  .th:is(:hover, .hov) img, .th:is(:hover, .hov) video { opacity: 1; }
   .th.new { animation: fresh 3s ease-out; }
   @keyframes fresh { 0% { border-color: #8a5cf5; opacity: 0; } 20% { opacity: 1; } 100% { border-color: #1f2227; } }
   #zoomBtns { right: 96px; bottom: 21px; display: flex; pointer-events: auto; }   /* in the corner's row: halfway up the edge it lay on the panels' round buttons */
   #zoomBtns span { width: 26px; height: 26px; line-height: 24px; text-align: center; font-size: 15px; color: #4c5159; cursor: pointer; }
-  #zoomBtns span:hover { color: #b9bec6; }
+  #zoomBtns span:is(:hover, .hov) { color: #b9bec6; }
   #win { position: fixed; display: none; flex-direction: column; width: 560px; max-height: 68vh; background: #101216; border: 1px solid #2a2d34; border-radius: 8px; color: #b4bac3;
          font: 12.5px/1.55 "Segoe UI", system-ui, sans-serif; pointer-events: auto; z-index: 5; }
   #win.media { width: 1300px; max-width: 80vw; max-height: 86vh; }
   #winHead { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 8px; border-bottom: 1px solid #1f2227; color: #dfe2e7; font-size: 13px; cursor: move; flex: none; }
   #winHead .b { width: 28px; height: 28px; line-height: 26px; text-align: center; cursor: pointer; color: #7a808a; font-size: 16px; flex: none; }
-  #winHead .b:hover { color: #d5d8dd; }
+  #winHead .b:is(:hover, .hov) { color: #d5d8dd; }
   #winTitle { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #winOpen { font-size: 11px; color: #7a808a; cursor: pointer; white-space: nowrap; margin-right: 4px; }
-  #winOpen:hover { color: #a78bfa; }
+  #winOpen:is(:hover, .hov) { color: #a78bfa; }
   #winBody { padding: 10px 16px 16px; overflow: auto; user-select: text; overflow-wrap: anywhere; }
   #winBody::-webkit-scrollbar { width: 9px; height: 9px; } #winBody::-webkit-scrollbar-thumb { background: #2a2d34; border-radius: 4px; }
   #winBody h1, #winBody h2, #winBody h3 { color: #e3e6ea; font-weight: 600; margin: 12px 0 4px; } #winBody h1 { font-size: 18px; } #winBody h2 { font-size: 15.5px; } #winBody h3 { font-size: 13.5px; }
@@ -739,8 +739,8 @@
     if (/^#[0-9a-f]{6}$/i.test(a.handColor || "")) { var hs = document.createElement("style"); hs.textContent = "#handLines .hand-" + a.id + " { color: " + a.handColor + "; }"; document.head.appendChild(hs); }   // the colour of its name in the Handoff panel only
     if (cm) {
       var st = document.createElement("style"), at = '[data-tool="' + a.id + '"]';
-      st.textContent = "#chat .open.more" + at + " .p, #handLines .own-" + a.id + " { color: " + cm + "; } #chat .open.more" + at + ":hover { color: " + cl + "; border-bottom-color: " + cm + "; }" +
-        " #chatAdd span.more" + at + " { color: " + cm + "; background: " + cb + "; } #chatAdd span.more" + at + ":hover { color: " + cl + "; border-color: " + cm + "; background: " + cm + "40; }";
+      st.textContent = "#chat .open.more" + at + " .p, #handLines .own-" + a.id + " { color: " + cm + "; } #chat .open.more" + at + ":is(:hover, .hov) { color: " + cl + "; border-bottom-color: " + cm + "; }" +
+        " #chatAdd span.more" + at + " { color: " + cm + "; background: " + cb + "; } #chatAdd span.more" + at + ":is(:hover, .hov) { color: " + cl + "; border-color: " + cm + "; background: " + cm + "40; }";
       document.head.appendChild(st);
     }
     var s = document.createElement("span"), o = document.createElement("div"), h = document.createElement("span"), p = document.createElement("span");
@@ -1474,6 +1474,19 @@
   setInterval(function () { wheelTick++; if (performance.now() - wheelAt < 2000 || wheelTick % 6 === 0) readWheel(); }, 25);
   window.addEventListener("dblclick", function (e) { if (!inUI(e) && !cand) zoomReset(); });
 
+  // Behind the desktop icons Windows tells the page that the mouse has left right after every move, so the browser's own
+  // :hover is gone at once. What is under the last known place of the mouse therefore carries the class "hov", and every
+  // hover style listens to both. Marked again a few times a second, because panels are drawn anew under a still mouse.
+  var hovEls = [], hovX = -1, hovY = -1;
+  function markHover() {
+    var e = hovX < 0 || hovY < 0 ? null : document.elementFromPoint(hovX, hovY), now = [];
+    for (; e && e.classList; e = e.parentElement) now.push(e);
+    hovEls.forEach(function (x) { if (now.indexOf(x) < 0) x.classList.remove("hov"); });
+    now.forEach(function (x) { if (!x.classList.contains("hov")) x.classList.add("hov"); }); hovEls = now;
+  }
+  window.addEventListener("mousemove", function (e) { hovX = e.clientX; hovY = e.clientY; markHover(); }, true);
+  setInterval(markHover, 250);
+
   window.addEventListener("mousemove", function (e) {
     if (winDrag) { $("win").style.left = Math.max(-300, Math.min(W - 80, e.clientX - winDrag[0])) + "px"; $("win").style.top = Math.max(0, Math.min(H - 40, e.clientY - winDrag[1])) + "px"; }
     if (spinning) { pendX += e.clientX - lastMX; pendY += e.clientY - lastMY; }
@@ -2201,7 +2214,7 @@
       // A new message: the list goes back to it, unless the pointer is on the list (somebody is reading further down).
       var newest = handTab + "|" + (items[0] ? +items[0].d + items[0].n + norm(items[0].x) : "");
       if (!wasUp || newest.indexOf(handNewest.split("|")[0] + "|") !== 0) handStick = true;
-      if (newest !== handNewest) { if (!lines.matches(":hover") || items[0] && items[0].n === "You") handStick = true; handNewest = newest; }
+      if (newest !== handNewest) { if (!lines.matches(":is(:hover, .hov)") || items[0] && items[0].n === "You") handStick = true; handNewest = newest; }
       items.slice().reverse().forEach(function (m) {
         var d = add(lines, "div", "m mine" + (m.k === "ask" ? " asks" : "")); add(d, "b", m.n === "You" ? "you" : who(m.n), m.n);
         add(d, "i", "", [m.n === "You" && !T ? "to " + (/^all$/i.test(m.to) ? "everyone" : m.to) : m.n === "You" && /^all$/i.test(m.to) ? "to everyone" : m.k === "ask" ? "asks you" : "", when(m.d), m.lead ? "a task here goes to " + m.lead : "", readText(m.r, T), m === said ? state : ""].filter(Boolean).join(" \u00B7 ")); add(d, "span", "x", cut(m.x, 500));

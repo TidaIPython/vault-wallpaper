@@ -31,6 +31,7 @@ Everything you open is paid for again on every later turn of the thread. Search 
 - Plain markdown only: `[[wikilinks]]` and the frontmatter the templates show. No plugin syntax.
 - New notes start from `Templates/`. File names are plain titles in the owner's words, safe on Windows.
 - Do not reorganize folders or rename notes unless asked.
+- Every picture, clip, document or other file made for the owner goes into `_outputs/`, in a folder named like the session note, never loose in Documents, Downloads, the Desktop or a project folder. Code stays in its project; scratch files go in the temp folder and are removed.
 
 ## Two assistants in this vault
 

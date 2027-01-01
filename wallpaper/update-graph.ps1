@@ -16,6 +16,11 @@ $lc = Join-Path $env:LOCALAPPDATA 'VaultWallpaper\limits-asked.txt'
 if (-not (Test-Path -LiteralPath $lc) -or ((Get-Date) - (Get-Item -LiteralPath $lc).LastWriteTime).TotalSeconds -gt 285) {
     try { [void][System.IO.Directory]::CreateDirectory((Split-Path -Parent $lc)); [System.IO.File]::WriteAllText($lc, ''); Start-Process python -WindowStyle Hidden -ArgumentList ('-B "' + (Join-Path $here 'chat\limits.py') + '"') } catch { }
 }
+# Pictures and clips made outside the vault go into its _outputs folder, for the folders named in settings.json (collect-outputs.py).
+$cc = Join-Path $env:LOCALAPPDATA 'VaultWallpaper\outputs-collected.txt'
+if (-not (Test-Path -LiteralPath $cc) -or ((Get-Date) - (Get-Item -LiteralPath $cc).LastWriteTime).TotalSeconds -gt 585) {
+    try { [System.IO.File]::WriteAllText($cc, ''); Start-Process python -WindowStyle Hidden -ArgumentList ('-B "' + (Join-Path $here 'collect-outputs.py') + '"') } catch { }
+}
 # A new line in Handoff/Messages.md that names another assistant wakes that one, a few times a day (chat\ask.py --wake).
 $mf = Join-Path $vault 'Handoff\Messages.md'; $wf = Join-Path $env:LOCALAPPDATA 'VaultWallpaper\ask\wake.json'
 if ((Test-Path -LiteralPath $mf) -and -not (Test-Path -LiteralPath (Join-Path $here 'wake-off.txt')) -and (-not (Test-Path -LiteralPath $wf) -or (Get-Item -LiteralPath $mf).LastWriteTime -gt (Get-Item -LiteralPath $wf).LastWriteTime)) {
