@@ -11,6 +11,11 @@ if ((Test-Path -LiteralPath $gf) -and ((Get-Date) - (Get-Item -LiteralPath $gf).
     $gt = ''; try { $gt = [System.IO.File]::ReadAllText($gf) } catch { }
     if ($gt.Contains('"on":true')) { exit 0 }
 }
+# A new line in Handoff/Messages.md that names another assistant wakes that one, a few times a day (chat\ask.py --wake).
+$mf = Join-Path $vault 'Handoff\Messages.md'; $wf = Join-Path $env:LOCALAPPDATA 'VaultWallpaper\ask\wake.json'
+if ((Test-Path -LiteralPath $mf) -and -not (Test-Path -LiteralPath (Join-Path $here 'wake-off.txt')) -and (-not (Test-Path -LiteralPath $wf) -or (Get-Item -LiteralPath $mf).LastWriteTime -gt (Get-Item -LiteralPath $wf).LastWriteTime)) {
+    try { Start-Process python -WindowStyle Hidden -ArgumentList ('"' + (Join-Path $here 'chat\ask.py') + '" --wake') } catch { }
+}
 # The vault's name, from settings.json beside this script when there is one, otherwise the folder's name.
 $settings = $null
 $settingsFile = Join-Path $here 'settings.json'

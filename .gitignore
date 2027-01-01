@@ -8,6 +8,7 @@ wallpaper/wallpaper-sessions.txt
 wallpaper/wheel-off.txt
 wallpaper/game-off.txt
 wallpaper/games.txt
+wallpaper/wake-off.txt
 wallpaper/outputs-cache/
 wallpaper/backup-*/
 Thumbs.db
@@ -18,3 +19,4 @@ wallpaper/sync-off.txt
 app/bin/
 app/obj/
 app/dist/
+__pycache__/

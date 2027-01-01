@@ -74,6 +74,8 @@ A chat started in another folder also shows, if it names the vault, or if its fo
 
 The `Systems/` notes carry a **Scripts** table. List your project's files there and work on a file lights the note it belongs to.
 
+**Assistants can wake each other.** A new line in `Handoff/Messages.md` from one assistant that names another (`Codex to Claude: ...`) wakes that one: at most 5 times a day each, not when 80% of its 5-hour or weekly limit is used, and not while a game is open. It uses your plan, so an empty file `_wallpaper\wake-off.txt` turns it off. Such a message is marked as not yours and never counts as your approval.
+
 ## Browser tabs
 
 Click **Browsers** above the token rings to switch between **Claude** and **Codex**. The dots brighten for a minute after a web tool is used. A tab lists up to eight recent destinations from the local vault chats in the feed, across vaults. Scroll to see older entries. Click outside or press Escape to close.

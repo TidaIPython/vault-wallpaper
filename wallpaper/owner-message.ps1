@@ -8,7 +8,8 @@
 # also what no @ means. Each of these three then gets it as a chat in a command window of its own (chat\ask.py, opened by
 # chat\cmd-host.ps1), in the vault the wallpaper shows. "@claude /new ..." starts that chat afresh, "@claude /stop" ends its
 # work. An assistant that works online is not on this PC: for it the line in the note is all this PC can do. Only what is typed here opens a
-# chat, never a line in a note, because every assistant can write there. A message to one of them goes to this vault's note only.
+# chat as the owner, never a line in a note, because every assistant can write there (a line can only wake, with limits and
+# marked as not the owner's: ask.py --wake). A message to one of them goes to this vault's note only.
 # An answer to a question goes to the chat of the assistant that signed it, whichever of its chats wrote the line; ask.py sorts out the rest. An assistant that works online finds the line in the note.
 # The tab picked in the Handoff panel (handTab in page-data.js) says who gets it: an assistant's own tab
 # sends to that one, every other tab to everybody. A message to everybody names one lead, who does any work it asks for, so
