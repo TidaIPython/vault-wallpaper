@@ -128,7 +128,7 @@ namespace VaultWallpaper
             int buttons = BitConverter.ToUInt16(raw, 8 + 2 * IntPtr.Size + 4); long now = Stopwatch.GetTimestamp();
             if ((buttons & 0xF) == 0 && now - lastMove < Stopwatch.Frequency / 125) return;      // a fast mouse reports a thousand times a second
             lastMove = now; GetCursorPos(out POINT p); IntPtr t = Surface(d); if (t == IntPtr.Zero) return;
-            bool over = OverDesktop(p); if (!over && held == 0) { if (away) return; away = true; PostMessage(t, 0x0200, IntPtr.Zero, (IntPtr)unchecked((int)0xFFFFFFFF)); return; } away = false;      // over another window: told once, outside the page, so nothing stays lit
+            bool over = OverDesktop(p); if (!over && held == 0) { if (away) return; away = true; d.Page.Run("window.mouseAway&&mouseAway()"); return; } away = false;      // over another window: the page is told once, so nothing stays lit
             POINT q = p; ScreenToClient(t, ref q); IntPtr at = (IntPtr)((q.Y << 16) | (q.X & 0xFFFF));
             PostMessage(t, 0x0200, (IntPtr)held, at);
             if ((buttons & 1) != 0 && over) { if (!clicked) { clicked = true; Log.Write("The first click reached the wallpaper"); } held |= 1; PostMessage(t, 0x0201, (IntPtr)held, at); }

@@ -1486,6 +1486,7 @@
   }
   window.addEventListener("mousemove", function (e) { hovX = e.clientX; hovY = e.clientY; markHover(); }, true);
   setInterval(markHover, 250);
+  window.mouseAway = function () { hovX = hovY = mouseX = -1; markHover(); };      // the app calls this when the mouse goes over another window
 
   window.addEventListener("mousemove", function (e) {
     if (winDrag) { $("win").style.left = Math.max(-300, Math.min(W - 80, e.clientX - winDrag[0])) + "px"; $("win").style.top = Math.max(0, Math.min(H - 40, e.clientY - winDrag[1])) + "px"; }
