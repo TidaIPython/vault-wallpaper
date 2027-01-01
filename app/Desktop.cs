@@ -17,6 +17,7 @@ namespace VaultWallpaper
         /// <summary>One browser for everything the app shows, with a profile that stays.</summary>
         public static Task<CoreWebView2Environment> Env() => env ?? (env = CoreWebView2Environment.CreateAsync(null, Path.Combine(Config.Dir, "browser"),
             new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required --disable-features=CalculateNativeWinOcclusion")));
+        public static void Lost() => env = null;      // the next one to ask starts a new browser
         public bool Loaded { get; private set; }
         public event Action Broken;
         /// <summary>A button of the page that the app has to do: only the word, and only from the page itself.</summary>

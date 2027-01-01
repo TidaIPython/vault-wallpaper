@@ -91,14 +91,15 @@ namespace VaultWallpaper
         public readonly Config Config = Config.Load(); public readonly Engine Engine = new Engine();
         public Desktop Desktop { get; private set; }
         public bool Paused { get; private set; }
-        readonly NotifyIcon tray; readonly Mouse mouse; readonly SystemInfo info = new SystemInfo(); readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 1000 };
+        readonly SynchronizationContext ui; readonly NotifyIcon tray; readonly Mouse mouse; readonly SystemInfo info = new SystemInfo(); readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 1000 };
         readonly ToolStripMenuItem showItem; ControlWindow window; PageWindow pageWindow; TelegramWindow telegram; readonly TelegramBot bot = new TelegramBot(); int tick, tries; bool making, measuring; DateTime nextTry;
         public static Icon Icon { get; } = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
 
         public App(bool open)
         {
             if (SynchronizationContext.Current == null) SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-            var ui = SynchronizationContext.Current; Program.Listen("Show", OpenWindow, ui); Program.Listen("Quit", Quit, ui); Program.Listen("Telegram", OpenTelegram, ui);
+            ui = SynchronizationContext.Current;      // not the tray's menu: that has no window before it was opened once
+            Program.Listen("Show", OpenWindow, ui); Program.Listen("Quit", Quit, ui); Program.Listen("Telegram", OpenTelegram, ui);
             var menu = new ContextMenuStrip(); menu.Items.Add("Open Vault Wallpaper", null, (o, e) => OpenWindow()).Font = new Font(menu.Font, FontStyle.Bold);
             menu.Items.Add("Open in a window", null, (o, e) => OpenPage()); menu.Items.Add("Telegram", null, (o, e) => OpenTelegram()); menu.Items.Add(new ToolStripSeparator());
             showItem = new ToolStripMenuItem("Show on the desktop", null, (o, e) => SetShown(!Config.showOnDesktop)); menu.Items.Add(showItem);
@@ -124,7 +125,7 @@ namespace VaultWallpaper
             try
             {
                 d.Show(); if (!d.Attach()) throw new Exception("Windows gave the wallpaper no place behind the icons.");
-                d.Page.Broken += () => tray.ContextMenuStrip.BeginInvoke((Action)CloseDesktop); d.Page.Asked += Asked; Desktop = d; await d.Page.Open(Config.Page); tries = 0; Lively.PutAway(Config); Log.Write("The wallpaper is on the desktop");
+                d.Page.Broken += () => ui.Post(_ => CloseDesktop(), null); d.Page.Asked += Asked; Desktop = d; await d.Page.Open(Config.Page); tries = 0; Lively.PutAway(Config); Log.Write("The wallpaper is on the desktop");
             }
             catch (Exception e)
             {
@@ -149,14 +150,15 @@ namespace VaultWallpaper
             }
             if (tick % 2 == 0 && !measuring && (Desktop != null && !Paused || pageWindow != null))
             {
-                measuring = true; var ui = SynchronizationContext.Current;
+                measuring = true;
                 Task.Run(() => { string s = null; try { s = info.Script(); } catch { } ui.Post(_ => { measuring = false; if (s == null) return; if (!Paused) Desktop?.Page.Run(s); pageWindow?.Page.Run(s); }, null); });
             }
             if (tick % 5 == 0) Badge(); telegram?.Push(); window?.Push();
         }
         public void Badge() { string s = "window.telegramBadge&&telegramBadge(" + bot.Unread + "," + (telegram?.Visible == true ? "true" : "false") + ")"; if (!Paused) Desktop?.Page.Run(s); pageWindow?.Page.Run(s); }
         void Asked(string what) { if (what == "telegram") Telegram().Toggle(); else if (what == "telegram away") telegram?.Away(); }
-        TelegramWindow Telegram() => telegram ?? (telegram = new TelegramWindow(this, bot));
+        TelegramWindow Telegram() => telegram ?? (telegram = NewTelegram());
+        TelegramWindow NewTelegram() { var t = new TelegramWindow(this, bot); t.Broken += () => ui.Post(_ => { if (telegram == t) telegram = null; try { t.End(); } catch (Exception e) { Log.Write("Telegram panel: " + e.Message); } Badge(); }, null); return t; }
         public void OpenTelegram() => Telegram().Front();
 
         public void SetShown(bool on) { Config.showOnDesktop = on; Config.Save(); if (on) { nextTry = DateTime.MinValue; _ = MakeDesktop(); } else CloseDesktop(); window?.Push(); }

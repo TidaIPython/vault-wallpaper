@@ -29,14 +29,14 @@ main{flex:1;min-height:0;display:flex}p{margin:0 0 12px;color:var(--dim)}
 </style></head><body>
 <nav id="tabs"><button id="tMine">My Telegram</button><button id="tBot">Bot<span class="n" id="n" hidden></span></button><span id="state"></span><button id="hide" aria-label="Close" title="Close">✕</button></nav>
 <main id="mineView"><div class="mid" id="mineText"><p>Opening Telegram…</p></div><div class="mid" id="mineErr" hidden><h2>Telegram did not open</h2><p>Look at your internet connection, then try again.</p><button class="main" id="again">Try again</button></div></main>
-<main id="setup" hidden><div class="mid"><h2>Connect your bot</h2><p>A bot is an extra Telegram account that reads and answers a chat from here. What you send from this tab comes from the bot, not from you.</p>
-<ol><li>Open <button id="father">BotFather</button> in Telegram and send <code>/newbot</code>. It asks for a name, then gives you a key.<small>If a bot already runs your chat, make a second one. Two programs cannot read the same bot.</small></li>
-<li>Send BotFather <code>/setprivacy</code>, choose the bot, then <code>Disable</code>.<small>Without this the bot sees only commands and replies to itself.</small></li>
-<li>Add the bot to your group, after step 2.<small>It sees what is written from then on.</small></li>
-<li>Paste the key here.<small>It is stored encrypted on this PC. Never send it to anybody: who has it controls the bot.</small></li></ol>
+<main id="setup" hidden><div class="mid"><h2>Connect your bot</h2><p>A bot is a second Telegram account, run from here. What you send from this tab comes from the bot, not from you.</p>
+<ol><li><button id="father">Open BotFather</button> and press Start.<small>BotFather is Telegram's own account for making bots. The real one is @BotFather, with a blue check.</small></li>
+<li>Send it <code>/newbot</code>. It asks for a name, then for a username that ends in "bot".<small>It answers with a long key, like 123456789:AAE… Copy it, come back to this tab and paste it below.</small></li>
+<li>Send it <code>/setprivacy</code>, pick your bot, then <code>Disable</code>.<small>Now the bot can read all messages in a group, not only commands.</small></li>
+<li>Add the bot to your group, the way you add a person, by its username.<small>It sees what is written from then on. The key controls the bot: paste it only here.</small></li></ol>
 <form id="keyForm"><input id="key" type="password" autocomplete="off" spellcheck="false" aria-label="Bot key" placeholder="Bot key from BotFather"><button class="main" id="connect">Connect</button></form><div id="setErr" role="alert"></div></div></main>
 <main id="bot" hidden><div id="list"><div id="chats"></div><div id="about"><div id="who"></div><button id="forget">Remove bot</button></div></div>
-<div id="talk"><div id="warn" hidden></div><div class="mid" id="none"><h2>No messages yet</h2><p>Add the bot to your group. New messages show up here by themselves.</p></div>
+<div id="talk"><div id="warn" hidden></div><div class="mid" id="none"><h2>No messages yet</h2><p>Add <b id="noneBot"></b> to your group, the way you add a person, then write something there. It shows up here by itself.</p></div>
 <div id="title"></div><div id="msgs"></div><div id="err" role="alert" hidden></div>
 <div id="draft" hidden><div><b>Draft from your assistant, not sent</b><span id="draftText"></span></div><button id="use">Use</button><button id="drop">Discard</button></div>
 <form id="reply"><textarea id="text" maxlength="4096" aria-label="Message"></textarea><button class="main" id="send">Send</button></form></div></main>

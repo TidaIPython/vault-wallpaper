@@ -45,6 +45,10 @@ namespace VaultWallpaper
         public BotChat Chat(string id) => store.chats.FirstOrDefault(c => c.id == id);
         public int Unread => store.chats.Sum(c => c.unread);
         public event Action Changed;
+        /// <summary>A chat got another number: the old one, then the new one.</summary>
+        public event Action<string, string> Moved;
+        /// <summary>Trouble in a window never ends the reading.</summary>
+        void Tell() { try { Changed?.Invoke(); } catch (Exception e) { Log.Write("Telegram: the panel could not be refreshed (" + e.GetType().Name + ")"); } }
 
         class Refused : Exception { public int Code, Wait; public Refused(int code, string what, int wait) : base(what) { Code = code; Wait = wait; } }
 
@@ -65,22 +69,22 @@ namespace VaultWallpaper
             catch (Refused e) when (e.Code == 401 || e.Code == 404) { throw new Exception("Telegram does not know this key. Copy it from BotFather again."); }
             catch (Exception e) when (!(e is Refused)) { throw new Exception("Telegram could not be reached. Try again in a moment."); }
             Stop(); string before = token?.Split(':')[0]; Directory.CreateDirectory(Dir); File.WriteAllBytes(KeyFile, ProtectedData.Protect(Encoding.UTF8.GetBytes(key), Salt, DataProtectionScope.CurrentUser));
-            if (before != key.Split(':')[0]) store.next = 0; token = key; Log.Write("Telegram: a bot was connected"); Listen(); Changed?.Invoke();
+            if (before != key.Split(':')[0]) store.next = 0; token = key; Log.Write("Telegram: a bot was connected"); Listen(); Tell();
         }
         /// <summary>Forgets the key and the messages kept on this PC. The bot itself stays in Telegram.</summary>
         public void Forget()
         {
             Stop(); token = null; store = new BotStore(); drafts.Clear(); Name = User = Status = ""; Ok = false;
-            foreach (string f in new[] { KeyFile, StoreFile, DraftFile }) if (File.Exists(f)) File.Delete(f); Log.Write("Telegram: the bot was removed from this PC"); Changed?.Invoke();
+            foreach (string f in new[] { KeyFile, StoreFile, DraftFile }) if (File.Exists(f)) File.Delete(f); Log.Write("Telegram: the bot was removed from this PC"); Tell();
         }
         public async Task Send(string chat, string text)
         {
             text = (text ?? "").Trim(); var c = Chat(chat); if (token == null || c == null || text == "") return; if (text.Length > 4096) throw new Exception("Telegram takes at most 4,096 characters in one message.");
-            try { var m = await Call(token, "sendMessage", new Dictionary<string, object> { ["chat_id"] = chat, ["text"] = text }, CancellationToken.None, 20); Add(m as Dictionary<string, object>, false, true); Save(); Changed?.Invoke(); }
+            try { var m = await Call(token, "sendMessage", new Dictionary<string, object> { ["chat_id"] = chat, ["text"] = text }, CancellationToken.None, 20); Add(m as Dictionary<string, object>, false, true); Save(); Tell(); }
             catch (Refused e) { throw new Exception(e.Code == 403 ? "Not sent: the bot may not write in this chat." : e.Code == 429 ? "Not sent: too many messages. Wait " + e.Wait + " seconds." : "Not sent: " + e.Message); }
-            catch (Exception) { throw new Exception("Telegram did not answer, so it is not certain that this was sent. Look in the chat before you send it again."); }
+            catch (Exception) { throw new Exception("Telegram did not answer, so it is not certain that this was sent. Look in Telegram itself before you send it again: this tab cannot show it."); }
         }
-        public void Read(string chat) { var c = Chat(chat); if (c == null || c.unread == 0) return; c.unread = 0; Save(); Changed?.Invoke(); }
+        public void Read(string chat) { var c = Chat(chat); if (c == null || c.unread == 0) return; c.unread = 0; Save(); Tell(); }
 
         // ---- drafts: an assistant may write {"chat id": "text"} into drafts.json. They are only shown; the owner takes, changes and sends them.
         public string Draft(string chat)
@@ -130,7 +134,7 @@ namespace VaultWallpaper
                         any = true; try { Take(u); } catch (Exception e) { Log.Write("Telegram: a message could not be read (" + e.GetType().Name + ")"); }
                         store.next = Math.Max(store.next, Convert.ToInt64(u["update_id"]) + 1);
                     }
-                    fails = 0; Say(true, "Connected"); if (any) { Save(); Changed?.Invoke(); }
+                    fails = 0; Say(true, "Connected"); if (any) { Save(); Tell(); }
                 }
                 catch (Exception e)
                 {
@@ -143,7 +147,7 @@ namespace VaultWallpaper
                 if (wait > 0) try { await Task.Delay(wait * 1000, mine.Token); } catch (OperationCanceledException) { return; }
             }
         }
-        void Say(bool ok, string what) { if (Ok == ok && Status == what) return; Ok = ok; Status = what; Log.Write("Telegram: " + what); Changed?.Invoke(); }
+        void Say(bool ok, string what) { if (Ok == ok && Status == what) return; Ok = ok; Status = what; Log.Write("Telegram: " + what); Tell(); }
 
         static string S(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out object v) ? v as string : null;
         static Dictionary<string, object> D(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out object v) ? v as Dictionary<string, object> : null;
@@ -170,7 +174,11 @@ namespace VaultWallpaper
             var c = Room(D(m, "chat")); if (c == null) return; long id = Convert.ToInt64(m["message_id"]);
             if (m.TryGetValue("migrate_to_chat_id", out object to))      // a group that grew gets a new number: its messages go along
             {
-                string now = Convert.ToInt64(to).ToString(); var other = Chat(now); if (other != null) { other.messages.InsertRange(0, c.messages); other.unread += c.unread; store.chats.Remove(c); } else c.id = now; return;
+                string was = c.id, now = Convert.ToInt64(to).ToString(); if (was == now) return; var other = Chat(now);
+                foreach (var x in c.messages) if (x.id > 0) x.id -= 1000000000000;      // the new chat counts from 1 again, so the old numbers must never match
+                if (other != null) { other.messages.InsertRange(0, c.messages); other.unread += c.unread; store.chats.Remove(c); } else c.id = now;
+                string draft = Draft(was); if (draft != "") { DropDraft(was); drafts[now] = draft; Write(DraftFile, json.Serialize(drafts)); draftTime = File.GetLastWriteTimeUtc(DraftFile); }
+                try { Moved?.Invoke(was, now); } catch (Exception e) { Log.Write("Telegram: the panel could not follow a chat (" + e.GetType().Name + ")"); } return;
             }
             string text = S(m, "text") ?? S(m, "caption") ?? "", kind = Kinds.FirstOrDefault(m.ContainsKey);
             if (kind != null) text = ("[" + kind.Replace('_', ' ') + "] " + (kind == "sticker" ? S(D(m, "sticker"), "emoji") : kind == "poll" ? S(D(m, "poll"), "question") : text)).Trim();
@@ -207,14 +215,14 @@ namespace VaultWallpaper
         readonly App app; readonly TelegramBot bot; readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         readonly WebView2 shell = new WebView2 { DefaultBackgroundColor = Dark }, mine = new WebView2 { Visible = false, DefaultBackgroundColor = Dark };
         readonly System.Windows.Forms.Timer watch = new System.Windows.Forms.Timer { Interval = 300 }; IntPtr before;
-        string chat, last = ""; bool ready, leaving, opening, placing, paused;
+        string chat, last = "", start = ""; bool ready, leaving, opening, placing, paused;
         public TelegramWindow(App app, TelegramBot bot)
         {
             this.app = app; this.bot = bot; Text = "Telegram"; Icon = App.Icon; BackColor = Dark; AutoScaleMode = AutoScaleMode.None; StartPosition = FormStartPosition.Manual; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false;
             Controls.Add(mine); Controls.Add(shell); mine.BringToFront(); int round = 2, edge = 0x00493C36; DwmSetWindowAttribute(Handle, 33, ref round, 4); DwmSetWindowAttribute(Handle, 34, ref edge, 4); Place();
             Load += async (o, e) => { try { await Open(); } catch (Exception x) { Log.Write("Telegram panel: " + x.Message); MessageBox.Show("This needs the Microsoft Edge WebView2 Runtime.\n\n" + x.Message, "Telegram"); } };
             Resize += (o, e) => Fit(); ResizeEnd += (o, e) => { float k = Native.Scale(Handle); app.Config.telegramWindow = (int)(Width / k) + "," + (int)(Height / k); app.Config.Save(); Place(); };
-            Deactivate += (o, e) => Back(); watch.Tick += (o, e) => Watch(); bot.Changed += Push;
+            Deactivate += (o, e) => Back(); bot.Moved += Follow; watch.Tick += (o, e) => Watch(); bot.Changed += Push;
         }
         protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x80; return p; } }      // not in Alt+Tab
         /// <summary>In the middle, right above the buttons. A drag on the edge changes only the size.</summary>
@@ -225,6 +233,11 @@ namespace VaultWallpaper
             int w = Math.Max((int)(420 * k), Math.Min((int)(p[0] * k), s.Width - (int)(40 * k))), h = Math.Max((int)(360 * k), Math.Min((int)(p[1] * k), s.Height - (int)(130 * k)));
             Bounds = new Rectangle(s.Left + (s.Width - w) / 2, s.Bottom - h - (int)(84 * k), w, h); placing = false; Fit();
         }
+        void Follow(string was, string now) { if (chat == was) chat = now; Post(new { moved = was, to = now }); }
+        /// <summary>The browser behind it ended: this panel is of no use any more, the next press makes a new one.</summary>
+        public event Action Broken;
+        bool dead;
+        void Died() { if (dead) return; dead = true; ready = false; Log.Write("Telegram panel: the browser part stopped"); PageView.Lost(); Broken?.Invoke(); }
         int Rim => (int)(4 * Native.Scale(Handle));
         void Fit()
         {
@@ -239,7 +252,7 @@ namespace VaultWallpaper
         }
         /// <summary>Behind the other windows again, as part of the wallpaper.</summary>
         void Back() { watch.Stop(); if (Visible && !leaving) Native.SetWindowPos(Handle, (IntPtr)1, 0, 0, 0, 0, 0x0013); }
-        protected override void OnFormClosing(FormClosingEventArgs e) { if (!leaving && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Away(); } else bot.Changed -= Push; base.OnFormClosing(e); }
+        protected override void OnFormClosing(FormClosingEventArgs e) { if (!leaving && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Away(); } else { bot.Changed -= Push; bot.Moved -= Follow; } base.OnFormClosing(e); }
         public void End() { leaving = true; watch.Dispose(); Close(); Dispose(); }
 
         /// <summary>Windows may keep the keyboard from the panel; then nothing says when another window is taken, so it is looked for.</summary>
@@ -271,6 +284,7 @@ namespace VaultWallpaper
             w.SetVirtualHostNameToFolderMapping("app.vault", Path.Combine(Installer.Here, "ui"), CoreWebView2HostResourceAccessKind.Deny);
             w.NavigationStarting += (o, e) => { if (!e.Uri.StartsWith(Ui)) { e.Cancel = true; PageView.Outside(e.Uri); } }; w.NewWindowRequested += (o, e) => { e.Handled = true; PageView.Outside(e.Uri); };
             w.WebMessageReceived += async (o, e) => { if (!e.Source.StartsWith(Ui)) return; try { await Do(json.Deserialize<Dictionary<string, string>>(e.WebMessageAsJson)); } catch (Exception x) { Post(new { error = x.Message }); } };
+            w.ProcessFailed += (o, e) => { if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Died(); else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) { ready = false; BeginInvoke((Action)(() => w.Reload())); } };
             w.Navigate(Ui + "telegram.html");
         }
         static void Plain(CoreWebView2 w) { w.Settings.IsStatusBarEnabled = false; w.Settings.AreDevToolsEnabled = Program.Debug; w.Settings.IsGeneralAutofillEnabled = w.Settings.IsPasswordAutosaveEnabled = false; }
@@ -285,8 +299,8 @@ namespace VaultWallpaper
                     await mine.EnsureCoreWebView2Async(env, opt); var w = mine.CoreWebView2; Plain(w); w.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Dark;
                     w.NavigationStarting += (o, e) => { if (!e.Uri.StartsWith(Web)) { e.Cancel = true; PageView.Outside(e.Uri); } }; w.NewWindowRequested += (o, e) => { e.Handled = true; PageView.Outside(e.Uri); };
                     w.NavigationCompleted += (o, e) => { if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) { Log.Write("Telegram's page did not load: " + e.WebErrorStatus); mine.Visible = false; Post(new { webError = true }); } };
-                    w.ProcessFailed += (o, e) => { if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) BeginInvoke((Action)(() => w.Reload())); };
-                    await w.AddScriptToExecuteOnDocumentCreatedAsync(Look); w.Navigate(Web + "a/"); opening = false;
+                    w.ProcessFailed += (o, e) => { if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Died(); else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) BeginInvoke((Action)(() => w.Reload())); };
+                    await w.AddScriptToExecuteOnDocumentCreatedAsync(Look); w.Navigate(Web + "a/" + start); start = ""; opening = false;
                 }
                 mine.Visible = Visible && !paused && app.Config.telegramTab != "bot"; if (mine.Visible) { if (mine.CoreWebView2.IsSuspended) mine.CoreWebView2.Resume(); if (Native.GetForegroundWindow() == Handle) mine.Focus(); } else Rest();
             }
@@ -322,7 +336,9 @@ namespace VaultWallpaper
                 case "forget": bot.Forget(); break;
                 case "open": chat = V("chat"); bot.Read(chat); break;
                 case "dropDraft": bot.DropDraft(V("chat")); break;
-                case "botfather": PageView.Outside("https://t.me/BotFather"); break;
+                case "botfather":      // in the owner's own tab, where they are signed in
+                    app.Config.telegramTab = "mine"; app.Config.Save(); start = "#?tgaddr=" + Uri.EscapeDataString("tg://resolve?domain=BotFather");
+                    if (mine.CoreWebView2 != null) mine.CoreWebView2.Navigate(Web + "a/?b=" + DateTime.Now.Ticks + start); ShowTab(); break;
                 case "send": try { await bot.Send(V("chat"), V("text")); Post(new { sent = V("chat") }); } catch (Exception e) { Post(new { error = e.Message, notSent = true }); } break;
             }
             Push();
