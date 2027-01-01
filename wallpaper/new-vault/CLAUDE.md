@@ -49,6 +49,10 @@ A line `Owner to All: ...` in [[Messages]] was typed by the owner in the box on 
 
 `Handoff/Usage.md` in the main vault (the one with the wallpaper) says who is out; on the PC `usage.cmd` beside the wallpaper shows and sets it. Read it before you wait for another assistant or give it work. Never hold work for one that is out, or silent for 30 minutes: take over its part or park it, say so in Messages, and go on. Mark yourself out when you run low.
 
+## Only this vault's work goes here
+
+The message box starts a chat in the vault a message is about: by the words in it, or by `#name`, for example `#wallpaper`. If a message still lands in the wrong one, work in the right vault by its own rules and say so in your first sentence. Claims, messages, session notes, decisions and outputs go into the vault of the subject, not the vault the chat began in. What belongs to a project that stands alone is not mentioned here at all.
+
 ## Other vaults
 
 [[Vaults]] lists every vault and what belongs in it. When the owner gives you a task that belongs to another one, open that vault and work there, by its own rules, wherever your chat began. The steps are in that note.

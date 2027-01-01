@@ -24,11 +24,11 @@ $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $utf8 = New-Object System.Text.UTF8Encoding $false
 
-function Get-Files {
+function Get-Files([switch]$Every) {
     $dirs = @($To)
     if (-not $dirs.Count) {
         $dirs = @(Split-Path -Parent $here); $vf = Join-Path $here 'vaults.json'
-        if (Test-Path -LiteralPath $vf) { try { $dirs += @(Get-Content -LiteralPath $vf -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.kind -ne 'project' } | ForEach-Object { [string]$_.path }) } catch { } }
+        if (Test-Path -LiteralPath $vf) { try { $dirs += @(Get-Content -LiteralPath $vf -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $Every -or $_.kind -ne 'project' } | ForEach-Object { [string]$_.path }) } catch { } }
     }
     @($dirs | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Handoff\Messages.md' } | Where-Object { Test-Path -LiteralPath $_ })
 }
@@ -51,7 +51,7 @@ function Get-Mark([string]$when, [string]$s) { $h = [int64]0; foreach ($c in ($s
 $script:asks = $null
 if ($Q) {
     $in = @()
-    foreach ($m in Get-Files) {
+    foreach ($m in (Get-Files -Every)) {
         $p = Join-Path (Split-Path -Parent $m) 'In plain words.md'; if (-not (Test-Path -LiteralPath $p)) { continue }
         foreach ($l in [System.IO.File]::ReadAllLines($p, $utf8)) {
             $hit = [regex]::Match($l, '^- (\d{4}-\d\d-\d\d \d\d:\d\d) ([^:,]{1,40}), needs you: ?(.+?)\s*$', 'IgnoreCase')
@@ -59,7 +59,7 @@ if ($Q) {
         }
     }
     if (-not $script:asks) { exit 1 }      # answered or taken back meanwhile
-    $script:askFiles = @(@(Get-Files)[0]) + $in | Select-Object -Unique      # this vault's note and the one the question stands in
+    $common = @(Get-Files); $script:askFiles = @($(if (@($in | Where-Object { $common -contains $_ }).Count) { $common[0] })) + $in | Where-Object { $_ } | Select-Object -Unique      # this vault's note and the one the question stands in; a project's only there
 }
 # ---- who it is for
 $askRoot = $(if ($env:VAULT_ASK_DIR) { $env:VAULT_ASK_DIR } else { Join-Path $env:LOCALAPPDATA 'VaultWallpaper\ask' })
@@ -77,13 +77,36 @@ function Split-Message([string]$t) {      # -> to: names, text, bad: a name nobo
     }
     return @{ to = $to; named = $named; text = $rest.Trim(); bad = $bad }
 }
-# The vault the page shows: its number in vaults.json (0 = this one) and its folder
+# The vault the page shows: its number in vaults.json (0 = this one) and its folder; all: every vault with its name and the
+# words that point to it ("words" in settings.json for this vault, in vaults.json for the others)
 function Get-Shown {
     $n = 0; try { if ((Get-Content -LiteralPath (Join-Path $here 'page-data.js') -Raw) -match '"vault":"(\d+)"') { $n = [int]$Matches[1] } } catch { }
     $v = @(Split-Path -Parent $here); try { $v += @(Get-Content -LiteralPath (Join-Path $here 'vaults.json') -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { [string]$_.path }) } catch { }
     if ($n -ge $v.Count) { $n = 0 }
+    $all = @(@{ n = 0; path = $v[0]; name = (Split-Path -Leaf $v[0]); kind = ''; words = @() }); try { $all[0].words = @((Get-Content -LiteralPath (Join-Path $here 'settings.json') -Raw -Encoding UTF8 | ConvertFrom-Json).words) } catch { }
+    try { foreach ($x in @(Get-Content -LiteralPath (Join-Path $here 'vaults.json') -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ })) { $all += @{ n = $all.Count; path = [string]$x.path; name = [string]$x.name; kind = [string]$x.kind; words = @($x.words) } } } catch { }
     $dots = @($v | Where-Object { (Split-Path -Leaf $_) -eq 'Dots' })[0]
-    return @{ n = $n; path = $v[$n]; dots = $dots }
+    return @{ n = $n; path = $v[$n]; dots = $dots; all = $all }
+}
+# Which vault a message belongs to, so that the chat works there and not in whichever vault happens to be shown:
+# 1. "#name" in it (the start of a vault's name is enough; it is taken out); 2. the vault whose name or words stand in it
+# most often; 3. the vault of the message before, for 6 hours, unless another one is shown since; 4. the vault shown.
+function Get-Route([string]$t, [switch]$Keep) {
+    $at = Get-Shown; $rf = Join-Path $askRoot 'route.json'; $hit = $null; $sure = $true
+    foreach ($m in [regex]::Matches($t, '(?<!\S)#([A-Za-z][\w-]*)')) {
+        $w = $m.Groups[1].Value.ToLower(); $hit = @($at.all | Where-Object { ($_.name -replace '\s', '').ToLower().StartsWith($w) } | Sort-Object { $_.name.Length })[0]
+        if ($hit) { $t = ($t.Remove($m.Index, $m.Length) -replace '\s+', ' ').Trim(); break }
+    }
+    $last = $null; try { $last = [System.IO.File]::ReadAllText($rf, $utf8) | ConvertFrom-Json } catch { }
+    $was = $(if ($last -and $last.shown -eq $at.n -and ([DateTime]::UtcNow - [DateTime]::new([long]$last.at)).TotalHours -lt 6) { @($at.all | Where-Object { $_.path -eq $last.path })[0] })
+    if (-not $hit) {
+        $n = @($at.all | ForEach-Object { $v = $_; $c = 0; foreach ($w in (@($v.name) + @($v.words) | Where-Object { $_ } | Select-Object -Unique)) { $c += [regex]::Matches($t, '(?<!\w)' + [regex]::Escape($w) + '(?:s|es)?(?!\w)', 'IgnoreCase').Count }; @{ v = $v; c = $c } })
+        $top = ($n | ForEach-Object { $_.c } | Measure-Object -Maximum).Maximum
+        if ($top -gt 0) { $best = @($n | Where-Object { $_.c -eq $top } | ForEach-Object { $_.v }); $hit = $(if ($was -and @($best | Where-Object { $_.path -eq $was.path }).Count) { $was } else { $best[0] }) }
+    }
+    if (-not $hit) { $sure = $false; $hit = $(if ($was) { $was } else { $at.all[$at.n] }) }
+    if (-not $Keep) { try { [void][System.IO.Directory]::CreateDirectory($askRoot); [System.IO.File]::WriteAllText($rf, (@{ path = $hit.path; shown = $at.n; at = [DateTime]::UtcNow.Ticks } | ConvertTo-Json -Compress), $utf8) } catch { } }
+    return @{ n = $hit.n; path = $hit.path; name = $hit.name; kind = $hit.kind; sure = $sure; text = $t; dots = $at.dots }
 }
 # Who is out of usage (usage-data.js). Dots runs on Codex, so it shares Codex's limit.
 function Test-Out([string]$name) {
@@ -104,8 +127,8 @@ function Get-Group($named) {      # who gets a message to everybody, the lead fi
 }
 $script:only = $null; if ($Tab) { $script:only = $people[$Tab.ToLower()] } else { try { if ((Get-Content -LiteralPath (Join-Path $here 'page-data.js') -Raw) -match '"handTab":"([a-z]+)"') { $script:only = $people[$Matches[1]] } } catch { } }
 function Open-Ask([string]$name, [hashtable]$item) {      # into that chat's inbox, and its window to the front
-    $id = $name.ToLower(); $in = Join-Path $askRoot "$id\in"; [void][System.IO.Directory]::CreateDirectory($in); $at = Get-Shown
-    $item.dir = $(if ($id -eq 'dots' -and $at.dots) { $at.dots } else { $at.path })
+    $id = $name.ToLower(); $in = Join-Path $askRoot "$id\in"; [void][System.IO.Directory]::CreateDirectory($in); $at = $script:route; if (-not $at) { $at = Get-Shown }
+    $item.dir = $(if ($id -eq 'dots' -and $at.dots -and -not $at.sure) { $at.dots } else { $at.path })
     $f = Join-Path $in ('{0:D20}' -f [DateTime]::UtcNow.Ticks)
     [System.IO.File]::WriteAllText("$f.tmp", ($item | ConvertTo-Json -Compress), $utf8); [System.IO.File]::Move("$f.tmp", "$f.json")
     if ($env:VAULT_ASK_DIR) { return }      # testing: no window
@@ -115,24 +138,26 @@ if (-not (Get-Shown).dots) { $chats = 'Claude', 'Codex'; $people.Remove('dots') 
 $script:warn = ''
 function Send([string]$t) {
     $t = ($t -replace '\s+', ' ').Trim(); if (-not $t) { return $null }
-    $script:warn = ''; $m = $null; $script:sent = $script:only
+    $script:warn = ''; $m = $null; $script:sent = $script:only; $script:route = $null
     if (-not $script:asks) {
         $m = Split-Message $t
         if ($m.bad) { $script:warn = "Nobody is called @$($m.bad). Try @claude, @codex$(if ($people.dots) { ', @dots' }) or @all"; return $null }
         $script:sent = $(if ($m.to -contains 'All') { '' } else { $m.to -join ', ' })
         if (-not $m.text) { $script:warn = 'Write the message after the name'; return $null }
+        $command = $m.text -match '^/(stop|new)$'; if (-not $command) { $script:route = Get-Route $m.text; $m.text = $script:route.text; if (-not $m.text) { $script:warn = 'Write the message after the name'; return $null }; $script:sent = $(if ($script:sent) { $script:sent } else { 'everyone' }) + ', in ' + $script:route.name }
         $who = $(if ($m.to -contains 'All') { $chats } else { @($m.to | Where-Object { $chats -contains $_ }) })
-        if ($m.text -match '^/(stop|new)$') { if ($m.named.Count) { $who = @($m.named | Where-Object { $chats -contains $_ }) }; foreach ($w in $who) { Open-Ask $w @{ text = $m.text; kind = 'message' } }; return @(1, 1) }      # a command, not a message
+        if ($command) { if ($m.named.Count) { $who = @($m.named | Where-Object { $chats -contains $_ }) }; foreach ($w in $who) { Open-Ask $w @{ text = $m.text; kind = 'message' } }; return @(1, 1) }      # a command, not a message
         $say = $m.text -replace '^/new\s+', ''; $group = @()
         if ($m.to -contains 'All') { $group = @(Get-Group $m.named); $who = $group; $say += " [lead: $($group[0])]" }
     }
     $line = '- ' + (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) + $(if ($script:asks) { ' Owner to ' + $script:asks[0] + ': Answer to "' + $script:asks[1] + '": ' + $t } else { ' Owner to ' + ($m.to -join ', ') + ': ' + $say })
-    $files = $(if ($script:asks) { @($script:askFiles) } elseif ($m.to -contains 'All') { @(Get-Files) } else { @(@(Get-Files)[0]) }); $ok = 0; foreach ($f in $files) { if (Add-Line $f $line) { $ok++ } }
-    if ($script:asks) { $w = $script:asks[0] -replace '\s*\(.*$', '' -replace ' Code$', ''; if ($chats -contains $w) { Open-Ask $w @{ text = $t; kind = 'answer'; q = $script:asks[1]; from = $script:asks[0]; ask = $script:asks[2]; file = $script:asks[3]; line = $line.Substring(2) } } }
+    $own = $(if ($script:route -and $script:route.kind -eq 'project') { Join-Path $script:route.path 'Handoff\Messages.md' })      # a project's messages stay in the project
+    $files = $(if ($script:asks) { @($script:askFiles) } elseif ($own -and (Test-Path -LiteralPath $own)) { @($own) } elseif ($m.to -contains 'All') { @(Get-Files) } else { @(@(Get-Files)[0]) }); $ok = 0; foreach ($f in $files) { if (Add-Line $f $line) { $ok++ } }
+    if ($script:asks) { $w = $script:asks[0] -replace '\s*\(.*$', '' -replace ' Code$', ''; if ($chats -contains $w) { $home1 = Split-Path -Parent (Split-Path -Parent $script:asks[3]); $script:route = @((Get-Shown).all | Where-Object { $_.path -eq $home1 })[0]; Open-Ask $w @{ text = $t; kind = 'answer'; q = $script:asks[1]; from = $script:asks[0]; ask = $script:asks[2]; file = $script:asks[3]; line = $line.Substring(2) } } }
     else { foreach ($w in $who) { $it = @{ text = $m.text; kind = 'message'; line = $line.Substring(2) }; if ($group.Count) { $it.group = @($group | ForEach-Object { $_.ToLower() }); $it.lead = $group[0].ToLower() }; Open-Ask $w $it } }
     return @($ok, $files.Count)
 }
-if ($Text) { $r = Send $Text; if ($script:warn) { $script:warn; exit 1 }; "written to $($r[0]) of $($r[1])"; exit 0 }
+if ($Text) { $r = Send $Text; if ($script:warn) { $script:warn; exit 1 }; "written to $($r[0]) of $($r[1])$(if ($script:route) { ', in ' + $script:route.name })"; exit 0 }
 
 $created = $false; $mutex = New-Object System.Threading.Mutex($true, 'Local\VaultWallpaperMessage', [ref]$created)
 if (-not $created) { exit 0 }      # the box is already open
@@ -197,7 +222,7 @@ $f.add_KeyDown({ param($s, $e)
         if (-not $t.Text.Trim() -or $t.Text.Trim() -eq $start.Trim()) { $f.Close(); return }
         $r = Send $t.Text
         if ($script:warn) { $script:kept = $t.Text; $script:busy = $true; $t.ReadOnly = $true; $t.BackColor = $bg; $t.ForeColor = $bad; $t.Text = $script:warn; $again.Start(); return }      # the words come back in a moment
-        if ($r[1] -gt 0 -and $r[0] -eq $r[1]) { Tell $(if ($script:sent) { "Sent to $($script:sent)" } else { 'Sent to everyone' }) $ok 900 }
+        if ($r[1] -gt 0 -and $r[0] -eq $r[1]) { Tell $(if ($script:sent) { "Sent to $($script:sent)" } else { 'Sent to everyone' }) $ok 1600 }
         elseif ($r[0] -gt 0) { Tell "Sent, but missed $($r[1] - $r[0]) of $($r[1]) vaults" $bad 4000 }
         else { $t.ForeColor = $bad }      # not written: the words stay, Enter tries again
     }
