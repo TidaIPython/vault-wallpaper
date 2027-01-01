@@ -3,6 +3,14 @@
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $vault = Split-Path -Parent $here
+# Keep the game watcher running (it exits at once if it already is), and do nothing more while a game is open.
+$guard = Join-Path $here 'game-guard.ps1'
+if (Test-Path -LiteralPath $guard) { try { Start-Process powershell.exe -WindowStyle Hidden -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $guard + '"') } catch { } }
+$gf = Join-Path $here 'game-data.js'
+if ((Test-Path -LiteralPath $gf) -and ((Get-Date) - (Get-Item -LiteralPath $gf).LastWriteTime).TotalSeconds -lt 120) {
+    $gt = ''; try { $gt = [System.IO.File]::ReadAllText($gf) } catch { }
+    if ($gt.Contains('"on":true')) { exit 0 }
+}
 # The vault's name, from settings.json beside this script when there is one, otherwise the folder's name.
 $settings = $null
 $settingsFile = Join-Path $here 'settings.json'

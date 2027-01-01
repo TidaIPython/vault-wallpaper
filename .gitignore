@@ -6,6 +6,8 @@ wallpaper/settings.json
 wallpaper/vaults.json
 wallpaper/wallpaper-sessions.txt
 wallpaper/wheel-off.txt
+wallpaper/game-off.txt
+wallpaper/games.txt
 wallpaper/outputs-cache/
 wallpaper/backup-*/
 Thumbs.db

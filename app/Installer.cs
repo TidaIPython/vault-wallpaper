@@ -31,10 +31,11 @@ namespace VaultWallpaper
             }
             StartWithWindows(c.startWithWindows);
         }
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern bool DeleteFile(string f);
         static void Copy(string from, string to)
         {
             Directory.CreateDirectory(to);
-            foreach (string f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
+            foreach (string f in Directory.GetFiles(from)) { string t = Path.Combine(to, Path.GetFileName(f)); File.Copy(f, t, true); DeleteFile(t + ":Zone.Identifier"); }      // the owner chose to install it: no longer "from the internet", or .NET refuses to load its parts
             foreach (string d in Directory.GetDirectories(from)) Copy(d, Path.Combine(to, Path.GetFileName(d)));
         }
         public static void StartWithWindows(bool on)

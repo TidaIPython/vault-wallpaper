@@ -76,11 +76,9 @@ namespace VaultWallpaper
                     return;
                 case "setup":
                     {
-                        // A folder that already has a wallpaper is only connected: its files may have changes of their own.
                         string vault = V("vault").Trim().TrimEnd('\\'); if (vault == "" || !Path.IsPathRooted(vault)) throw new Exception("Choose the folder of your vault first.");
-                        bool there = File.Exists(Path.Combine(vault, @"_wallpaper\index.html")); app.Engine.Stop();
-                        if (!there) await Task.Run(() => Installer.Setup(vault, V("tool"), V("project"), V("outputs")));
-                        c.vault = vault; c.ownFiles = there; c.Save(); app.Reload(); app.Begin(); break;
+                        app.Engine.Stop(); await Task.Run(() => Program.Connect(c, vault, V("tool"), V("project"), V("outputs")));
+                        app.Reload(); app.Begin(); break;
                     }
                 case "settings":
                     {

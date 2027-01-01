@@ -13,7 +13,8 @@ namespace VaultWallpaper
     static class Program
     {
         public static bool Debug;
-        const string Name = @"Local\VaultWallpaperApp";
+        // a copy with settings of its own (VAULT_APP_DIR, for testing) runs beside the real one
+        static readonly string Name = @"Local\VaultWallpaperApp" + (Environment.GetEnvironmentVariable("VAULT_APP_DIR") == null ? "" : "Test");
         static bool Ask(string what) { if (!EventWaitHandle.TryOpenExisting(Name + what, out EventWaitHandle e)) return false; using (e) e.Set(); return true; }
         /// <summary>Waits until a running copy has ended.</summary>
         static bool EndOther()
@@ -23,7 +24,8 @@ namespace VaultWallpaper
             return false;
         }
 
-        // (nothing)      open the app's window, in the running copy if there is one
+        // (nothing)      open the app's window, in the running copy if there is one; from a downloaded folder: install first
+        // --setup <vault> [claude|codex|both]   put the page and scripts into that vault and use it (the window does the same)
         // --tray         start quietly, as at sign-in
         // --install      put the app in its place, then start it from there
         // --quit, --uninstall [--quiet], --debug
@@ -35,7 +37,16 @@ namespace VaultWallpaper
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += (o, e) => Log.Write("Error: " + e.Exception); AppDomain.CurrentDomain.UnhandledException += (o, e) => Log.Write("Stopped by an error: " + e.ExceptionObject);
             if (Has("--quit")) return EndOther() ? 0 : 1;
-            if (Has("--install"))
+            if (!Directory.Exists(Path.Combine(Installer.Here, "ui")) || !File.Exists(Path.Combine(Installer.Here, "Microsoft.Web.WebView2.Core.dll")))
+            {
+                MessageBox.Show("Please unzip the whole download first, then start Vault Wallpaper from the unzipped folder.", "Vault Wallpaper", MessageBoxButtons.OK, MessageBoxIcon.Information); return 1;
+            }
+            if (Has("--setup"))
+            {
+                int i = Array.IndexOf(args, "--setup"); if (i + 1 >= args.Length) return 2;
+                try { Connect(Config.Load(), Path.GetFullPath(args[i + 1]), i + 2 < args.Length && !args[i + 2].StartsWith("--") ? args[i + 2] : "both", "", ""); return 0; } catch (Exception e) { Log.Write("Setup: " + e.Message); return 1; }
+            }
+            if (Has("--install") || args.Length == 0 && !Installer.Installed)
             {
                 if (!EndOther()) return 1; Installer.Install(Config.Load());
                 Process.Start(new ProcessStartInfo(Path.Combine(Installer.Target, "VaultWallpaper.exe"), Has("--tray") ? "--tray" : "") { UseShellExecute = false }); return 0;
@@ -48,9 +59,20 @@ namespace VaultWallpaper
             using (var mutex = new Mutex(true, Name, out bool first))
             {
                 if (!first) { Ask(Has("--tray") ? "Nothing" : "Show"); return 0; }
-                Application.Run(new App(!Has("--tray")));
+                Run(!Has("--tray"));
             }
             return 0;
+        }
+
+        /// <summary>Apart, so that installing never loads the browser parts from a folder Windows marked as downloaded.</summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void Run(bool open) => Application.Run(new App(open));
+
+        /// <summary>Uses this vault. A folder that already has a wallpaper is only connected: its files may have changes of their own.</summary>
+        public static void Connect(Config c, string vault, string tool, string project, string outputs)
+        {
+            bool there = File.Exists(Path.Combine(vault, @"_wallpaper\index.html")); if (!there) Installer.Setup(vault, tool, project, outputs);
+            c.vault = vault; c.ownFiles = there; c.Save();
         }
 
         /// <summary>A running copy listens for these, so that a second start opens its window and an update can end it.</summary>

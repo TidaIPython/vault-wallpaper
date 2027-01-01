@@ -720,6 +720,14 @@ try {
         if ($tick % 30 -eq 29 -and -not $OutPath -and (Get-Item -LiteralPath $PSCommandPath).LastWriteTime -gt $started) {
             $bad = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($PSCommandPath, [ref]$null, [ref]$bad); if (-not $bad) { break }
         }
+        # A game is open (game-guard.ps1): do nothing until it is closed. A note older than two minutes does not count.
+        if (-not $OutPath -and -not $ShowAll) {
+            $gf = Join-Path $here 'game-data.js'
+            if ((Test-Path -LiteralPath $gf) -and ((Get-Date) - [System.IO.File]::GetLastWriteTime($gf)).TotalSeconds -lt 120) {
+                $gt = ''; try { $gt = [System.IO.File]::ReadAllText($gf) } catch { }
+                if ($gt.Contains('"on":true')) { $tick++; Start-Sleep -Seconds 3; continue }
+            }
+        }
         try {
             if ($tick % 2 -eq 0) { Update-Vaults }
             if ($tick % 5 -eq 0 -and (Test-Path -LiteralPath $codexDir)) { Update-CodexTimes }

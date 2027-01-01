@@ -5,6 +5,7 @@
 <meta charset="utf-8">
 <title>Vault wallpaper</title>
 <style>
+  html.gaming body { display: none !important; }   /* a game is open, see the first script */
   html, body { margin: 0; height: 100%; background: #0b0c0f; overflow: hidden; user-select: none; transition: background .5s; }
   canvas, .hud, #win { transition: filter .5s; }
   /* Light mode: everything is drawn as in dark mode and then inverted with its hue kept, which gives a soft
@@ -251,6 +252,28 @@
 <div id="win"><div id="winHead"><span class="b" id="winBack" title="back">&#8592;</span><span class="b" id="winPrev" title="previous">&#8249;</span><span class="b" id="winNext" title="next">&#8250;</span>
   <span id="winTitle"></span><span id="winOpen">Open in Obsidian</span><span class="b" id="winX" title="close">&#215;</span></div><div id="winBody"></div></div>
 <link rel="stylesheet" href="orbit.css">
+<script>
+/* While a game is open (game-guard.ps1 writes game-data.js) the page hides itself and stops drawing and reading. Every
+   timer and frame below runs through here. If that script stops, the note is too old after two minutes and the page returns. */
+(function () {
+  var raf = window.requestAnimationFrame.bind(window), every = window.setInterval.bind(window), held = [], on = false;
+  window.requestAnimationFrame = function (f) { if (on) { held.push(f); return 0; } return raf(f); };
+  window.setInterval = function (f, ms) { return every(function () { if (!on) f(); }, ms); };
+  function set(v) {
+    if (v === on) return;
+    on = v; document.documentElement.classList.toggle("gaming", on);
+    if (on) Array.prototype.forEach.call(document.querySelectorAll("video, audio"), function (m) { m.pause(); });
+    else { var q = held; held = []; q.forEach(function (f) { raf(f); }); }
+  }
+  function look() {
+    var s = document.createElement("script"); s.src = "game-data.js?t=" + Date.now();
+    s.onload = function () { s.remove(); var g = window.GAME; set(!!(g && g.on && Date.now() / 1000 - g.t < 120)); };
+    s.onerror = function () { s.remove(); set(false); };
+    document.head.appendChild(s);
+  }
+  look(); every(look, 2000);
+})();
+</script>
 <script src="orbit.js"></script>
 <script src="graph-data.js"></script>
 <script src="page-data.js"></script>

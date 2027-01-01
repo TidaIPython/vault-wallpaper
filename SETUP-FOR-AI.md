@@ -79,4 +79,4 @@ Then open the vault's `CLAUDE.md` yourself and follow it from now on, including 
 3. Right-click `setup.ps1` → Run with PowerShell. It asks the four questions above and does the rest.
 4. If the desktop did not change, open Lively, find the entry named after the vault and click it.
 
-**The app.** If the person has or agrees to install the .NET SDK, `powershell -ExecutionPolicy Bypass -File app\build.ps1 -Install` makes one program of it: no Lively and no scheduled task needed. See "The app" in `README.md`.
+**The app.** The same wallpaper also comes as one program, with no Lively and no scheduled task needed. If the person prefers that, point them to **Download** in `README.md`: they download the zip, extract it and double-click `VaultWallpaper.exe`. Windows may warn that it is not signed; let the person decide about that themselves, do not click or bypass it for them. A vault you already set up with `setup.ps1` is connected as it is.

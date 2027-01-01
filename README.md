@@ -8,7 +8,17 @@ Around the graph: a clock, cpu, gpu and ram, a feed of what the chat and you sai
 
 Everything runs locally. The scripts read the chat transcripts that Claude Code and Codex already write on your PC and the notes in your vault. No AI calls, no network traffic, nothing sent anywhere.
 
-## The quick way: let your AI set it up
+## Download
+
+**[Download VaultWallpaper.zip](https://github.com/TidaIPython/vault-wallpaper/releases/latest/download/VaultWallpaper.zip)** (Windows 10 and 11, about half a megabyte)
+
+1. Right-click the zip, choose **Extract All**, and open the folder that comes out.
+2. Double-click **VaultWallpaper.exe**. Windows may say it protected your PC, because the program is not signed by a company it knows: choose **More info**, then **Run anyway**. Only do that with the download from this page.
+3. It installs itself for your account (no administrator needed) and asks for your vault: an Obsidian vault you have, or any new folder, which gets a starter vault.
+
+You can delete the download afterwards. To remove the app, use Windows' list of installed apps; your notes stay. A newer version installs the same way, over the old one. Claude Code or Codex is needed for the chats; the graph works without them.
+
+## Or let your AI set it up
 
 Paste this link to Claude Code, Codex or any AI assistant that can run commands on your PC, and say **"set this up for me"**:
 
@@ -21,13 +31,13 @@ It will ask you four things (which AI you use, where the vault should live, whic
 ## What you need
 
 - Windows 10 or 11.
-- [Lively Wallpaper](https://rocksdanister.github.io/lively/) (free; the Microsoft Store version or the installer). It shows a web page as the desktop.
+- To show the page as the desktop: the app above, or, if you install from the scripts, [Lively Wallpaper](https://rocksdanister.github.io/lively/) (free; the Microsoft Store version or the installer).
 - [Obsidian](https://obsidian.md) if you want to browse the vault yourself. Not required: the vault is a folder of markdown files.
 - At least one chat tool, or both:
   - [Claude Code](https://docs.anthropic.com/en/docs/claude-code): `npm install -g @anthropic-ai/claude-code`
   - [Codex](https://github.com/openai/codex): the Codex app from OpenAI, or `npm install -g @openai/codex`
 
-## Install
+## Install from the scripts, with Lively
 
 1. Download this repo (Code → Download ZIP, or `git clone`) and unzip it anywhere.
 2. Right-click `setup.ps1` and choose **Run with PowerShell**. Or, in a PowerShell window:
@@ -44,15 +54,17 @@ Run `setup.ps1` again later to update the files. Your notes and your `settings.j
 
 ## The app
 
-`app/` is a small Windows program that does all of this by itself: it shows the page behind your desktop icons (no Lively needed), runs the scripts in place of the scheduled task, and has an icon by the clock and a window with the settings. It needs nothing that Windows 10 and 11 do not already have; only building it needs the [.NET SDK](https://dotnet.microsoft.com/download):
+`app/` is a small Windows program that does all of this by itself: it shows the page behind your desktop icons (no Lively needed), runs the scripts in place of the scheduled task, and has an icon by the clock and a window with the settings. It needs nothing that an up-to-date Windows 10 or 11 does not already have. Most people take the [download](#download). To build it yourself you need the [.NET SDK](https://dotnet.microsoft.com/download):
 
 ```
 powershell -ExecutionPolicy Bypass -File app\build.ps1 -Install
 ```
 
-That puts it in `%LOCALAPPDATA%\Programs\VaultWallpaper`, in the Start menu and in Windows' list of installed apps, where you can also remove it. On its first start it asks for your vault; a vault that already has a `_wallpaper` folder is connected as it is. It switches the scheduled task off (removing the app switches it on again) and asks Lively to put its copy of the page away. It pauses while a full-screen program covers the desktop.
+Either way it lands in `%LOCALAPPDATA%\Programs\VaultWallpaper`, in the Start menu and in Windows' list of installed apps, where you can also remove it. On its first start it asks for your vault; a vault that already has a `_wallpaper` folder is connected as it is. It switches the scheduled task off (removing the app switches it on again) and asks Lively to put its copy of the page away. It pauses while a full-screen program covers the desktop.
 
-Its settings are in `%LOCALAPPDATA%\VaultWallpaper\app.json`, its log in `app.log` beside it. `extraJobs` there runs a program of your own every minute: `[{"name": "Mine", "file": "{folder}\\mine.py", "args": ""}]`. `VaultWallpaper.exe --quit` ends it, `--uninstall` removes it.
+**While you play.** When a game is open, also in a window, the page hides and the scripts rest until it is closed (`game-guard.ps1`). It looks at program paths and window sizes only. Add a game it does not know to `_wallpaper\games.txt`, one name such as `mygame.exe` per line; an empty file `game-off.txt` beside it switches this off.
+
+Its settings are in `%LOCALAPPDATA%\VaultWallpaper\app.json`, its log in `app.log` beside it. `extraJobs` there runs a program of your own every minute: `[{"name": "Mine", "file": "{folder}\\mine.py", "args": ""}]`. `VaultWallpaper.exe --setup "<vault folder>" [claude|codex|both]` prepares a vault without questions, `--quit` ends the app, `--uninstall` removes it.
 
 ## Using it with your chats
 
