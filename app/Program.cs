@@ -49,7 +49,7 @@ namespace VaultWallpaper
             if (Has("--install") || args.Length == 0 && !Installer.Installed)
             {
                 if (!EndOther()) return 1; Installer.Install(Config.Load());
-                Process.Start(new ProcessStartInfo(Path.Combine(Installer.Target, "VaultWallpaper.exe"), Has("--tray") ? "--tray" : "") { UseShellExecute = false }); return 0;
+                Process.Start(new ProcessStartInfo(Path.Combine(Installer.Target, "VaultWallpaper.exe"), Has("--tray") ? "--tray" : "") { UseShellExecute = false, WorkingDirectory = Installer.Target }); return 0;
             }
             if (Has("--uninstall"))
             {
