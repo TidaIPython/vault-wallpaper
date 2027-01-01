@@ -1822,13 +1822,15 @@
 
   // One clock for the graph and panels. Sleep between paints even on high refresh displays.
   // Queue through the game's pause gate so there is only one frame to resume.
+  var beat = 0;
   function queuePaint() {
     requestAnimationFrame(frame);
   }
   function frame(t) {
     var active = spinning || dragNode || sizing || t - Math.max(mouseAt, wheelAt) < 800 || Math.abs(zoomT - zoom) > 0.002;
-    var period = active ? 1000 / (canvas.width * canvas.height > 2560 * 1440 ? 24 : 30) : 100;
-    setTimeout(queuePaint, Math.max(0, period - (performance.now() - t)));
+    // An even beat: 10 pictures a second at rest looked like stuttering. Counted from the last beat, not from this frame, so waiting for the screen does not add up.
+    var period = 1000 / (active ? 60 : 30), now = performance.now();
+    beat = Math.max(beat + period, now); setTimeout(queuePaint, Math.max(0, beat - now - 4));
     if (document.hidden || document.documentElement.classList.contains("gaming")) return;
     var dt = Math.min(100, Math.max(0, t - lastT)); lastT = t;   // clamped, so a long pause or sleep cannot throw it
     if ((spinning || dragNode) && performance.now() - mouseAt > 6000) endDrag();   // a lost release never sticks

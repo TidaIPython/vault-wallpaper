@@ -257,7 +257,7 @@ function Process-Line($s, [string]$line) {
             if ($text.StartsWith('<') -or $text.StartsWith('[')) { return $false }   # injected context, commands, notices
         }
         $text = Clean-Text $text
-        if ($text) { Add-Capped $s.chat @{ who = 'you'; text = $text; t = $ts } $MaxChat; $s.last = $ts; $s.phase = 'thinking'; $s.lineAt = $ts; $changed = $true }
+        $text = $text -replace '\s*\(Added by the message box[\s\S]*$', ''; if ($text) { Add-Capped $s.chat @{ who = 'you'; text = $text; t = $ts } $MaxChat; $s.last = $ts; $s.phase = 'thinking'; $s.lineAt = $ts; $changed = $true }
         return $changed
     }
 
@@ -325,7 +325,7 @@ function Process-CodexLine($s, [string]$line) {
                 # Only what the person typed: Codex's own context blocks start with "<", its review hand-offs with ">>>".
                 if ($text.StartsWith('<') -or $text.StartsWith('[') -or $text.StartsWith('>>>') -or $text.StartsWith('The following is the Codex agent history')) { return $false }
                 $text = Clean-Text $text
-                if ($text) { Add-Capped $s.chat @{ who = 'you'; text = $text; t = $ts } $MaxChat; $s.last = $ts; $s.phase = 'thinking'; $s.lineAt = $ts; return $true }
+                $text = $text -replace '\s*\(Added by the message box[\s\S]*$', ''; if ($text) { Add-Capped $s.chat @{ who = 'you'; text = $text; t = $ts } $MaxChat; $s.last = $ts; $s.phase = 'thinking'; $s.lineAt = $ts; return $true }
                 return $false
             }
             if ($p.role -eq 'assistant') {

@@ -14,13 +14,16 @@
 #orbit .service .badge{position:absolute;right:-5px;top:-4px;border-radius:12px;background:var(--tone);color:#111520;padding:1px 4px;font-size:10px;font-weight:700;min-width:16px;box-shadow:0 0 0 2px #0b0c0f}
 #orbit .tip{display:none;color:#e6e7f0;position:absolute;bottom:calc(100% + 9px);left:50%;transform:translateX(-50%);background:#191d27;border:1px solid #383f4a;border-radius:7px;font-size:11px;white-space:nowrap;padding:5px 10px;pointer-events:none}
 #orbit .service:hover .tip,#orbit .service:focus-visible .tip{display:block}
+/* The button lifts when pointed at; this keeps the pointer on it at its lower edge, so the name does not flicker. */
+#orbit .service:before{content:"";position:absolute;inset:-5px -4px -10px;border-radius:50%}
+#orbitBar{z-index:2}
 #orbit .service.flash:after{content:"";position:absolute;inset:-3px;border-radius:50%;border:1px solid var(--tone);animation:orbitBurst 1.65s ease-out both}
 @keyframes orbitBurst{from{transform:scale(1);opacity:.9}to{transform:scale(1.85);opacity:0}}
 #orbit .service.fold{width:25px;height:25px;color:#8e97a5;border-color:#333744}
 #orbit .service.fold svg{width:14px;height:14px}
 #orbit.quiet .service:not(.flash):not(.alert):not(.on){transform:scale(.82);color:#88909e;border-color:#393e49}
 #orbit.quiet:hover .service:not(.flash):not(.alert){transform:none;color:var(--tone)}
-#orbitPanel{pointer-events:auto;position:absolute;bottom:73px;width:min(398px,calc(100vw - 32px));left:50%;transform:translateX(-50%);background:linear-gradient(135deg,#171a22fa,#101218fa 75%);border:1px solid #363c49;border-radius:21px;box-shadow:0 10px 44px #0007;overflow:hidden}
+#orbitPanel{pointer-events:auto;position:absolute;bottom:96px;width:min(398px,calc(100vw - 32px));left:50%;transform:translateX(-50%);background:linear-gradient(135deg,#171a22fa,#101218fa 75%);border:1px solid #363c49;border-radius:21px;box-shadow:0 10px 44px #0007;overflow:hidden}
 #orbitPanel header{display:flex;align-items:center;gap:11px;padding:15px 16px;border-bottom:1px solid var(--edge)}
 #orbitPanel header strong{font-size:16px;font-weight:500;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #orbitPanel header button{color:#c0c8d4;display:grid;place-items:center;width:27px;height:27px;border-radius:50%}
@@ -65,5 +68,4 @@ body.light #orbit .dot img,body.light #orbit .dot video{filter:invert(1) hue-rot
 .panel[data-rest]:not(.min)>:not(.orbitRest){display:none!important}
 .panel[data-rest]:not(.min)>.orbitRest{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;border:1px solid #343945;background:#14171ef5;color:#a7afc0;cursor:pointer;pointer-events:auto}
 .orbitRest svg{width:18px;height:18px}
-#orbitPanel:not([hidden])+#orbitBar .tip{display:none}
 #orbit .cluster:has(>.sat:nth-child(5):last-child) .sat{flex-basis:28%;max-width:31%}

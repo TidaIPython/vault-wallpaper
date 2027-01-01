@@ -75,11 +75,11 @@ window.makeOrbit = function (api) {
     },label);
     b.style.setProperty("--tone",c);icon(b,k);
     badges[k]=el(b,"span","badge");badges[k].hidden=true;
-    tips[k]=el(b,"span","tip",label);b.title=label;
+    tips[k]=el(b,"span","tip",label);
   }
   function badge(k,n,tip,urgent=false){
     badges[k].hidden=!n;badges[k].textContent=n>99?"99+":n||"";
-    btn[k].title=tips[k].textContent=tip||services[k][0];
+    tips[k].textContent=tip||services[k][0];btn[k].setAttribute("aria-label",tips[k].textContent);
     btn[k].classList.toggle("alert",urgent);
     if(folded)btn[k].hidden=!urgent;
   }
