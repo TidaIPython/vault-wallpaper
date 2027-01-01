@@ -12,7 +12,7 @@
 # /say opens owner-message.ps1, the box for one message to all the assistants; only the place for it (four numbers, and light or dark) is read.
 # It never swallows or delays the wheel for any program: every event is handed on unchanged,
 # and a copy goes to the wallpaper only when the pointer is over the bare desktop. No administrator rights, no port.
-# It stops when Lively stops. To switch it off: create an empty file "wheel-off.txt" beside this script.
+# It stops when neither Lively nor the app (VaultWallpaper.exe) runs. To switch it off: create an empty file "wheel-off.txt" beside this script.
 param([int]$TestSteps = 0)    # a number posts that many wheel steps to the wallpaper once and exits (for testing)
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -264,7 +264,7 @@ public static class Wheel {
     hook = SetWindowsHookEx(14, proc, GetModuleHandle(null), 0);
     var lt = new System.Threading.Thread(Listen); lt.IsBackground = true; lt.Start();
     var timer = new Timer(); timer.Interval = 5000;
-    timer.Tick += (s, e) => { if (File.Exists(offFile) || Process.GetProcessesByName("Lively").Length == 0) Application.ExitThread(); };
+    timer.Tick += (s, e) => { if (File.Exists(offFile) || Process.GetProcessesByName("Lively").Length == 0 && Process.GetProcessesByName("VaultWallpaper").Length == 0) Application.ExitThread(); };
     timer.Start();
     Application.Run();
     UnhookWindowsHookEx(hook);

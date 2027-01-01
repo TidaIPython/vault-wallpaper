@@ -42,6 +42,18 @@ In Lively's settings, under Wallpaper → Input, allow the wallpaper to receive 
 
 Run `setup.ps1` again later to update the files. Your notes and your `settings.json` are kept.
 
+## The app
+
+`app/` is a small Windows program that does all of this by itself: it shows the page behind your desktop icons (no Lively needed), runs the scripts in place of the scheduled task, and has an icon by the clock and a window with the settings. It needs nothing that Windows 10 and 11 do not already have; only building it needs the [.NET SDK](https://dotnet.microsoft.com/download):
+
+```
+powershell -ExecutionPolicy Bypass -File app\build.ps1 -Install
+```
+
+That puts it in `%LOCALAPPDATA%\Programs\VaultWallpaper`, in the Start menu and in Windows' list of installed apps, where you can also remove it. On its first start it asks for your vault; a vault that already has a `_wallpaper` folder is connected as it is. It switches the scheduled task off (removing the app switches it on again) and asks Lively to put its copy of the page away. It pauses while a full-screen program covers the desktop.
+
+Its settings are in `%LOCALAPPDATA%\VaultWallpaper\app.json`, its log in `app.log` beside it. `extraJobs` there runs a program of your own every minute: `[{"name": "Mine", "file": "{folder}\\mine.py", "args": ""}]`. `VaultWallpaper.exe --quit` ends it, `--uninstall` removes it.
+
 ## Using it with your chats
 
 Start Claude Code or Codex **in the vault folder**, or click the `› claude` or `› codex` line at the bottom right of the wallpaper, which does that for you in a window set into the desktop. The chat reads `CLAUDE.md` (Codex reads `AGENTS.md`, which points to the same file). That file asks the assistant to read `Current State` and `Owner Rules` first, to open as little as it can, to write decisions down in the owner's words, and to **write one note per session** in `Sessions/` listing every note it read and changed. Those session notes are what light up the graph when no chat is live, and what let a chat running somewhere else (in the cloud, on another PC) show up as a dimmer core.

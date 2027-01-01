@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Vault Wallpaper</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<style>
+:root{--bg:#0e0f13;--card:#16181e;--line:#262933;--text:#dfe2e8;--dim:#9299a6;--accent:#b9a6f5;--ok:#6fd3b0;--warn:#e8c26a}
+*{box-sizing:border-box}html,body{margin:0;height:100%}body{background:var(--bg);color:var(--text);font:14px/1.5 "Segoe UI Variable Text","Segoe UI",sans-serif;display:flex}
+nav{width:180px;padding:24px 12px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px;flex:none}nav h1{font-size:15px;font-weight:600;margin:0 12px 18px}
+button{font:inherit;color:var(--text);background:#1e2129;border:1px solid var(--line);border-radius:8px;padding:7px 14px;cursor:pointer}button:hover{background:#272b35}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button.main{background:var(--accent);border-color:var(--accent);color:#17131f;font-weight:600}button.main:hover{background:#c9baf8}button:disabled{opacity:.5;cursor:default}
+nav button{background:none;border:0;text-align:left;color:var(--dim);padding:8px 12px}nav button:hover{background:#181a21}nav button.on{background:#1d2028;color:var(--text)}nav small{margin:auto 12px 0;color:var(--dim)}
+main{flex:1;overflow:auto;padding:28px 32px}section{display:none;max-width:620px}section.on{display:block}h2{font-size:20px;font-weight:600;margin:0 0 4px}p{margin:0 0 18px;color:var(--dim)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:0 0 16px}.row{display:flex;align-items:center;gap:14px;padding:12px 16px;border-top:1px solid var(--line)}.row:first-child{border-top:0}.row>div{flex:1;min-width:0}.row small,.f small{display:block;color:var(--dim)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--warn);flex:none}.dot.ok{background:var(--ok)}.dot.off{background:#555b68}
+input[type=checkbox]{appearance:none;width:38px;height:22px;border-radius:11px;background:#343946;position:relative;cursor:pointer;margin:0;flex:none;transition:background .15s}input[type=checkbox]::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#dfe2e8;transition:left .15s}input[type=checkbox]:checked{background:var(--accent)}input[type=checkbox]:checked::after{left:19px;background:#17131f}
+.f{margin:0 0 16px}.f label{display:block;margin-bottom:5px}.f span{display:flex;gap:8px}input[type=text],select{flex:1;min-width:0;font:inherit;color:var(--text);background:#111318;border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}#msg{display:none;margin:0 0 16px;padding:10px 14px;border-radius:8px;background:#2a2417;color:var(--warn);white-space:pre-wrap;max-width:620px}
+@media(max-width:560px){nav{width:120px}main{padding:20px}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<nav id="nav"><h1>Vault Wallpaper</h1><button data-to="home">Overview</button><button data-to="set">Settings</button><button data-to="about">About</button><small id="ver"></small></nav>
+<main><div id="msg" role="alert"></div>
+<section id="start"><h2>Set up your wallpaper</h2><p>Choose the folder that holds your notes. An empty folder gets a starter vault.</p><div id="startForm"></div><button class="main" id="go">Set up</button></section>
+<section id="home"><h2 id="head"></h2><p id="sub"></p>
+<div class="card"><label class="row"><div>Show on the desktop<small>Behind your icons, on the main screen</small></div><input type="checkbox" id="show"></label></div>
+<div class="acts" style="margin-bottom:24px"><button data-do="page">Open in a window</button><button data-do="reload">Reload</button><button data-do="vault">Open the vault folder</button></div>
+<p style="margin-bottom:8px">What runs in the background</p><div class="card" id="parts"></div></section>
+<section id="set"><h2>Settings</h2><p>They apply at once, except the folders, which need Save.</p>
+<div class="card"><label class="row"><div>Start with Windows</div><input type="checkbox" id="autostart"></label><label class="row"><div>Pause behind full-screen programs<small>Leaves the graphics card to your games and films</small></div><input type="checkbox" id="pause"></label></div>
+<div id="setForm"></div><button class="main" id="save">Save</button></section>
+<section id="about"><h2>About</h2><p>Your notes and your AI chats, live on the desktop. Everything stays on this PC.</p>
+<div class="card"><div class="row"><div>Vault<small id="vaultPath"></small></div></div><div class="row"><div>Wallpaper files<small id="own"></small></div><button id="update">Update</button></div></div>
+<div class="acts"><button data-do="log">Open the log</button><button data-do="quit">Quit</button></div></section>
+</main><script src="app.js"></script></body></html>

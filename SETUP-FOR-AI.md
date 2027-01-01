@@ -78,3 +78,5 @@ Then open the vault's `CLAUDE.md` yourself and follow it from now on, including 
 2. On the repo page click Code → Download ZIP, unzip it anywhere.
 3. Right-click `setup.ps1` → Run with PowerShell. It asks the four questions above and does the rest.
 4. If the desktop did not change, open Lively, find the entry named after the vault and click it.
+
+**The app.** If the person has or agrees to install the .NET SDK, `powershell -ExecutionPolicy Bypass -File app\build.ps1 -Install` makes one program of it: no Lively and no scheduled task needed. See "The app" in `README.md`.

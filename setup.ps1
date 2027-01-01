@@ -106,6 +106,7 @@ foreach ($d in $dst, (Join-Path $dst 'chat')) { if (-not (Test-Path -LiteralPath
 foreach ($f in (Get-ChildItem -LiteralPath $src -Recurse -File)) {
     $rel = $f.FullName.Substring($src.Length + 1)
     if ($rel -eq 'settings.example.json') { continue }
+    $sub = Split-Path -Parent (Join-Path $dst $rel); if (-not (Test-Path -LiteralPath $sub)) { [void](New-Item -ItemType Directory -Path $sub -Force) }
     Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $dst $rel) -Force
 }
 $settingsFile = Join-Path $dst 'settings.json'
