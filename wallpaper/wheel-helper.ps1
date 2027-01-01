@@ -133,8 +133,8 @@ public static class Wheel {
           // the bar's "Add project", Manual: add-project.ps1 asks for the folder
           if (!web && Regex.IsMatch(req, @"^GET /addproject(\?t=\d+)? HTTP")) projectAsked = true;
           // the Handoff panel's bubble: the text field is a window of its own, because the wallpaper gets no keys
-          var say = Regex.Match(req, @"^GET /say\?x=(\d{1,5})&y=(\d{1,5})&w=(\d{1,5})&h=(\d{1,5})&l=([01])(&q=(\d{12}h\d{1,10}))?(&p=1)?(&t=\d+)? HTTP");
-          if (say.Success && !web) { sayAt = " -X " + say.Groups[1].Value + " -Y " + say.Groups[2].Value + " -W " + say.Groups[3].Value + " -H " + say.Groups[4].Value + " -Light " + say.Groups[5].Value + (say.Groups[7].Success ? " -Q " + say.Groups[7].Value : "") + (say.Groups[8].Success ? " -Project" : ""); sayAsked = true; }
+          var say = Regex.Match(req, @"^GET /say\?x=(\d{1,5})&y=(\d{1,5})&w=(\d{1,5})&h=(\d{1,5})&l=([01])(&q=(\d{12}h\d{1,10}))?(&p=1)?(&to=([a-z]{2,12}))?(&t=\d+)? HTTP");
+          if (say.Success && !web) { sayAt = " -X " + say.Groups[1].Value + " -Y " + say.Groups[2].Value + " -W " + say.Groups[3].Value + " -H " + say.Groups[4].Value + " -Light " + say.Groups[5].Value + (say.Groups[7].Success ? " -Q " + say.Groups[7].Value : "") + (say.Groups[8].Success ? " -Project" : "") + (say.Groups[10].Success ? " -Tab " + say.Groups[10].Value : ""); sayAsked = true; }
           var r = Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"); st.Write(r, 0, r.Length);
         }
       } catch { }

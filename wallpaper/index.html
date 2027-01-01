@@ -2059,7 +2059,7 @@
     e.stopPropagation(); e.preventDefault(); if (sayTop !== null && Date.now() - sayAt < 4000) return;
     sayEnd(); sayEl = el; if (q) el.scrollIntoView({ block: "nearest" }); var r = el.getBoundingClientRect(), th = function (v, of) { return Math.max(0, Math.min(10000, Math.round(v / of * 10000))); };
     sayTop = r.top; sayAt = Date.now(); saySeen = false; window.SAYING = 0; el.classList.add("on");
-    var img = new Image(); img.src = "http://127.0.0.1:47613/say?x=" + th(r.left + 12, innerWidth) + "&y=" + th(r.top + 2, innerHeight) + "&w=" + th(r.width - 24, innerWidth) + "&h=" + th(r.height - 4, innerHeight) + "&l=" + (document.body.classList.contains("light") ? 1 : 0) + (q ? "&q=" + q : "") + (project ? "&p=1" : "") + "&t=" + Date.now();
+    var img = new Image(); img.src = "http://127.0.0.1:47613/say?x=" + th(r.left + 12, innerWidth) + "&y=" + th(r.top + 2, innerHeight) + "&w=" + th(r.width - 24, innerWidth) + "&h=" + th(r.height - 4, innerHeight) + "&l=" + (document.body.classList.contains("light") ? 1 : 0) + (q ? "&q=" + q : "") + (project ? "&p=1" : "") + (el === $("handSay") ? "&to=" + handTab : "") + "&t=" + Date.now();
   }
   $("handSay").addEventListener("mousedown", function (e) { sayIn(this, e); });
   setInterval(function () {
@@ -2076,7 +2076,7 @@
     if (sayTop !== null && sayEl !== $("handSay")) return;      // the answer is being typed: its bubble must stay
     var H = window.HANDOFF || {}, L = vaultList(), names = vaultSel === "all" || (L[+vaultSel] || L[0]).kind === "project" ? L.map(function (v) { return v.name; }) : [(L[+vaultSel] || L[0]).name], many = names.length > 1;
     var out = Array.isArray(window.USAGE) ? window.USAGE : [], now = new Date();
-    var T0 = /^(ask|work|done)$/.test(handTab); $("handSay").firstChild.textContent = "Message " + (PEOPLE.filter(function (p) { return p.id === handTab; }).map(function (p) { return p.name; })[0] || "everyone");
+    var T0 = /^(ask|work|done)$/.test(handTab); $("handSay").firstChild.textContent = "Message " + (PEOPLE.filter(function (p) { return p.id === handTab; }).map(function (p) { return "only " + p.name; })[0] || "everyone");
     var key = JSON.stringify(names.map(function (n) { return H[n] || null; })) + names.join("|") + JSON.stringify(out) + JSON.stringify(window.ASKING || {}) + JSON.stringify(window.ASKLOG || {}) + (T0 ? "" : JSON.stringify(H)) + handFull + handTab + Math.floor(now / 600000); if (key === handKey) return; handKey = key;
     var box = $("hand"), lines = $("handLines"), wasUp = lines.classList.contains("up"), up = !T0, keep = up === wasUp ? lines.scrollTop : 0;
     if (!names.some(function (n) { return H[n]; })) { box.style.display = "none"; return; }

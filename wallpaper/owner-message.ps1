@@ -17,7 +17,8 @@
 param([int]$X = 4000, [int]$Y = 4000, [int]$W = 900, [int]$H = 140, [int]$Light = 0,   # the inside of the bubble, in ten-thousandths of the screen
       [string]$Q = '',   # the mark of a "needs you" line: what is typed is the answer to it, and goes only to who asked
       [switch]$Project,  # "Add project", Message: the field starts with the request, and the owner adds which one
-      [string]$Text = '', [string]$Tab = '', [string[]]$To = @())   # for testing: write this without a field; other folders
+      [string]$Tab = '',  # the tab that was open when the box was clicked; "chat" and the like: to everybody
+      [string]$Text = '', [string[]]$To = @())   # for testing: write this without a field; other folders
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $utf8 = New-Object System.Text.UTF8Encoding $false
