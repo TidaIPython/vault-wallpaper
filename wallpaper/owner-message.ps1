@@ -68,7 +68,11 @@ function Split-Message([string]$t) {      # -> to: names, text, bad: a name nobo
     while ($rest -match '^@([A-Za-z]+)[,:]?(\s+(and|&)(?=\s+@))?(\s+|$)') { $n = $Matches[1].ToLower(); $rest = $rest.Substring($Matches[0].Length); if ($people[$n]) { $to += $people[$n] } else { $bad = $n; break } }
     if (-not $bad) { foreach ($m in [regex]::Matches($rest, '(?<!\S)@([A-Za-z]+)\b')) { $n = $people[$m.Groups[1].Value.ToLower()]; if ($n) { $to += $n } } }
     $named = @($to | Where-Object { $_ -ne 'All' } | Select-Object -Unique); $to = @('All')
-    if ($script:only) { $to = @($script:only); if ($t -match '^@' -and $named.Count) { $to = $named } }
+    if ($script:only) {
+        $to = @($script:only); if ($t -match '^@' -and $named.Count) { $to = $named }
+        # "everyone get to work", typed in one assistant's tab, is for everybody all the same; that one leads
+        elseif ($t -match "^\W*((hey|hi|yo|ok|okay)\W+)?(everyone|everybody)\b|\b(you guys|all of you|you all|y'?all|all (the |you )?ais?)\b") { $to = @('All'); $named = @($script:only) }
+    }
     return @{ to = $to; named = $named; text = $rest.Trim(); bad = $bad }
 }
 # The vault the page shows: its number in vaults.json (0 = this one) and its folder
@@ -109,10 +113,11 @@ if (-not (Get-Shown).dots) { $chats = 'Claude', 'Codex'; $people.Remove('dots') 
 $script:warn = ''
 function Send([string]$t) {
     $t = ($t -replace '\s+', ' ').Trim(); if (-not $t) { return $null }
-    $script:warn = ''; $m = $null
+    $script:warn = ''; $m = $null; $script:sent = $script:only
     if (-not $script:asks) {
         $m = Split-Message $t
         if ($m.bad) { $script:warn = "Nobody is called @$($m.bad). Try @claude, @codex$(if ($people.dots) { ', @dots' }) or @all"; return $null }
+        $script:sent = $(if ($m.to -contains 'All') { '' } else { $m.to -join ', ' })
         if (-not $m.text) { $script:warn = 'Write the message after the name'; return $null }
         $who = $(if ($m.to -contains 'All') { $chats } else { @($m.to | Where-Object { $chats -contains $_ }) })
         if ($m.text -match '^/(stop|new)$') { if ($m.named.Count) { $who = @($m.named | Where-Object { $chats -contains $_ }) }; foreach ($w in $who) { Open-Ask $w @{ text = $m.text; kind = 'message' } }; return @(1, 1) }      # a command, not a message
@@ -190,7 +195,7 @@ $f.add_KeyDown({ param($s, $e)
         if (-not $t.Text.Trim() -or $t.Text.Trim() -eq $start.Trim()) { $f.Close(); return }
         $r = Send $t.Text
         if ($script:warn) { $script:kept = $t.Text; $script:busy = $true; $t.ReadOnly = $true; $t.BackColor = $bg; $t.ForeColor = $bad; $t.Text = $script:warn; $again.Start(); return }      # the words come back in a moment
-        if ($r[1] -gt 0 -and $r[0] -eq $r[1]) { Tell $(if ($script:only) { "Sent to $($script:only)" } else { 'Sent to everyone' }) $ok 900 }
+        if ($r[1] -gt 0 -and $r[0] -eq $r[1]) { Tell $(if ($script:sent) { "Sent to $($script:sent)" } else { 'Sent to everyone' }) $ok 900 }
         elseif ($r[0] -gt 0) { Tell "Sent, but missed $($r[1] - $r[0]) of $($r[1]) vaults" $bad 4000 }
         else { $t.ForeColor = $bad }      # not written: the words stay, Enter tries again
     }
