@@ -18,7 +18,7 @@ main{flex:1;min-height:0;display:flex}p{margin:0 0 12px;color:var(--dim)}
 #list{width:250px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column}#chats{flex:1;overflow:auto;padding:8px}
 .chat{display:block;width:100%;text-align:left;background:none;border:0;padding:8px 10px;margin-bottom:2px}.chat.on{background:#1d2028}.chat b{display:flex;font-weight:600}.chat b span:first-child,.chat small{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chat small{display:block;color:var(--dim)}
 #about{padding:10px;border-top:1px solid var(--line);font-size:12px;color:var(--dim)}#about button{font-size:12px;padding:3px 9px;margin-top:6px}
-#talk{flex:1;min-width:0;display:flex;flex-direction:column}#title{padding:10px 16px;border-bottom:1px solid var(--line);font-weight:600}
+#talk{flex:1;min-width:0;display:flex;flex-direction:column}#title{display:flex;align-items:center;gap:10px;padding:7px 16px;border-bottom:1px solid var(--line);font-weight:600}#name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#guard{flex:none;font-size:12px;padding:3px 10px;color:var(--dim)}#guard.on{color:var(--ok)}.m.gone{opacity:.6}.m.gone>span{text-decoration:line-through}.m em{display:block;font-size:12px;font-style:normal;color:var(--warn)}
 #msgs{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:6px}#msgs>:first-child{margin-top:auto}
 .m{max-width:78%;align-self:flex-start;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:7px 11px;overflow-wrap:anywhere;white-space:pre-wrap;user-select:text}.m.me{align-self:flex-end;background:#2a2540;border-color:#40385f}
 .m b{display:block;font-size:12px;color:var(--accent)}.m small{display:block;color:var(--dim);font-size:11px;text-align:right}.day{align-self:center;color:var(--dim);font-size:12px;margin:8px 0 2px}
@@ -37,7 +37,7 @@ main{flex:1;min-height:0;display:flex}p{margin:0 0 12px;color:var(--dim)}
 <form id="keyForm"><input id="key" type="password" autocomplete="off" spellcheck="false" aria-label="Bot key" placeholder="Bot key from BotFather"><button class="main" id="connect">Connect</button></form><div id="setErr" role="alert"></div></div></main>
 <main id="bot" hidden><div id="list"><div id="chats"></div><div id="about"><div id="who"></div><button id="forget">Remove bot</button></div></div>
 <div id="talk"><div id="warn" hidden></div><div class="mid" id="none"><h2>No messages yet</h2><p>Add <b id="noneBot"></b> to your group, the way you add a person, then write something there. It shows up here by itself.</p></div>
-<div id="title"></div><div id="msgs"></div><div id="err" role="alert" hidden></div>
+<div id="title"><span id="name"></span><button id="guard"></button></div><div id="msgs"></div><div id="err" role="alert" hidden></div>
 <div id="draft" hidden><div><b>Draft from your assistant, not sent</b><span id="draftText"></span></div><button id="use">Use</button><button id="drop">Discard</button></div>
 <form id="reply"><textarea id="text" maxlength="4096" aria-label="Message"></textarea><button class="main" id="send">Send</button></form></div></main>
 <script src="telegram.js"></script></body></html>

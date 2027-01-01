@@ -17,16 +17,19 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace VaultWallpaper
 {
-    public class BotMessage { public long id { get; set; } public string from { get; set; } public string text { get; set; } public long time { get; set; } public bool mine { get; set; } public bool edited { get; set; } }
-    public class BotChat { public string id { get; set; } public string title { get; set; } public string type { get; set; } public int unread { get; set; } public List<BotMessage> messages { get; set; } = new List<BotMessage>(); }
-    public class BotStore { public long next { get; set; } public List<BotChat> chats { get; set; } = new List<BotChat>(); }
+    public class BotMessage { public long id { get; set; } public string from { get; set; } public string text { get; set; } public long time { get; set; } public bool mine { get; set; } public bool edited { get; set; }
+        /// <summary>Why the guard took it out of the chat, or would have.</summary>
+        public string removed { get; set; } public string suspect { get; set; } }
+    public class BotChat { public string id { get; set; } public string title { get; set; } public string type { get; set; } public int unread { get; set; } public bool canDelete { get; set; } public List<BotMessage> messages { get; set; } = new List<BotMessage>(); }
+    public class BotStore { public long next { get; set; } public bool readsAll { get; set; } public List<BotChat> chats { get; set; } = new List<BotChat>(); }
 
     /// <summary>
     /// The owner's own Telegram bot. Its key (token) is kept encrypted for this Windows account and never logged or shown.
-    /// It reads by asking Telegram for news; it writes only from Send, which only the owner's press in the window calls.
+    /// It reads by asking Telegram for news; it writes from Send, which only the owner's press in the window calls, and from
+    /// the guard (TelegramGuard.cs) in the groups where the owner switched that on.
     /// Everything here runs on the app's own thread, so nothing needs a lock.
     /// </summary>
-    public class TelegramBot
+    public partial class TelegramBot
     {
         const int Keep = 200, MaxChats = 100;
         public static readonly string Dir = Path.Combine(Config.Dir, "telegram");
@@ -74,7 +77,7 @@ namespace VaultWallpaper
         /// <summary>Forgets the key and the messages kept on this PC. The bot itself stays in Telegram.</summary>
         public void Forget()
         {
-            Stop(); token = null; store = new BotStore(); drafts.Clear(); Name = User = Status = ""; Ok = false;
+            Stop(); GuardsOff(); rights.Clear(); token = null; store = new BotStore(); drafts.Clear(); Name = User = Status = ""; Ok = false;
             foreach (string f in new[] { KeyFile, StoreFile, DraftFile }) if (File.Exists(f)) File.Delete(f); Log.Write("Telegram: the bot was removed from this PC"); Tell();
         }
         public async Task Send(string chat, string text)
@@ -115,7 +118,7 @@ namespace VaultWallpaper
                 }
             }
         }
-        void Who(object o) { var d = o as Dictionary<string, object>; Name = S(d, "first_name") ?? ""; User = S(d, "username") ?? ""; ReadsAll = d != null && d.TryGetValue("can_read_all_group_messages", out object v) && v is bool b && b; }
+        void Who(object o) { var d = o as Dictionary<string, object>; Name = S(d, "first_name") ?? ""; User = S(d, "username") ?? ""; ReadsAll = d != null && d.TryGetValue("can_read_all_group_messages", out object v) && v is bool b && b; if (store.readsAll != ReadsAll) { store.readsAll = ReadsAll; Save(); } }
 
         async void Listen()
         {
@@ -135,6 +138,10 @@ namespace VaultWallpaper
                         store.next = Math.Max(store.next, Convert.ToInt64(u["update_id"]) + 1);
                     }
                     fails = 0; Say(true, "Connected"); if (any) { Save(); Tell(); }
+                    foreach (var u in got.OfType<Dictionary<string, object>>())
+                    {
+                        if (mine.IsCancellationRequested) return; try { await Guard(u, mine.Token); } catch (Exception e) when (!mine.IsCancellationRequested) { Log.Write("Telegram guard: " + e.GetType().Name); }
+                    }
                 }
                 catch (Exception e)
                 {
@@ -177,7 +184,7 @@ namespace VaultWallpaper
                 string was = c.id, now = Convert.ToInt64(to).ToString(); if (was == now) return; var other = Chat(now);
                 foreach (var x in c.messages) if (x.id > 0) x.id -= 1000000000000;      // the new chat counts from 1 again, so the old numbers must never match
                 if (other != null) { other.messages.InsertRange(0, c.messages); other.unread += c.unread; store.chats.Remove(c); } else c.id = now;
-                string draft = Draft(was); if (draft != "") { DropDraft(was); drafts[now] = draft; Write(DraftFile, json.Serialize(drafts)); draftTime = File.GetLastWriteTimeUtc(DraftFile); }
+                GuardMoved(was, now); string draft = Draft(was); if (draft != "") { DropDraft(was); drafts[now] = draft; Write(DraftFile, json.Serialize(drafts)); draftTime = File.GetLastWriteTimeUtc(DraftFile); }
                 try { Moved?.Invoke(was, now); } catch (Exception e) { Log.Write("Telegram: the panel could not follow a chat (" + e.GetType().Name + ")"); } return;
             }
             string text = S(m, "text") ?? S(m, "caption") ?? "", kind = Kinds.FirstOrDefault(m.ContainsKey);
@@ -317,7 +324,7 @@ namespace VaultWallpaper
             {
                 state = new
                 {
-                    tab = app.Config.telegramTab == "bot" ? "bot" : "mine", set = bot.Set, name = bot.Name, user = bot.User, status = bot.Status, ok = bot.Ok, readsAll = bot.ReadsAll, unread = bot.Unread, open = chat, draft = bot.Draft(chat),
+                    tab = app.Config.telegramTab == "bot" ? "bot" : "mine", set = bot.Set, name = bot.Name, user = bot.User, status = bot.Status, ok = bot.Ok, readsAll = bot.ReadsAll, unread = bot.Unread, open = chat, draft = bot.Draft(chat), guard = bot.Guards(chat), canDelete = bot.Chat(chat)?.canDelete == true,
                     chats = bot.Chats.Select(c => new { c.id, c.title, c.type, c.unread, last = c.messages.LastOrDefault()?.text ?? "", time = c.messages.LastOrDefault()?.time ?? 0 }).ToArray(), messages = bot.Chat(chat)?.messages
                 }
             });
@@ -335,6 +342,7 @@ namespace VaultWallpaper
                 case "hide": Away(); return;
                 case "forget": bot.Forget(); break;
                 case "open": chat = V("chat"); bot.Read(chat); break;
+                case "guard": bot.SetGuard(V("chat"), V("on") == "true"); break;
                 case "dropDraft": bot.DropDraft(V("chat")); break;
                 case "botfather":      // in the owner's own tab, where they are signed in
                     app.Config.telegramTab = "mine"; app.Config.Save(); start = "#?tgaddr=" + Uri.EscapeDataString("tg://resolve?domain=BotFather");
