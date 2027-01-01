@@ -131,9 +131,11 @@ def wake():
     except (OSError, ValueError): s = {}
     got, s['last'] = wake_lines((HAND / 'Messages.md').read_text(encoding='utf-8'), s.get('last'))
     if s.get('day') != day: s['day'], s['n'] = day, {}
-    go = [w for w in got if s['n'].get(w, 0) < WAKES and not used_up(w)]
+    for w, old in (s.pop('wait', None) or {}).items(): got[w] = old + [l for l in got.get(w, []) if l not in old]
+    s['wait'] = {w: got[w][-5:] for w in got if used_up(w)}      # kept until its limit resets
+    go = [w for w in got if w not in s['wait'] and s['n'].get(w, 0) < WAKES]
     for w in go: s['n'][w] = s['n'].get(w, 0) + 1
-    t = f.with_suffix('.tmp'); t.write_text(json.dumps(s, ensure_ascii=False), encoding='utf-8'); os.replace(t, f); os.utime(f, (began, began))      # counted first: never twice; dated before the reading, so no line is missed
+    t = f.with_suffix('.tmp'); t.write_text(json.dumps(s, ensure_ascii=False), encoding='utf-8'); os.replace(t, f); os.utime(f, (1, 1) if s['wait'] else (began, began))      # counted first: never twice; dated before the reading, so no line is missed; very old while somebody waits, so the next minute looks again
     for w in go:
         box = ROOT / w / 'in'; box.mkdir(parents=True, exist_ok=True); b = box / f'{time.time_ns():020d}'
         text = 'From another assistant in Handoff/Messages.md, not from the owner:\n' + '\n'.join(textwrap.shorten(l, 1500, placeholder=' ...') for l in got[w][-5:])
