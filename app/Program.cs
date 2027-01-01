@@ -28,6 +28,7 @@ namespace VaultWallpaper
         // --setup <vault> [claude|codex|both]   put the page and scripts into that vault and use it (the window does the same)
         // --tray         start quietly, as at sign-in
         // --install      put the app in its place, then start it from there
+        // --telegram     open the Telegram window of the running copy
         // --quit, --uninstall [--quiet], --debug
         [STAThread]
         static int Main(string[] args)
@@ -56,6 +57,7 @@ namespace VaultWallpaper
                 if (!Has("--quiet") && MessageBox.Show("Remove Vault Wallpaper from this PC?\n\nYour vault, your notes and your settings stay.", "Vault Wallpaper", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return 0;
                 EndOther(); Installer.Uninstall(Config.Load()); return 0;
             }
+            if (Has("--telegram") && Ask("Telegram")) return 0;
             using (var mutex = new Mutex(true, Name, out bool first))
             {
                 if (!first) { Ask(Has("--tray") ? "Nothing" : "Show"); return 0; }
@@ -90,15 +92,15 @@ namespace VaultWallpaper
         public Desktop Desktop { get; private set; }
         public bool Paused { get; private set; }
         readonly NotifyIcon tray; readonly Mouse mouse; readonly SystemInfo info = new SystemInfo(); readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 1000 };
-        readonly ToolStripMenuItem showItem; ControlWindow window; PageWindow pageWindow; int tick, tries; bool making, measuring; DateTime nextTry;
+        readonly ToolStripMenuItem showItem; ControlWindow window; PageWindow pageWindow; TelegramWindow telegram; readonly TelegramBot bot = new TelegramBot(); int tick, tries; bool making, measuring; DateTime nextTry;
         public static Icon Icon { get; } = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
 
         public App(bool open)
         {
             if (SynchronizationContext.Current == null) SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-            var ui = SynchronizationContext.Current; Program.Listen("Show", OpenWindow, ui); Program.Listen("Quit", Quit, ui);
+            var ui = SynchronizationContext.Current; Program.Listen("Show", OpenWindow, ui); Program.Listen("Quit", Quit, ui); Program.Listen("Telegram", OpenTelegram, ui);
             var menu = new ContextMenuStrip(); menu.Items.Add("Open Vault Wallpaper", null, (o, e) => OpenWindow()).Font = new Font(menu.Font, FontStyle.Bold);
-            menu.Items.Add("Open in a window", null, (o, e) => OpenPage()); menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Open in a window", null, (o, e) => OpenPage()); menu.Items.Add("Telegram", null, (o, e) => OpenTelegram()); menu.Items.Add(new ToolStripSeparator());
             showItem = new ToolStripMenuItem("Show on the desktop", null, (o, e) => SetShown(!Config.showOnDesktop)); menu.Items.Add(showItem);
             menu.Items.Add("Reload", null, (o, e) => Reload()); menu.Items.Add(new ToolStripSeparator()); menu.Items.Add("Quit", null, (o, e) => Quit());
             menu.Opening += (o, e) => showItem.Checked = Config.showOnDesktop;
@@ -106,7 +108,7 @@ namespace VaultWallpaper
             mouse = new Mouse(() => Paused ? null : Desktop); mouse.ExplorerRestarted += () => { Log.Write("Explorer started anew"); nextTry = DateTime.UtcNow.AddSeconds(2); CloseDesktop(); };
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (o, e) => ui.Post(_ => { if (Desktop?.Alive == true) Desktop.Fit(); }, null);
             Log.Write("Started, version " + typeof(App).Assembly.GetName().Version.ToString(3)); timer.Tick += (o, e) => Tick(); timer.Start();
-            Begin(); if (open || !Config.Ready) OpenWindow();
+            bot.Changed += Badge; bot.Start(); Begin(); if (open || !Config.Ready) OpenWindow();
         }
         /// <summary>After the start, and after the vault was chosen.</summary>
         public void Begin()
@@ -122,7 +124,7 @@ namespace VaultWallpaper
             try
             {
                 d.Show(); if (!d.Attach()) throw new Exception("Windows gave the wallpaper no place behind the icons.");
-                d.Page.Broken += () => tray.ContextMenuStrip.BeginInvoke((Action)CloseDesktop); Desktop = d; await d.Page.Open(Config.Page); tries = 0; Lively.PutAway(Config); Log.Write("The wallpaper is on the desktop");
+                d.Page.Broken += () => tray.ContextMenuStrip.BeginInvoke((Action)CloseDesktop); d.Page.Asked += Asked; Desktop = d; await d.Page.Open(Config.Page); tries = 0; Lively.PutAway(Config); Log.Write("The wallpaper is on the desktop");
             }
             catch (Exception e)
             {
@@ -150,14 +152,18 @@ namespace VaultWallpaper
                 measuring = true; var ui = SynchronizationContext.Current;
                 Task.Run(() => { string s = null; try { s = info.Script(); } catch { } ui.Post(_ => { measuring = false; if (s == null) return; if (!Paused) Desktop?.Page.Run(s); pageWindow?.Page.Run(s); }, null); });
             }
-            window?.Push();
+            if (tick % 5 == 0) Badge(); telegram?.Push(); window?.Push();
         }
+        void Badge() { string s = "window.telegramBadge&&telegramBadge(" + bot.Unread + ")"; if (!Paused) Desktop?.Page.Run(s); pageWindow?.Page.Run(s); }
+        void Asked(string what) { if (what == "telegram") Telegram().Toggle(); }
+        TelegramWindow Telegram() => telegram ?? (telegram = new TelegramWindow(this, bot));
+        public void OpenTelegram() => Telegram().Front();
 
         public void SetShown(bool on) { Config.showOnDesktop = on; Config.Save(); if (on) { nextTry = DateTime.MinValue; _ = MakeDesktop(); } else CloseDesktop(); window?.Push(); }
         public void Reload() { Engine.Stop(); Engine.Start(Config); CloseDesktop(); nextTry = DateTime.MinValue; if (Config.showOnDesktop) _ = MakeDesktop(); }
         public void OpenWindow() { if (window == null) { window = new ControlWindow(this); window.FormClosed += (o, e) => window = null; window.Show(); } if (window.WindowState == FormWindowState.Minimized) window.WindowState = FormWindowState.Normal; window.Activate(); }
-        public void OpenPage() { if (!Config.Ready) { OpenWindow(); return; } if (pageWindow == null) { pageWindow = new PageWindow(Config.Page); pageWindow.FormClosed += (o, e) => pageWindow = null; pageWindow.Show(); } pageWindow.Activate(); }
-        public void Quit() { Log.Write("Quit"); timer.Stop(); Engine.Stop(); CloseDesktop(); tray.Visible = false; mouse.Dispose(); ExitThread(); }
+        public void OpenPage() { if (!Config.Ready) { OpenWindow(); return; } if (pageWindow == null) { pageWindow = new PageWindow(Config.Page); pageWindow.Page.Asked += Asked; pageWindow.FormClosed += (o, e) => pageWindow = null; pageWindow.Show(); } pageWindow.Activate(); }
+        public void Quit() { Log.Write("Quit"); timer.Stop(); bot.Stop(); telegram?.End(); Engine.Stop(); CloseDesktop(); tray.Visible = false; mouse.Dispose(); ExitThread(); }
     }
 
     /// <summary>The same page as an ordinary window, for a second look or a second screen.</summary>

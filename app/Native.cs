@@ -31,6 +31,9 @@ namespace VaultWallpaper
         [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
         [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+        /// <summary>How much bigger than 100% this window's screen is set (Form.DeviceDpi always says 100% here).</summary>
+        public static float Scale(IntPtr h) => Math.Max(96, GetDpiForWindow(h)) / 96f;
         [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
         [DllImport("user32.dll")] public static extern bool RegisterRawInputDevices(RawDevice[] d, uint n, uint size);
         [DllImport("user32.dll")] public static extern uint GetRawInputData(IntPtr h, uint cmd, byte[] data, ref uint size, uint header);

@@ -23,7 +23,7 @@ namespace VaultWallpaper
         public ControlWindow(App app)
         {
             this.app = app; Text = "Vault Wallpaper"; Icon = App.Icon; BackColor = Color.FromArgb(14, 15, 19); AutoScaleMode = AutoScaleMode.None; StartPosition = FormStartPosition.CenterScreen;
-            float k = DeviceDpi / 96f; ClientSize = new Size((int)(860 * k), (int)(640 * k)); MinimumSize = new Size((int)(620 * k), (int)(460 * k)); Controls.Add(view);
+            float k = Native.Scale(Handle); ClientSize = new Size((int)(860 * k), (int)(640 * k)); MinimumSize = new Size((int)(620 * k), (int)(460 * k)); Controls.Add(view);
             int dark = 1; DwmSetWindowAttribute(Handle, 20, ref dark, 4); Load += async (o, e) => { try { await Open(); } catch (Exception x) { Log.Write("The app's window: " + x.Message); MessageBox.Show("This needs the Microsoft Edge WebView2 Runtime.\n\n" + x.Message, "Vault Wallpaper"); } };
         }
         async Task Open()

@@ -18,6 +18,9 @@ namespace VaultWallpaper
         public bool startWithWindows { get; set; } = true;
         /// <summary>The vault's _wallpaper folder has changes of its own: Update never writes over it.</summary>
         public bool ownFiles { get; set; }
+        /// <summary>Where the Telegram window was (left, top, width, height) and its open tab, "mine" or "bot".</summary>
+        public string telegramWindow { get; set; } = "";
+        public string telegramTab { get; set; } = "mine";
         public List<string> disabledTasks { get; set; } = new List<string>();
         public List<ExtraJob> extraJobs { get; set; } = new List<ExtraJob>();
 

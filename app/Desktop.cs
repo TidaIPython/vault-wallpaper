@@ -19,6 +19,8 @@ namespace VaultWallpaper
             new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required --disable-features=CalculateNativeWinOcclusion")));
         public bool Loaded { get; private set; }
         public event Action Broken;
+        /// <summary>A button of the page that the app has to do: only the word, and only from the page itself.</summary>
+        public event Action<string> Asked;
         public PageView() { Dock = DockStyle.Fill; DefaultBackgroundColor = Color.FromArgb(8, 9, 12); }
         public async Task Open(string file)
         {
@@ -30,6 +32,7 @@ namespace VaultWallpaper
             CoreWebView2.NewWindowRequested += (o, e) => { e.Handled = true; Outside(e.Uri); };
             CoreWebView2.NavigationCompleted += (o, e) => { Loaded = e.IsSuccess; if (!e.IsSuccess) Log.Write("The page did not load: " + e.WebErrorStatus); };
             CoreWebView2.ProcessFailed += (o, e) => { Log.Write("The browser part stopped: " + e.ProcessFailedKind); if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) { env = null; Broken?.Invoke(); } else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) BeginInvoke((Action)Reload); };
+            CoreWebView2.WebMessageReceived += (o, e) => { if (!e.Source.Split('?', '#')[0].Equals(home, StringComparison.OrdinalIgnoreCase)) return; string what; try { what = e.TryGetWebMessageAsString(); } catch (ArgumentException) { return; } BeginInvoke((Action)(() => Asked?.Invoke(what))); };
             CoreWebView2.Navigate(home);
         }
         /// <summary>Links go to the owner's own browser.</summary>

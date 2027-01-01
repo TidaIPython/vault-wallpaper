@@ -34,6 +34,7 @@ window.makeOrbit = function (api) {
     needs:"M18 9a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8ZM10 20a2.5 2.5 0 0 0 4 0",
     pc:"M2 12h5l3-8 4 16 3-8h5",
     add:"M3 7V5h6l2 2h10v5M3 7v12h9M18 14v8M14 18h8",say:"M4 4h16v12H10l-5 4v-4H4Z",folder:"M3 5h6l2 2h10v12H3Z",
+    telegram:"M21 4 3 11l6 2.5M21 4l-3.5 15L9 13.500M21 4 9 13.500V20l3.500-4",
     fold:"m6 8 6 6 6-6",more:"m8 5 7 7-7 7",close:"M6 6l12 12M18 6 6 18",back:"M20 12H4m7 7-7-7 7-7"
   };
   function icon(p,k){
@@ -46,8 +47,9 @@ window.makeOrbit = function (api) {
   const header=el(panel,"header"),scroll=el(panel,"div");scroll.id="orbitScroll";
   const bar=el(root,"nav");bar.id="orbitBar";bar.setAttribute("aria-label","Live dashboard");
   const services={git:["GitHub",lilac],vault:["Vaults",sky],ai:["Assistants",mint],outputs:["Outputs",pink],
-    day:["Today",lilac],needs:["Needs you",amber],pc:["System",mint],add:["Add project",lilac],fold:["Fold controls","#adb3bf"]};
+    day:["Today",lilac],needs:["Needs you",amber],pc:["System",mint],add:["Add project",lilac],telegram:["Telegram",sky],fold:["Fold controls","#adb3bf"]};
   const btn={},badges={},tips={};
+  const inApp=!!window.chrome?.webview; // Telegram opens in a window of the app, so a browser has no such button
   let path=[],lastAction=Date.now(),folded=false,screenKey="";
   const started=now();
   const seen=get("seen",{}),last={},active=new Map(),pinned=new Set(),folds=new Set();
@@ -58,13 +60,14 @@ window.makeOrbit = function (api) {
   }
   function toggleBar(v){
     folded=v;
-    for(const k in services)if(k!=="fold")btn[k].hidden=(v&&!btn[k].classList.contains("alert"))||(k==='git'&&!data().repos);
+    for(const k in services)if(k!=="fold")btn[k].hidden=(v&&!btn[k].classList.contains("alert"))||(k==='git'&&!data().repos)||(k==="telegram"&&!inApp);
     btn.fold.querySelector("svg").style.transform=v?"rotate(180deg)":"";
     btn.fold.setAttribute("aria-label",tips.fold.textContent=v?"Show controls":"Fold controls");
   }
   for(const [k,[label,c]] of Object.entries(services)){
     const b=btn[k]=action(el(bar,"button","service "+k),()=>{
       if(k==="fold"){go();toggleBar(!folded);return}
+      if(k==="telegram"){go();window.chrome.webview.postMessage("telegram");return}
       if(path[0]===k)return go();
       go(k);
       // The bell goes straight to the chat that asks. With several asking, the list is there to choose from.
@@ -77,12 +80,14 @@ window.makeOrbit = function (api) {
     badges[k]=el(b,"span","badge");badges[k].hidden=true;
     tips[k]=el(b,"span","tip",label);
   }
+  btn.telegram.hidden=!inApp;
   function badge(k,n,tip,urgent=false){
     badges[k].hidden=!n;badges[k].textContent=n>99?"99+":n||"";
     tips[k].textContent=tip||services[k][0];btn[k].setAttribute("aria-label",tips[k].textContent);
     btn[k].classList.toggle("alert",urgent);
     if(folded)btn[k].hidden=!urgent;
   }
+  window.telegramBadge=n=>{if(inApp)badge("telegram",n,n?`Telegram: ${n} new for your bot`:"")};
   function flash(k){
     const b=btn[k];b.hidden=false;b.classList.remove("flash");void b.offsetWidth;b.classList.add("flash");
     if(folded)setTimeout(()=>{if(folded&&!b.classList.contains("alert"))b.hidden=true},2500);
