@@ -142,6 +142,7 @@ namespace VaultWallpaper
                     {
                         if (mine.IsCancellationRequested) return; try { await Guard(u, mine.Token); } catch (Exception e) when (!mine.IsCancellationRequested) { Log.Write("Telegram guard: " + e.GetType().Name); }
                     }
+                    try { await SweepUp(mine.Token); } catch (Exception e) when (!mine.IsCancellationRequested) { Log.Write("Telegram guard: " + e.GetType().Name); }
                 }
                 catch (Exception e)
                 {

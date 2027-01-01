@@ -110,14 +110,17 @@ namespace VaultWallpaper
                 string first = (S(who[0], "first_name") ?? "").Trim(); bool plain = who.Length == 1 && Regex.IsMatch(first, @"^[\p{L}\p{N} '-]{1,24}$");      // a name can be an advertisement: only a plain one is repeated
                 await Answer(chat, (guard.welcome ?? "").Replace("{name}", plain ? " " + first : ""), 0, cancel); return;
             }
-            string text = S(m, "text") ?? S(m, "caption") ?? ""; if (text == "") return; var may = await May(chat, cancel); long from = D(m, "from") is Dictionary<string, object> f ? Convert.ToInt64(f["id"]) : 0;
+            if (Service.Any(m.ContainsKey)) return; string text = S(m, "text") ?? S(m, "caption") ?? ""; var may = await May(chat, cancel); long from = D(m, "from") is Dictionary<string, object> f ? Convert.ToInt64(f["id"]) : 0;
             bool house = Yes(m, "is_automatic_forward") || D(m, "sender_chat") is Dictionary<string, object> sc && Convert.ToInt64(sc["id"]).ToString() == chat, staff = house || may.Staff.Contains(from) && !g.test;
             if (!staff)
             {
-                string why = Spam(m, text); if (why == null && !edited && text.Length >= 5 && !Room("same " + chat + " " + from + " " + text.GetHashCode(), 2, 60)) why = "the same message again and again";
+                // pictures and stickers flood too, so this comes before looking at the words
+                string who = chat + " " + (D(m, "sender_chat") is Dictionary<string, object> sender ? Convert.ToInt64(sender["id"]) : from), again = null;
+                if (!edited && Flood(chat, who, m, text, id, from, fresh, out again)) return;
+                string why = text == "" ? null : Spam(m, text) ?? again;
                 if (why != null) { await Jail(chat, id, from, why, may, g, fresh, cancel); return; }
             }
-            if (edited || !fresh) return;
+            if (edited || !fresh || text == "") return;
             var cmd = Regex.Match(text, @"^/([A-Za-z0-9_]{1,32})(?:@(\w+))?(?:\s|$)");
             if (cmd.Success && (!cmd.Groups[2].Success || cmd.Groups[2].Value.Equals(User, StringComparison.OrdinalIgnoreCase)))
             {
@@ -132,11 +135,54 @@ namespace VaultWallpaper
             bool gone = false; try { gone = may.Delete && await Call(token, "deleteMessage", new Dictionary<string, object> { ["chat_id"] = chat, ["message_id"] = id }, cancel, 15) is bool b && b; } catch (Refused e) { Log.Write("Telegram guard: a message could not be removed (" + e.Code + ")"); rights.Remove(chat); }
             var old = Chat(chat)?.messages.FirstOrDefault(x => x.id == id); if (old != null) { old.removed = gone ? why : null; old.suspect = gone ? null : why; Save(); Tell(); }
             if (!gone) { if (g.test && fresh && Room("can't " + chat, 1, 15)) await Answer(chat, "I would remove this (" + why + "), but I have to be an admin with \"Delete messages\" first.", id, cancel); return; }
+            await Strike(chat, from, why, may, g, fresh, cancel);
+        }
+        async Task Strike(string chat, long from, string why, Rights may, GuardChat g, bool fresh, CancellationToken cancel)
+        {
             bool third = !Room("strike " + chat + from, 2, 3600) && from != 0 && !may.Staff.Contains(from);
             if (third && may.Restrict && Chat(chat)?.type == "supergroup")      // three within the hour: an hour of silence
                 try { await Call(token, "restrictChatMember", new Dictionary<string, object> { ["chat_id"] = chat, ["user_id"] = from, ["until_date"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 3600, ["permissions"] = new Dictionary<string, object> { ["can_send_messages"] = false } }, cancel, 15); await Answer(chat, "Third one within the hour: that account can't write here for an hour.", 0, cancel); return; }
                 catch (Refused e) { Log.Write("Telegram guard: somebody could not be silenced (" + e.Code + ")"); }
-            if (fresh && Room("jail " + chat, 1, g.test ? 3 : 30)) await Answer(chat, "\U0001F694 That message went to jail: " + why + ".", 0, cancel);
+            if (fresh && Room("jail " + chat, 1, g.test ? 3 : 30)) await Answer(chat, "\U0001F694 " + (why == Fast ? "Those messages" : "That message") + " went to jail: " + why + ".", 0, cancel);
+        }
+
+        // ---- floods: what each person sent in the last minute, by Telegram's clock, so a night of messages read at once is no flood
+        class Sent { public long At, Id; public string Album, Words; public bool Out; }
+        class Sweep { public List<long> Ids = new List<long>(); public HashSet<long> From = new HashSet<long>(); }
+        readonly Dictionary<string, List<Sent>> lately = new Dictionary<string, List<Sent>>(); readonly Dictionary<string, Sweep> sweeps = new Dictionary<string, Sweep>();
+        const string Fast = "too many messages at once"; const int Burst = 6, BurstSeconds = 10, Minute = 20;
+        static readonly string[] Service = { "left_chat_member", "pinned_message", "new_chat_title", "new_chat_photo", "delete_chat_photo", "group_chat_created", "supergroup_chat_created" };
+        /// <summary>Six within ten seconds, or more than twenty in a minute. The whole burst goes, and all that follows until it slows down.</summary>
+        bool Flood(string chat, string who, Dictionary<string, object> m, string text, long id, long from, bool fresh, out string again)
+        {
+            long at = Convert.ToInt64(m["date"]); again = null; if (!lately.TryGetValue(who, out var l)) { if (lately.Count > 2000) lately.Clear(); lately[who] = l = new List<Sent>(); }
+            l.RemoveAll(x => at - x.At > 60); string words = Regex.Replace(Flat(text).ToLowerInvariant(), @"[^\p{L}\p{N}]", ""); if (words.Length < 5) words = text.Length >= 5 ? text : null;
+            var now = new Sent { At = at, Id = id, Album = S(m, "media_group_id"), Words = words }; l.Add(now);
+            if (words != null && l.Count(x => x.Words == words) > 2) again = "the same message again and again";
+            int Count(IEnumerable<Sent> s) => s.GroupBy(x => x.Album ?? "#" + x.Id).Count();      // ten pictures sent as one album are one message
+            var burst = l.Where(x => at - x.At < BurstSeconds).ToList(); bool quick = Count(burst) >= Burst; if (!quick && Count(l) <= Minute) return false;
+            if (!sweeps.TryGetValue(chat, out var w)) sweeps[chat] = w = new Sweep();
+            foreach (var x in quick ? burst : new List<Sent> { now }) if (!x.Out) { x.Out = true; w.Ids.Add(x.Id); }
+            if (fresh) w.From.Add(from); return true;
+        }
+        /// <summary>Removes the floods of one round together: one request, however many messages.</summary>
+        async Task SweepUp(CancellationToken cancel)
+        {
+            foreach (string chat in sweeps.Keys.ToArray())
+            {
+                var w = sweeps[chat]; sweeps.Remove(chat); var g = Watched(chat); if (g == null) continue; var may = await May(chat, cancel); bool all = may.Delete;
+                for (int i = 0; i < w.Ids.Count; i += 100)
+                {
+                    var part = w.Ids.Skip(i).Take(100).ToArray(); bool gone = false;
+                    for (int go = 0; go < 2 && may.Delete && !gone; go++)
+                        try { gone = await Call(token, "deleteMessages", new Dictionary<string, object> { ["chat_id"] = chat, ["message_ids"] = part }, cancel, 15) is bool b && b; if (!gone) break; }
+                        catch (Refused e) { if (e.Code == 429 && go == 0) { await Task.Delay(Math.Min(30, Math.Max(1, e.Wait)) * 1000, cancel); continue; } Log.Write("Telegram guard: a flood could not be removed (" + e.Code + ")"); rights.Remove(chat); break; }
+                    all &= gone; foreach (var x in Chat(chat)?.messages.Where(x => part.Contains(x.id)) ?? new BotMessage[0]) { x.removed = gone ? Fast : null; x.suspect = gone ? null : Fast; }
+                }
+                Save(); Tell(); if (w.From.Count == 0) continue;
+                if (!all) { if (g.test && Room("can't " + chat, 1, 15)) await Answer(chat, "I would remove this (" + Fast + "), but I have to be an admin with \"Delete messages\" first.", 0, cancel); continue; }
+                foreach (long from in w.From) if (Room("flood " + chat + from, 1, 10)) await Strike(chat, from, Fast, may, g, true, cancel);      // one strike for a burst, another if it goes on
+            }
         }
 
         // ---- the rules

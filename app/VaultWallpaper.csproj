@@ -7,7 +7,7 @@
     <RootNamespace>VaultWallpaper</RootNamespace>
     <AssemblyTitle>Vault Wallpaper</AssemblyTitle>
     <Product>Vault Wallpaper</Product>
-    <Version>1.0.7</Version>
+    <Version>1.0.8</Version>
     <LangVersion>latest</LangVersion>
     <PlatformTarget>x64</PlatformTarget>
     <ApplicationManifest>app.manifest</ApplicationManifest>
