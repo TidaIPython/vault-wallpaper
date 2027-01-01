@@ -17,7 +17,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace VaultWallpaper
 {
-    public class BotMessage { public long id { get; set; } public string from { get; set; } public string text { get; set; } public long time { get; set; } public bool mine { get; set; } public bool edited { get; set; }
+    public class BotMessage { public long id { get; set; } public string from { get; set; } public string text { get; set; } public long time { get; set; } public bool mine { get; set; } public bool assistant { get; set; } public bool edited { get; set; }
         /// <summary>Why the guard took it out of the chat, or would have.</summary>
         public string removed { get; set; } public string suspect { get; set; } }
     public class BotChat { public string id { get; set; } public string title { get; set; } public string type { get; set; } public int unread { get; set; } public bool canDelete { get; set; } public List<BotMessage> messages { get; set; } = new List<BotMessage>(); }
@@ -26,7 +26,7 @@ namespace VaultWallpaper
     /// <summary>
     /// The owner's own Telegram bot. Its key (token) is kept encrypted for this Windows account and never logged or shown.
     /// It reads by asking Telegram for news; it writes from Send, which only the owner's press in the window calls, and from
-    /// the guard (TelegramGuard.cs) in the groups where the owner switched that on.
+    /// TelegramGuard.cs: the guard and the assistant, each only in the chats where the owner switched it on.
     /// Everything here runs on the app's own thread, so nothing needs a lock.
     /// </summary>
     public partial class TelegramBot
@@ -325,7 +325,7 @@ namespace VaultWallpaper
             {
                 state = new
                 {
-                    tab = app.Config.telegramTab == "bot" ? "bot" : "mine", set = bot.Set, name = bot.Name, user = bot.User, status = bot.Status, ok = bot.Ok, readsAll = bot.ReadsAll, unread = bot.Unread, open = chat, draft = bot.Draft(chat), guard = bot.Guards(chat), canDelete = bot.Chat(chat)?.canDelete == true,
+                    tab = app.Config.telegramTab == "bot" ? "bot" : "mine", set = bot.Set, name = bot.Name, user = bot.User, status = bot.Status, ok = bot.Ok, readsAll = bot.ReadsAll, unread = bot.Unread, open = chat, draft = bot.Draft(chat), guard = bot.Guards(chat), assistant = bot.Assisted(chat), canDelete = bot.Chat(chat)?.canDelete == true,
                     chats = bot.Chats.Select(c => new { c.id, c.title, c.type, c.unread, last = c.messages.LastOrDefault()?.text ?? "", time = c.messages.LastOrDefault()?.time ?? 0 }).ToArray(), messages = bot.Chat(chat)?.messages
                 }
             });
@@ -344,6 +344,7 @@ namespace VaultWallpaper
                 case "forget": bot.Forget(); break;
                 case "open": chat = V("chat"); bot.Read(chat); break;
                 case "guard": bot.SetGuard(V("chat"), V("on") == "true"); break;
+                case "assistant": bot.SetAssistant(V("chat"), V("on") == "true"); break;
                 case "dropDraft": bot.DropDraft(V("chat")); break;
                 case "botfather":      // in the owner's own tab, where they are signed in
                     app.Config.telegramTab = "mine"; app.Config.Save(); start = "#?tgaddr=" + Uri.EscapeDataString("tg://resolve?domain=BotFather");

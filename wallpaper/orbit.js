@@ -426,6 +426,12 @@ window.makeOrbit = function (api) {
         (slot[name]??={r:[],c:[]})[k].push(id);
       }
     }
+    // one assistant can sign with two names: they are one ring, and a note both names touched counts once
+    for(const h in hours){
+      const one={};
+      for(const [name,q] of Object.entries(hours[h])){const o=one[mapName(name)]??={r:[],c:[]};for(const k of ["r","c"])o[k]=[...new Set(o[k].concat(q[k]||[]))]}
+      hours[h]=one;
+    }
     const names=[...new Set(Object.values(hours).flatMap(h=>Object.keys(h)))].sort();
     const dial=el(scroll,"div","dial"),svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
     svg.setAttribute("viewBox","0 0 180 180");dial.appendChild(svg);

@@ -153,7 +153,7 @@ namespace VaultWallpaper
                 measuring = true;
                 Task.Run(() => { string s = null; try { s = info.Script(); } catch { } ui.Post(_ => { measuring = false; if (s == null) return; if (!Paused) Desktop?.Page.Run(s); pageWindow?.Page.Run(s); }, null); });
             }
-            if (tick % 5 == 0) { Badge(); bot.GuardTick(); } telegram?.Push(); window?.Push();
+            if (tick % 5 == 0) { Badge(); bot.GuardTick(); } bot.SayTick(); telegram?.Push(); window?.Push();
         }
         public void Badge() { string s = "window.telegramBadge&&telegramBadge(" + bot.Unread + "," + (telegram?.Visible == true ? "true" : "false") + ")"; if (!Paused) Desktop?.Page.Run(s); pageWindow?.Page.Run(s); }
         void Asked(string what) { if (what == "telegram") Telegram().Toggle(); else if (what == "telegram away") telegram?.Away(); }

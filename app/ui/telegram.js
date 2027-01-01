@@ -1,7 +1,7 @@
 "use strict";
 // The bot tab of the Telegram window. Messages come from strangers: they are only ever set as text, never as HTML.
 const $=id=>document.getElementById(id),app=window.chrome.webview,say=(what,more)=>app.postMessage({do:what,...more});
-let sureGuard=0,late=false,s=null,sending=false,sentText="",sure=0;const typed={};let shown=null;
+let press={},late=false,s=null,sending=false,sentText="",sure=0;/* the two switches: a second press within five seconds, in the same chat, turns one on */const SW={guard:["Guard","Press again: it acts by itself"],assistant:["Assistant","Press again: it may write here"]},waits=k=>press.key===k&&press.chat===s.open&&Date.now()-press.at<5000;const typed={};let shown=null;
 const el=(p,tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;p.appendChild(n);return n};
 const clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}),day=t=>new Date(t*1000).toLocaleDateString([],{weekday:"long",month:"long",day:"numeric"});
 function grow(){const t=$("text");t.style.height="38px";t.style.height=Math.min(150,t.scrollHeight+2)+"px"}
@@ -19,11 +19,11 @@ function draw(){
   if(shown!==s.open){if(shown)typed[shown]=$("text").value;$("text").value=typed[s.open]||"";grow();error()}
   const box=$("msgs"),moved=shown!==s.open,low=moved||box.scrollHeight-box.scrollTop-box.clientHeight<60,was=box.scrollTop;shown=s.open;
   $("draft").hidden=!open||!s.draft;$("draftText").textContent=s.draft;if(!open)return;
-  $("name").textContent=open.title;const g=$("guard");g.hidden=!/group/.test(open.type);g.classList.toggle("on",s.guard);if(Date.now()-sureGuard>5000)g.textContent=s.guard?"Guard on":"Guard off";
+  $("name").textContent=open.title;if(press.chat!==s.open)press={};$("guard").hidden=!/group/.test(open.type);for(const k in SW){const b=$(k);b.classList.toggle("on",s[k]);b.textContent=waits(k)?SW[k][1]:SW[k][0]+(s[k]?" on":" off")}
   $("text").placeholder=`Write as ${s.name}`;$("text").title="Enter sends, Shift+Enter starts a new line";
   late=!!getSelection().toString()&&!moved;if(late)return; // text being copied stays selected; drawn when it is let go
   box.replaceChildren();let d="",by="";
-  for(const m of s.messages||[]){const now=day(m.time);if(now!==d){el(box,"div","day",now);d=now;by=""}const n=el(box,"div","m"+(m.mine?" me":""));if(!m.mine&&m.from!==by)el(n,"b","",m.from);by=m.mine?"":m.from;el(n,"span","",m.text);if(m.removed||m.suspect){if(m.removed)n.classList.add("gone");el(n,"em","",m.removed?"Removed: "+m.removed:"Left standing: "+m.suspect)}el(n,"small","",(m.edited?"edited · ":"")+clock(m.time))}
+  for(const m of s.messages||[]){const now=day(m.time);if(now!==d){el(box,"div","day",now);d=now;by=""}const n=el(box,"div","m"+(m.mine?" me":""));if(!m.mine&&m.from!==by)el(n,"b","",m.from);by=m.mine?"":m.from;el(n,"span","",m.text);if(m.assistant)el(n,"em","","Written by the assistant");if(m.removed||m.suspect){if(m.removed)n.classList.add("gone");el(n,"em","",m.removed?"Removed: "+m.removed:"Left standing: "+m.suspect)}el(n,"small","",(m.edited?"edited · ":"")+clock(m.time))}
   box.scrollTop=low?box.scrollHeight:was;
 }
 document.addEventListener("selectionchange",()=>{if(late&&!getSelection().toString())draw()});
@@ -48,6 +48,7 @@ $("text").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preve
 $("use").onclick=()=>{const t=$("text");t.value=t.value.trim()?t.value.trimEnd()+"\n"+s.draft:s.draft;grow();t.focus();say("dropDraft",{chat:shown})};
 $("drop").onclick=()=>say("dropDraft",{chat:shown});
 $("guard").title="Removes spam, answers commands and welcomes people by itself, while this PC is on";
-$("guard").onclick=()=>{if(s.guard||Date.now()-sureGuard<5000){const on=!s.guard;sureGuard=0;say("guard",{chat:shown,on:String(on)});return}sureGuard=Date.now();$("guard").textContent="Press again: it acts by itself";setTimeout(()=>{if(s)draw()},5100)};
+$("assistant").title="Lets an assistant on this PC write in this chat as the bot";
+for(const k in SW)$(k).onclick=()=>{const chat=s.open;if(s[k]||waits(k)){press={};say(k,{chat,on:String(!s[k])});return}press={key:k,chat,at:Date.now()};draw();setTimeout(()=>{if(s)draw()},5100)};
 $("forget").onclick=()=>{const b=$("forget");if(Date.now()-sure<5000){sure=0;b.textContent="Remove bot";say("forget");return}sure=Date.now();b.textContent="Press again to remove";setTimeout(()=>{if(Date.now()-sure>=5000)b.textContent="Remove bot"},5100)};
 say("ready");

@@ -10,7 +10,9 @@ using System.Threading.Tasks;
 namespace VaultWallpaper
 {
     /// <summary>test: the group's admins are treated like everybody else, to try it out.</summary>
-    public class GuardChat { public bool on { get; set; } public bool test { get; set; } public bool greeted { get; set; } }
+    public class GuardChat { public bool on { get; set; } public bool test { get; set; } public bool greeted { get; set; }
+        /// <summary>An assistant on this PC may write here as the bot, through the folder "say".</summary>
+        public bool assistant { get; set; } }
     /// <summary>telegram\guard.json. Every text is the owner's; an empty one is not sent.</summary>
     public class GuardSettings
     {
@@ -48,6 +50,45 @@ namespace VaultWallpaper
         {
             var c = Chat(chat); if (c == null || c.type != "group" && c.type != "supergroup") return; Settings(); if (guard.chats == null) guard.chats = new Dictionary<string, GuardChat>();
             if (!guard.chats.TryGetValue(chat, out GuardChat g) || g == null) guard.chats[chat] = g = new GuardChat(); g.on = on; SaveGuard(); rights.Remove(chat); Log.Write("Telegram: the guard was switched " + (on ? "on" : "off") + " for a group"); Tell(); GuardTick();
+        }
+        public bool Assisted(string chat) => chat != null && Settings().chats != null && guard.chats.TryGetValue(chat, out GuardChat g) && g != null && g.assistant;
+        public void SetAssistant(string chat, bool on)
+        {
+            if (Chat(chat) == null) return; Settings(); if (guard.chats == null) guard.chats = new Dictionary<string, GuardChat>();
+            if (!guard.chats.TryGetValue(chat, out GuardChat g) || g == null) guard.chats[chat] = g = new GuardChat(); g.assistant = on; SaveGuard(); Log.Write("Telegram: writing by an assistant was switched " + (on ? "on" : "off") + " for a chat"); Tell();
+        }
+
+        // ---- an assistant puts {"chat","text","reply"} as a .json file into telegram\say; what became of it is in said.json
+        class SayFile { public string chat { get; set; } public string text { get; set; } public long reply { get; set; } }
+        public class SaidLine { public string file { get; set; } public bool ok { get; set; } public string what { get; set; } public long time { get; set; } }
+        static string SayDir => Path.Combine(Dir, "say"); List<SaidLine> saidLines = new List<SaidLine>(); bool saying;
+        /// <summary>Only where the owner switched it on, at most ten a minute, never twice, and nothing older than ten minutes.</summary>
+        public async void SayTick()
+        {
+            if (saying || token == null || !Ok || stop == null || !Directory.Exists(SayDir)) return; saying = true; var cancel = stop.Token;
+            try
+            {
+                foreach (string f in Directory.GetFiles(SayDir, "*.json").OrderBy(x => x).Take(5))
+                {
+                    string what = "sent"; bool ok = false; SayFile s = null; bool old = DateTime.UtcNow - File.GetLastWriteTimeUtc(f) > TimeSpan.FromMinutes(10);
+                    try { s = json.Deserialize<SayFile>(File.ReadAllText(f, Encoding.UTF8)); } catch (IOException) { continue; } catch (Exception) { }
+                    File.Delete(f);      // before sending: rather lost than said twice
+                    string text = (s?.text ?? "").Trim();
+                    if (text == "" || text.Length > 4096) what = "not sent: no text, or more than 4,096 characters"; else if (old) what = "not sent: older than ten minutes";
+                    else if (Chat(s.chat) == null) what = "not sent: the bot does not know this chat"; else if (!Assisted(s.chat)) what = "not sent: the owner has not switched the assistant on for this chat";
+                    else if (!Room("assistant " + s.chat, 10, 60)) what = "not sent: more than ten in a minute";
+                    else
+                        try
+                        {
+                            var a = new Dictionary<string, object> { ["chat_id"] = s.chat, ["text"] = text }; if (s.reply != 0) a["reply_parameters"] = new Dictionary<string, object> { ["message_id"] = s.reply, ["allow_sending_without_reply"] = true };
+                            var m = await Call(token, "sendMessage", a, cancel, 20) as Dictionary<string, object>; ok = true; Add(m, false, true); long id = Convert.ToInt64(m["message_id"]); var mine = Chat(s.chat)?.messages.FirstOrDefault(x => x.id == id); if (mine != null) mine.assistant = true; Save();
+                        }
+                        catch (Refused e) { what = "not sent: " + e.Message; } catch (Exception) { what = "no answer from Telegram: look in the chat before sending it again"; }
+                    saidLines.Add(new SaidLine { file = Path.GetFileName(f), ok = ok, what = what, time = DateTimeOffset.UtcNow.ToUnixTimeSeconds() }); if (saidLines.Count > 50) saidLines.RemoveAt(0); Write(Path.Combine(Dir, "said.json"), json.Serialize(saidLines)); if (!ok) Log.Write("Telegram: a message of the assistant was not sent"); Tell();
+                }
+            }
+            catch (Exception e) { if (!cancel.IsCancellationRequested) Log.Write("Telegram assistant: " + e.GetType().Name); }
+            finally { saying = false; }
         }
         void GuardsOff() { Settings(); if (guard.chats == null || guard.chats.Count == 0) return; guard.chats.Clear(); SaveGuard(); }
         void GuardMoved(string was, string now) { Settings(); if (guard.chats != null && guard.chats.TryGetValue(was, out GuardChat g)) { guard.chats.Remove(was); guard.chats[now] = g; SaveGuard(); } rights.Remove(was); }
@@ -188,6 +229,8 @@ namespace VaultWallpaper
         // ---- the rules
         static readonly TimeSpan Limit = TimeSpan.FromMilliseconds(200); const RegexOptions Loose = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
         static readonly Regex Scam = new Regex(@"(?<!never |n't |not |no one will |nobody will )\b(send|share|enter|verify|import|give|submit|type)\b.{0,25}\b(seed|recovery|secret) ?phrase|(?<!never |n't |not )\b(send|share|enter|import|give|submit)\b.{0,25}\bprivate keys?\b|(?<!never |n't |not )\b(connect|validate|verify|sync|link)\b.{0,15}\bwallets?\b.{0,40}\b(claim|airdrop|reward|bonus|receive|free)|\bclaim\b.{0,20}\b(your|free)\b.{0,20}\b(airdrop|reward|tokens?|bonus)|\bdouble your\b.{0,15}\b(sol|eth|btc|money|coins?|crypto)|\bguaranteed?\b.{0,15}\b(profits?|returns?|gains)|\b(dm|pm|message|inbox|text|contact) me\b.{0,20}\b(profit|invest|earn|signals?|recover)", Loose, Limit);
+        /// <summary>People warning each other. Only the warning itself is left out, so what stands beside it is still looked at.</summary>
+        static readonly Regex Warning = new Regex(@"\b(never|do not|don't|dont|should not|shouldn't|must not|no one should|nobody should)(\s+(ever|even|just|simply|please|send|share|enter|give|submit|type|import|connect|or|and))*\s+(send|share|enter|verify|import|give|submit|type|connect|validate|sync|link)\b[^.!?,;:]{0,25}?\b((seed|recovery|secret) ?phrases?|private keys?|wallets?(\s+(to|and) (claim|receive|get)( (your|a|an|the|any|free))*\s+(airdrops?|rewards?|tokens?|bonus))?)|\b(if|when|anyone|someone|somebody|whoever|people)\b[^.!?]{0,30}\b(asks?|asking|tells?|telling|wants?)\b( you| u)?( to)?\s+(send|share|enter|verify|import|give|submit|type|connect)\b[^.!?]{0,25}?\b((seed|recovery|secret) ?phrases?|private keys?|wallets?)\b((?!\bnot\b|n't)[^.!?]){0,25}\b(scam\w*|block|report|fake|fraud)\b", Loose, Limit);
         static readonly Regex Seller = new Regex(@"\b(i|we)\b.{0,20}\b(can|could|will|offer|provide|do|help)\b.{0,40}\b(market|marketing|promot\w*|shill\w*|listings?|trending|volume|followers|holders|members|influencers?|kols?)\b|\b(marketing|promotion|listing|trending|volume|shilling) (services?|offers?|packages?|team|agency|bot)\b|\b(dm|contact|message) (the )?(dev|owner|admin|team) (for|about)\b.{0,30}\b(promo\w*|marketing|collab\w*|partnership|listing)", Loose, Limit);
         static readonly Regex Pump = new Regex(@"(?<![1-9A-HJ-NP-Za-km-z])[1-9A-HJ-NP-Za-km-z]{28,40}pump(?![1-9A-HJ-NP-Za-km-z])", RegexOptions.CultureInvariant, Limit);
         /// <summary>Lookalike letters and hidden signs made plain.</summary>
@@ -195,7 +238,7 @@ namespace VaultWallpaper
         string Spam(Dictionary<string, object> m, string text)
         {
             foreach (string l in Links(m, text)) if (!Allowed(l)) return "a link I don't know";
-            try { if (Scam.IsMatch(Flat(text))) return "it looks like a scam"; } catch (RegexMatchTimeoutException) { }
+            try { if (Scam.IsMatch(Warning.Replace(Flat(text), " "))) return "it looks like a scam"; } catch (RegexMatchTimeoutException) { }
             if (guard.addresses != null && guard.addresses.Count > 0) foreach (Match a in Pump.Matches(text)) if (!guard.addresses.Contains(a.Value)) return "another coin's address";
             return null;
         }
