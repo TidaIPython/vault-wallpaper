@@ -11,6 +11,11 @@ if ((Test-Path -LiteralPath $gf) -and ((Get-Date) - (Get-Item -LiteralPath $gf).
     $gt = ''; try { $gt = [System.IO.File]::ReadAllText($gf) } catch { }
     if ($gt.Contains('"on":true')) { exit 0 }
 }
+# How much of the 5-hour and weekly limits is used: asked every five minutes, without using tokens (chat\limits.py).
+$lc = Join-Path $env:LOCALAPPDATA 'VaultWallpaper\limits-asked.txt'
+if (-not (Test-Path -LiteralPath $lc) -or ((Get-Date) - (Get-Item -LiteralPath $lc).LastWriteTime).TotalSeconds -gt 285) {
+    try { [void][System.IO.Directory]::CreateDirectory((Split-Path -Parent $lc)); [System.IO.File]::WriteAllText($lc, ''); Start-Process python -WindowStyle Hidden -ArgumentList ('-B "' + (Join-Path $here 'chat\limits.py') + '"') } catch { }
+}
 # A new line in Handoff/Messages.md that names another assistant wakes that one, a few times a day (chat\ask.py --wake).
 $mf = Join-Path $vault 'Handoff\Messages.md'; $wf = Join-Path $env:LOCALAPPDATA 'VaultWallpaper\ask\wake.json'
 if ((Test-Path -LiteralPath $mf) -and -not (Test-Path -LiteralPath (Join-Path $here 'wake-off.txt')) -and (-not (Test-Path -LiteralPath $wf) -or (Get-Item -LiteralPath $mf).LastWriteTime -gt (Get-Item -LiteralPath $wf).LastWriteTime)) {

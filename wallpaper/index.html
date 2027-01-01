@@ -891,8 +891,8 @@
 
   var TOK = [["in", "input", "#9a9fa8"], ["out", "output", "#c3c5ca"], ["cw", "cache write", "#7f8b99"]], tokKey = "";
   // One counter per chat tool: a ring with today's new work, what it was made of, and how much of the plan's 5-hour and
-  // weekly limits is left. The limits are what each tool itself last reported (Codex in its transcript, Claude Code
-  // through chat\claude-limits.ps1); without a figure the row says so instead of guessing.
+  // weekly limits is left. The limits are what each tool itself last reported (chat\limits.py asks both every five minutes);
+  // without a figure the row says so instead of guessing.
   // Separate tabs for the destinations actually exposed by each assistant's local feed.
   (function () {
     var root = $("browsers"), panel = $("browserPanel"), toggle = $("browserToggle");
@@ -1006,7 +1006,8 @@
   function limitText(w) {
     if (!w) return ["not known yet", null];
     var d = new Date(w.r * 1000), left = Math.max(0, Math.round(100 - w.u)), hm = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-    if (d < Date.now()) return ["has reset", 100];
+    if (!w.r && !w.u) return ["100% left", 100];      // nothing used yet, so no reset time
+    if (d < Date.now()) return ["was reset " + hm, null];      // an old figure: what was used since is not known until the next check
     return [left + "% left", left, (d - Date.now() < 20 * 3600e3 ? "" : d.toLocaleDateString("en-US", { weekday: "short" }) + " ") + hm];
   }
   function setTokens(tk) {
@@ -1036,7 +1037,8 @@
       var side = add(row, "div"), tb = add(side, "table");
       TOK.forEach(function (k, idx) {
         var tr = add(tb, "tr"), a = add(tr, "td"); add(a, "i").style.background = cols[idx]; a.appendChild(document.createTextNode(k[1]));
-        add(tr, "td", "n", (u[k[0]] || 0).toLocaleString("en-US"));
+        var inInput = tn === "codex" && k[0] === "cw" && !u.cw;      // Codex gives no figure for it: that text is part of its input
+        add(tr, "td", "n", inInput ? "in input" : (u[k[0]] || 0).toLocaleString("en-US")); if (inInput) tr.className = "dim";
       });
       // Cache reads are the same conversation sent again on each step, so they stand apart from the new work.
       var cr = add(tb, "tr", "dim"); add(cr, "td", "", "re-read from cache"); add(cr, "td", "n", (u.cr || 0).toLocaleString("en-US"));

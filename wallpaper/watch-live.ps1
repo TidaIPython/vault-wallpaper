@@ -778,10 +778,13 @@ try {
             # Only totals are written. The one session named is a vault session already shown above.
             $sesTok = $null
             if ($show.Count -gt 0) { $sesTok = @{ title = $list[0].title; total = [int64]$fileTotals[$show[0].path] } }
-            # Claude's limits come from chat\claude-limits.ps1, which Claude Code runs after each reply.
+            # Claude's limits come from chat\limits.py every five minutes, and from chat\claude-limits.ps1 after each reply in a command window.
             $clLim = $null; try { $t = [System.IO.File]::ReadAllText((Join-Path $here 'claude-limits-data.js')); $clLim = $t.Substring($t.IndexOf('{')).TrimEnd(';') | ConvertFrom-Json } catch { }
+            # Codex: what its chats last logged, or the answer chat\limits.py got, whichever is newer.
+            $cxLim = $limits.codex; try { $t = [System.IO.File]::ReadAllText((Join-Path $here 'codex-limits-data.js')); $t = $t.Substring($t.IndexOf('{')).TrimEnd(';'); $cxAt = [regex]::Match($t, '"at":"([^"]+)"').Groups[1].Value
+                if ([string]::CompareOrdinal($cxAt, $limits.at) -gt 0) { $o = $t | ConvertFrom-Json; $cxLim = @{}; foreach ($k in 'h5', 'wk') { if ($o.$k) { $cxLim[$k] = $o.$k } } } } catch { }
             $byTool = @{}; foreach ($k in 'claude', 'codex') { $q = $toolTok[$k]; $byTool[$k] = @{ 'in' = $q[0]; out = $q[1]; cw = $q[2]; cr = $q[3] } }
-            $tokens = @{ day = $day.ToString('yyyy-MM-dd'); 'in' = $tok['in']; out = $tok['out']; cw = $tok['cw']; cr = $tok['cr']; session = $sesTok; byTool = $byTool; limits = @{ claude = $clLim; codex = $limits.codex } }
+            $tokens = @{ day = $day.ToString('yyyy-MM-dd'); 'in' = $tok['in']; out = $tok['out']; cw = $tok['cw']; cr = $tok['cr']; session = $sesTok; byTool = $byTool; limits = @{ claude = $clLim; codex = $cxLim } }
             # Notes changed on disk in the last 10 minutes, whichever chat or program changed them.
             if ($tick % 2 -eq 0) {
                 $cutT = (Get-Date).AddMinutes(-10)

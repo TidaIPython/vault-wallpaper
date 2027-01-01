@@ -146,6 +146,7 @@ wallpaper/
   vault-lists.ps1    writes the list of all vaults (`Vaults.md`) into each vault, and lets Claude Code open the others
   wheel-helper.ps1   passes the mouse wheel and middle button to the wallpaper (Lively does not),
                      and handles local clicks for chats, vaults, preferences and recent pages
+  chat/limits.py          asks both for their 5-hour and weekly usage every five minutes
   chat/claude-limits.ps1  keeps Claude's 5-hour and weekly usage for the token panel (see "Usage left")
   chat/cmd-host.ps1  the chat window: a plain console running claude or codex, set into the panel
   run-hidden.vbs     what the scheduled task runs
@@ -179,13 +180,17 @@ The `*-data.js` files beside the page are written by the scripts and are the onl
 
 ## Usage left
 
-The token panel has a counter for each AI, with how much of the plan's 5-hour and weekly limits is left. Codex's figures need nothing. For Claude, Claude Code only hands them to a status line command, so add this to `%USERPROFILE%\.claude\settings.json`, with your own path (forward slashes):
+The token panel has a counter for each AI, with how much of the plan's 5-hour and weekly limits is left. `chat/limits.py` asks Claude Code and Codex themselves every five minutes (not while a game is open). That uses no tokens and needs Python. It keeps only the percentages and the reset times.
+
+Codex gives no separate figure for cache writes, so the panel says "in input" there.
+
+If you have no Python, Claude Code can still hand its figures over after each reply in a command window. Add this to `%USERPROFILE%\.claude\settings.json`, with your own path (forward slashes):
 
 ```json
 "statusLine": { "type": "command", "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:/path/to/vault/_wallpaper/chat/claude-limits.ps1\"" }
 ```
 
-It keeps only the two percentages and their reset times, prints nothing and sends nothing. Until then the panel says "not known yet".
+Until there is a figure the panel says "not known yet".
 
 ## Credits
 
