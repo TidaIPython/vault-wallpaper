@@ -69,3 +69,10 @@ body.light #orbit .dot img,body.light #orbit .dot video{filter:invert(1) hue-rot
 .panel[data-rest]:not(.min)>.orbitRest{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;border:1px solid #343945;background:#14171ef5;color:#a7afc0;cursor:pointer;pointer-events:auto}
 .orbitRest svg{width:18px;height:18px}
 #orbit .cluster:has(>.sat:nth-child(5):last-child) .sat{flex-basis:28%;max-width:31%}
+/* The bubble above the middle of the bar, and the small bar it opens for a message to every assistant. */
+#orbit #quickSay{position:absolute;left:50%;bottom:calc(100% + 5px);transform:translateX(-50%);width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#a79ccb;background:#14171ef5;border:1px solid #424754;transition:color .2s,border-color .2s,background .2s}
+#orbit #quickSay:before{content:"";position:absolute;inset:-5px;border-radius:50%}
+#orbit #quickSay:is(:hover,.hov){color:var(--ink);border-color:var(--ink);background:#242833}
+#orbit #quickSay svg{width:14px;height:14px}
+#quickBar{position:absolute;left:50%;bottom:calc(100% + 5px);transform:translateX(-50%);z-index:3;width:min(380px,calc(100vw - 32px));height:34px;padding:0 14px;line-height:32px;color:#565b63;background:#0b0c0f;border:1px solid #6f757e;border-radius:17px;pointer-events:auto}
+#quickBar.on span{visibility:hidden}

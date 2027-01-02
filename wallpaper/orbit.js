@@ -82,6 +82,30 @@ window.makeOrbit = function (api) {
     tips[k]=el(b,"span","tip",label);
   }
   btn.telegram.hidden=!inApp;
+  // The bubble above the middle of the bar (owner, 2027-01-01): a click opens a small bar to write to every assistant.
+  // The words are typed in the same field as the message box of the Handoff panel (owner-message.ps1, laid inside the bar).
+  const quick=action(el(root,"button"),()=>quickOpen(),"Message every AI");quick.id="quickSay";icon(quick,"say");
+  const quickBar=el(root,"div");quickBar.id="quickBar";quickBar.hidden=true;el(quickBar,"span","","Message everyone");
+  let quickTimer=0;
+  function quickFlag(fn){
+    const s=document.createElement("script");s.src="message-data.js?t="+Date.now();
+    s.onload=()=>{s.remove();fn(window.SAYING||0)};s.onerror=()=>{s.remove();fn(0)};document.head.appendChild(s);
+  }
+  function quickClose(){clearInterval(quickTimer);quickTimer=0;quickBar.hidden=true;quickBar.classList.remove("on");quickBar.style.height="";quick.hidden=false}
+  function quickOpen(){
+    if(quickTimer)return;go();
+    quickFlag(n=>{
+      if(n||quickTimer)return; // the field is open somewhere else already
+      quick.hidden=true;quickBar.hidden=false;
+      const r=quickBar.getBoundingClientRect(),part=(v,of)=>Math.max(0,Math.min(10000,Math.round(v/of*10000))),at=Date.now();let seen=false;
+      new Image().src="http://127.0.0.1:47613/say?x="+part(r.left+14,innerWidth)+"&y="+part(r.top+2,innerHeight)+"&w="+part(r.width-28,innerWidth)+"&h="+part(r.height-4,innerHeight)+"&l="+(document.body.classList.contains("light")?1:0)+"&to=all&t="+at;
+      quickTimer=setInterval(()=>quickFlag(n=>{
+        if(!quickTimer)return;lastAction=Date.now();
+        if(n){seen=true;quickBar.classList.add("on");quickBar.style.height=34+(Math.min(8,n)-1)*(window.SAYROW||18)+"px"}
+        else if(seen||Date.now()-at>6000)quickClose();
+      }),100);
+    });
+  }
   function badge(k,n,tip,urgent=false){
     badges[k].hidden=!n;badges[k].textContent=n>99?"99+":n||"";
     tips[k].textContent=tip||services[k][0];btn[k].setAttribute("aria-label",tips[k].textContent);

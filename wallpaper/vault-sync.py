@@ -8,6 +8,7 @@ Goes up: every file of the vaults except folders starting with a dot, _wallpaper
 and text that looks like it holds a key. Never pushes to a repository that is not private.
 Comes down: notes, pictures, clips and tables only. Instruction files (CLAUDE.md, AGENTS.md) and anything that could run
 stay as they are on this PC. Changed on both sides: this PC's version stays and the online one is put beside it.
+doorbell.py is started with it, which wakes that assistant when a message for it went up.
 Activity: an online change lights its note on the wallpaper; reads, and what it does elsewhere, come from
 activity/<assistant>/<day>.log.
 """
@@ -245,6 +246,9 @@ if __name__ == '__main__':
     os.makedirs(BASE, exist_ok=True); lock = open(os.path.join(BASE, 'lock'), 'a')
     try: msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
     except OSError: sys.exit()
+    # doorbell.py tells the assistant at once that a message came ("bell" in vault-sync.json); it exits if it runs already
+    bell = os.path.join(HERE, 'doorbell.py')
+    if os.path.exists(bell): subprocess.Popen([sys.executable, bell], cwd=BASE, close_fds=True, creationflags=0x08000000 | 0x00000200, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     with open(CFG, encoding='utf-8-sig') as f: S = Sync(json.load(f))
     try: S.setup(); S.loop()
     except Exception as e: log('stopped:', type(e).__name__, e); time.sleep(20)
