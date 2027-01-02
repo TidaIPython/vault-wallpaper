@@ -15,6 +15,10 @@
 # sends to that one, every other tab to everybody. A message to everybody names one lead, who does any work it asks for, so
 # that they do not all do it: the one named with an @, else the next in turn who is not out of usage and not at work. The
 # line in the notes ends with "[lead: Claude]" for the assistants this script cannot open.
+# A picture can be pasted into the field. It stands in the words as "[picture 1]", with a small view of it
+# above them; taking the mark out, or a click on the view, takes the picture out. On sending it becomes one file in
+# _outputs\Pasted pictures of the vault the message belongs to (a project's: in the app's own folder on this PC), and the message carries only where that file is, so that every
+# assistant looks at the same one.
 param([int]$X = 4000, [int]$Y = 4000, [int]$W = 900, [int]$H = 140, [int]$Light = 0,   # the inside of the bubble, in ten-thousandths of the screen
       [string]$Q = '',   # the mark of a "needs you" line: what is typed is the answer to it, and goes only to who asked
       [switch]$Project,  # "Add project", Message: the field starts with the request, and the owner adds which one
@@ -136,6 +140,27 @@ function Open-Ask([string]$name, [hashtable]$item) {      # into that chat's inb
 }
 if (-not (Get-Shown).dots) { $chats = 'Claude', 'Codex'; $people.Remove('dots') }      # no such vault here
 $script:warn = ''
+# ---- pasted pictures: number -> @{ bytes; ext; file }
+$script:pics = @{}; $picMark = '\[picture (\d+)\]'
+function Save-Pictures([string]$text, [string]$vault) {      # the marks become the places of the files; $null: one could not be written
+    $dir = Join-Path $vault '_outputs\Pasted pictures'
+    # Nothing is written into a project's own folder: it may be a public repository. Its pictures stay on this PC, outside the vaults too.
+    $home2 = @((Get-Shown).all | Where-Object { $_.path -eq $vault -and $_.kind -eq 'project' })[0]
+    if ($home2) { $dir = Join-Path $env:LOCALAPPDATA ('VaultWallpaper\pictures\' + ($home2.name -replace '[^\w -]', '')) }
+    foreach ($m in @([regex]::Matches($text, $picMark))) {
+        $p = $script:pics[[int]$m.Groups[1].Value]; if (-not $p) { continue }
+        if (-not $p.file -or -not $p.file.StartsWith($dir + '\')) {
+            try {
+                [void][System.IO.Directory]::CreateDirectory($dir)
+                $name = (Get-Date).ToString('yyyy-MM-dd HHmmss', [Globalization.CultureInfo]::InvariantCulture) + ' picture ' + $m.Groups[1].Value; $file = Join-Path $dir ($name + $p.ext)
+                for ($i = 2; Test-Path -LiteralPath $file; $i++) { $file = Join-Path $dir "$name ($i)$($p.ext)" }
+                [System.IO.File]::WriteAllBytes($file, $p.bytes); $p.file = $file
+            } catch { $script:warn = 'The picture could not be saved, so nothing was sent'; return $null }
+        }
+        $text = $text.Replace($m.Value, '[picture: ' + $p.file.Replace('\', '/') + ']')
+    }
+    return $text
+}
 function Send([string]$t) {
     $t = ($t -replace '\s+', ' ').Trim(); if (-not $t) { return $null }
     $script:flight = ''; $script:warn = ''; $m = $null; $script:sent = $script:only; $script:route = $null
@@ -147,9 +172,11 @@ function Send([string]$t) {
         $command = $m.text -match '^/(stop|new)$'; if (-not $command) { $script:route = Get-Route $m.text; $m.text = $script:route.text; if (-not $m.text) { $script:warn = 'Write the message after the name'; return $null }; $script:sent = $(if ($script:sent) { $script:sent } else { 'everyone' }) + ', in ' + $script:route.name }
         $who = $(if ($m.to -contains 'All') { $chats } else { @($m.to | Where-Object { $chats -contains $_ }) })
         if ($command) { if ($m.named.Count) { $who = @($m.named | Where-Object { $chats -contains $_ }) }; foreach ($w in $who) { Open-Ask $w @{ text = $m.text; kind = 'message' } }; return @(1, 1) }      # a command, not a message
+        $m.text = Save-Pictures $m.text $script:route.path; if ($script:warn) { return $null }
         $say = $m.text -replace '^/new\s+', ''; $group = @()
         if ($m.to -contains 'All') { $group = @(Get-Group $m.named); $who = $group; $say += " [lead: $($group[0])]" }
     }
+    if ($script:asks) { $t = Save-Pictures $t (Split-Path -Parent (Split-Path -Parent $script:asks[3])); if ($script:warn) { return $null } }
     $line = '- ' + (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) + $(if ($script:asks) { ' Owner to ' + $script:asks[0] + ': Answer to "' + $script:asks[1] + '": ' + $t } else { ' Owner to ' + ($m.to -join ', ') + ': ' + $say })
     $own = $(if ($script:route -and $script:route.kind -eq 'project') { Join-Path $script:route.path 'Handoff\Messages.md' })      # a project's messages stay in the project
     $files = $(if ($script:asks) { @($script:askFiles) } elseif ($own -and (Test-Path -LiteralPath $own)) { @($own) } elseif ($m.to -contains 'All') { @(Get-Files) } else { @(@(Get-Files)[0]) }); $ok = 0; foreach ($f in $files) { if (Add-Line $f $line) { $ok++ } }
@@ -167,8 +194,16 @@ if ($Text) { $r = Send $Text; if ($script:warn) { $script:warn; exit 1 }; "writt
 $created = $false; $mutex = New-Object System.Threading.Mutex($true, 'Local\VaultWallpaperMessage', [ref]$created)
 if (-not $created) { exit 0 }      # the box is already open
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type @'
+Add-Type -ReferencedAssemblies System.Windows.Forms @'
 using System; using System.Runtime.InteropServices;
+// A text field that asks first whether what is pasted (Ctrl+V, Shift+Insert, the menu) is a picture.
+public class PasteBox : System.Windows.Forms.TextBox {
+  public Func<bool> Picture;
+  protected override void WndProc(ref System.Windows.Forms.Message m) {
+    if (m.Msg == 0x302 && !ReadOnly && Picture != null && Picture()) return;
+    base.WndProc(ref m);
+  }
+}
 public static class Front {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
@@ -197,7 +232,7 @@ $f = New-Object System.Windows.Forms.Form
 $f.Text = 'Message all the AIs'; $f.FormBorderStyle = 'None'; $f.AutoScaleMode = 'None'; $f.BackColor = $bg; $f.TopMost = $true; $f.ShowInTaskbar = $false; $f.KeyPreview = $true; $f.StartPosition = 'Manual'
 $f.MinimumSize = New-Object System.Drawing.Size(1, 1)
 $f.Bounds = New-Object System.Drawing.Rectangle([int]($scr.Left + $scr.Width * $X / 10000), [int]($scr.Top + $scr.Height * $Y / 10000), [int]($scr.Width * $W / 10000), [int]($scr.Height * $H / 10000))
-$t = New-Object System.Windows.Forms.TextBox
+$t = New-Object PasteBox
 $t.Multiline = $true; $t.WordWrap = $true; $t.AcceptsReturn = $false
 $t.BorderStyle = 'None'; $t.BackColor = $bg; $t.ForeColor = $fg; $t.MaxLength = 1500; $t.Font = New-Object System.Drawing.Font('Segoe UI', [single](13 * $k), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
 $start = $(if ($Project) { 'Show this project on the wallpaper: ' } else { '' }); if ($start) { $t.Text = $start }
@@ -207,15 +242,66 @@ $start = $(if ($Project) { 'Show this project on the wallpaper: ' } else { '' })
 # it showed one line fewer, and the words scrolled up out of sight.
 $row = [Math]::Max([int](18 * $k), $t.Font.Height); $room = [int](4 * $k); $base = $f.Bounds; $script:rows = 0
 $f.Controls.Add($t); $t.SetBounds(0, [int](($base.Height - $row) / 2), $base.Width, $row + $room)
+# The small views lie in a strip above the words, as high as three lines; the page only hears of more lines.
+$strip = New-Object System.Windows.Forms.Panel; $strip.BackColor = $bg; $strip.Visible = $false; $f.Controls.Add($strip)
+$tip = New-Object System.Windows.Forms.ToolTip; $script:shown = ''; $script:picRows = 0
+function Set-Strip {
+    $ids = @([regex]::Matches($t.Text, $picMark) | ForEach-Object { [int]$_.Groups[1].Value } | Where-Object { $script:pics[$_] } | Select-Object -Unique)
+    if (($ids -join ',') -eq $script:shown) { return }
+    $script:shown = $ids -join ','; $script:picRows = $(if ($ids.Count) { 3 } else { 0 }); $script:rows = [Math]::Min($script:rows, -1)
+    foreach ($c in @($strip.Controls)) { $strip.Controls.Remove($c); if ($c.Image) { $c.Image.Dispose() }; $c.Dispose() }
+    $x = 0; $hi = 3 * $row - [int](6 * $k)
+    foreach ($i in $ids) {
+        $b = New-Object System.Windows.Forms.PictureBox; $b.SizeMode = 'Zoom'; $b.Cursor = 'Hand'; $b.Tag = $i; $wide = $hi
+        try { $ms = New-Object System.IO.MemoryStream(, $script:pics[$i].bytes); $im = [System.Drawing.Image]::FromStream($ms)
+            $wide = [int][Math]::Max($hi / 2, [Math]::Min($hi * 2, $hi * $im.Width / $im.Height)); $b.Image = New-Object System.Drawing.Bitmap($im, (New-Object System.Drawing.Size($wide, [int][Math]::Max(1, $wide * $im.Height / $im.Width)))); $im.Dispose(); $ms.Dispose()
+        } catch { $b.BorderStyle = 'FixedSingle' }      # a kind Windows cannot draw (webp): an empty frame, the file goes along all the same
+        $b.SetBounds($x, 0, $wide, $hi); $x += $wide + [int](6 * $k); $strip.Controls.Add($b); $tip.SetToolTip($b, "Picture $i. Click to take it out")
+        $b.add_Click({ param($s, $e) if ($script:busy) { return }; $t.Text = ($t.Text.Replace("[picture $($s.Tag)]", '') -replace '  +', ' ').TrimStart(); $t.SelectionStart = $t.TextLength; [void]$t.Focus() })
+    }
+    $strip.Visible = [bool]$ids.Count
+}
+$picKinds = '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp'; $picMax = 20MB
+# Pictures on the clipboard go into the field; $false: there are none, so it is pasted as words. Copied cells and the like
+# carry both, and there the words are meant.
+function Add-Pictures {
+    if ($script:busy) { return $true }
+    $got = @(); $big = $false
+    try {
+        $d = [System.Windows.Forms.Clipboard]::GetDataObject(); if (-not $d) { return $false }
+        if ($d.GetDataPresent('FileDrop')) {
+            foreach ($p in @($d.GetData('FileDrop'))) {
+                $ext = [System.IO.Path]::GetExtension($p).ToLower(); if ($picKinds -notcontains $ext) { continue }
+                if ((Get-Item -LiteralPath $p).Length -gt $picMax) { $big = $true; continue }
+                $got += @{ bytes = [System.IO.File]::ReadAllBytes($p); ext = $ext; file = '' }
+            }
+        } elseif (-not $d.GetDataPresent('UnicodeText')) {
+            $raw = $null; if ($d.GetDataPresent('PNG')) { $raw = $d.GetData('PNG') }      # as it was, see-through parts too
+            if ($raw -is [System.IO.MemoryStream]) { $got += @{ bytes = $raw.ToArray(); ext = '.png'; file = '' } }
+            elseif ([System.Windows.Forms.Clipboard]::ContainsImage()) {
+                $im = [System.Windows.Forms.Clipboard]::GetImage(); $ms = New-Object System.IO.MemoryStream
+                $im.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png); $got += @{ bytes = $ms.ToArray(); ext = '.png'; file = '' }; $im.Dispose(); $ms.Dispose()
+            }
+        }
+    } catch { $got = @() }
+    if (-not $got.Count) { if ($big) { $script:kept = $t.Text; $script:busy = $true; $t.ReadOnly = $true; $t.BackColor = $bg; $t.ForeColor = $bad; $t.Text = 'That picture is too large (over 20 MB)'; $again.Start(); return $true }; return $false }
+    foreach ($g in $got) {
+        $n = $script:pics.Count + 1; $script:pics[$n] = $g; $at = $t.SelectionStart
+        $t.SelectedText = $(if ($at -gt 0 -and $t.Text[$at - 1] -ne ' ') { ' ' }) + "[picture $n] "
+    }
+    return $true
+}
+$t.Picture = [Func[bool]]{ [bool](@(Add-Pictures)[-1]) }
 function Set-Rows {
-    $n = [Math]::Max(1, [Math]::Min(8, $t.GetLineFromCharIndex($t.TextLength) + 1)); if ($n -eq $script:rows) { return }
+    $n = $script:picRows + [Math]::Max(1, [Math]::Min(8 - $script:picRows, $t.GetLineFromCharIndex($t.TextLength) + 1)); if ($n -eq $script:rows) { return }
     $first = $script:rows -eq 0; $script:rows = $n; $more = ($n - 1) * $row
-    $f.SetBounds($base.Left, $(if ($Q) { $base.Top } else { $base.Top - $more }), $base.Width, $base.Height + $more); $t.Height = $row * $n + $room
+    $f.SetBounds($base.Left, $(if ($Q) { $base.Top } else { $base.Top - $more }), $base.Width, $base.Height + $more); $up = [int](($base.Height - $row) / 2)
+    $strip.SetBounds(0, $up, $base.Width, $script:picRows * $row); $t.SetBounds(0, $up + $script:picRows * $row, $base.Width, $row * ($n - $script:picRows) + $room)
     if (-not $first) { Set-Flag $n }
 }
 # While all the lines fit, the first one stays in sight. The field scrolls by itself after a change, so it is looked at then.
-function Set-Top { if ([int][Front]::SendMessage($t.Handle, 0xBA, [IntPtr]::Zero, [IntPtr]::Zero) -le 8 -and [int][Front]::SendMessage($t.Handle, 0xCE, [IntPtr]::Zero, [IntPtr]::Zero) -gt 0) { [void][Front]::SendMessage($t.Handle, 0xB6, [IntPtr]::Zero, [IntPtr](-20)) } }
-$t.add_TextChanged({ Set-Rows; Set-Top; if ($t.IsHandleCreated) { [void]$t.BeginInvoke([Action]{ Set-Top }) } })
+function Set-Top { if ([int][Front]::SendMessage($t.Handle, 0xBA, [IntPtr]::Zero, [IntPtr]::Zero) -le 8 - $script:picRows -and [int][Front]::SendMessage($t.Handle, 0xCE, [IntPtr]::Zero, [IntPtr]::Zero) -gt 0) { [void][Front]::SendMessage($t.Handle, 0xB6, [IntPtr]::Zero, [IntPtr](-20)) } }
+$t.add_TextChanged({ Set-Strip; Set-Rows; Set-Top; if ($t.IsHandleCreated) { [void]$t.BeginInvoke([Action]{ Set-Top }) } })
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 900; $timer.add_Tick({ $timer.Stop(); $f.Close() })
 $script:busy = $false; $script:kept = ''
 $again = New-Object System.Windows.Forms.Timer; $again.Interval = 3000; $again.add_Tick({ $again.Stop(); $t.ReadOnly = $false; $t.BackColor = $bg; $t.ForeColor = $fg; $t.Text = $script:kept; $t.SelectionStart = $t.Text.Length; $script:busy = $false })
