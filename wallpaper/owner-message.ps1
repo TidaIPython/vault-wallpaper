@@ -125,7 +125,7 @@ function Get-Group($named) {      # who gets a message to everybody, the lead fi
     }
     return @(@($lead) + @($can | Where-Object { $_ -ne $lead }))
 }
-$script:only = $null; if ($Tab) { $script:only = $people[$Tab.ToLower()] } else { try { if ((Get-Content -LiteralPath (Join-Path $here 'page-data.js') -Raw) -match '"handTab":"([a-z]+)"') { $script:only = $people[$Matches[1]] } } catch { } }
+$script:only = $null; if ($Tab -eq 'quick') { $script:only = 'All' } elseif ($Tab) { $script:only = $people[$Tab.ToLower()] } else { try { if ((Get-Content -LiteralPath (Join-Path $here 'page-data.js') -Raw) -match '"handTab":"([a-z]+)"') { $script:only = $people[$Matches[1]] } } catch { } }
 function Open-Ask([string]$name, [hashtable]$item) {      # into that chat's inbox, and its window to the front
     $id = $name.ToLower(); $in = Join-Path $askRoot "$id\in"; [void][System.IO.Directory]::CreateDirectory($in); $at = $script:route; if (-not $at) { $at = Get-Shown }
     $item.dir = $(if ($id -eq 'dots' -and $at.dots -and -not $at.sure) { $at.dots } else { $at.path })
@@ -138,7 +138,7 @@ if (-not (Get-Shown).dots) { $chats = 'Claude', 'Codex'; $people.Remove('dots') 
 $script:warn = ''
 function Send([string]$t) {
     $t = ($t -replace '\s+', ' ').Trim(); if (-not $t) { return $null }
-    $script:warn = ''; $m = $null; $script:sent = $script:only; $script:route = $null
+    $script:flight = ''; $script:warn = ''; $m = $null; $script:sent = $script:only; $script:route = $null
     if (-not $script:asks) {
         $m = Split-Message $t
         if ($m.bad) { $script:warn = "Nobody is called @$($m.bad). Try @claude, @codex$(if ($people.dots) { ', @dots' }) or @all"; return $null }
@@ -155,6 +155,11 @@ function Send([string]$t) {
     $files = $(if ($script:asks) { @($script:askFiles) } elseif ($own -and (Test-Path -LiteralPath $own)) { @($own) } elseif ($m.to -contains 'All') { @(Get-Files) } else { @(@(Get-Files)[0]) }); $ok = 0; foreach ($f in $files) { if (Add-Line $f $line) { $ok++ } }
     if ($script:asks) { $w = $script:asks[0] -replace '\s*\(.*$', '' -replace ' Code$', ''; if ($chats -contains $w) { $home1 = Split-Path -Parent (Split-Path -Parent $script:asks[3]); $script:route = @((Get-Shown).all | Where-Object { $_.path -eq $home1 })[0]; Open-Ask $w @{ text = $t; kind = 'answer'; q = $script:asks[1]; from = $script:asks[0]; ask = $script:asks[2]; file = $script:asks[3]; line = $line.Substring(2) } } }
     else { foreach ($w in $who) { $it = @{ text = $m.text; kind = 'message'; line = $line.Substring(2) }; if ($group.Count) { $it.group = @($group | ForEach-Object { $_.ToLower() }); $it.lead = $group[0].ToLower() }; Open-Ask $w $it } }
+    # Only the assigned names leave the field. Never include message content.
+    if ($Tab -eq 'quick' -and $ok -gt 0 -and !$script:asks) {
+        $targets = if ($group.Count) { $group[0] } else { $m.to }
+        $script:flight = ([guid]::NewGuid().ToString('N')) + ':' + ($targets -join ',')
+    }
     return @($ok, $files.Count)
 }
 if ($Text) { $r = Send $Text; if ($script:warn) { $script:warn; exit 1 }; "written to $($r[0]) of $($r[1])$(if ($script:route) { ', in ' + $script:route.name })"; exit 0 }
@@ -182,7 +187,7 @@ public static class Front {
 '@
 [void][Front]::SetProcessDPIAware()
 $flag = Join-Path $here 'message-data.js'
-function Set-Flag([int]$on) { try { [System.IO.File]::WriteAllText($flag, "window.SAYROW = $(([double]$row / $k).ToString('0.###', [Globalization.CultureInfo]::InvariantCulture)); window.SAYING = $on;", $utf8) } catch { } }
+function Set-Flag([int]$on) { try { [System.IO.File]::WriteAllText($flag, "window.SAYROW = $(([double]$row / $k).ToString('0.###', [Globalization.CultureInfo]::InvariantCulture)); window.SAYING = $on; window.QUICK_SENT = '$script:flight';", $utf8) } catch { } }
 $scr = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $g = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero); $k = $g.DpiX / 96; $g.Dispose()
 # the page's own colours, so nothing of the field shows but its words
@@ -222,7 +227,7 @@ $f.add_KeyDown({ param($s, $e)
         if (-not $t.Text.Trim() -or $t.Text.Trim() -eq $start.Trim()) { $f.Close(); return }
         $r = Send $t.Text
         if ($script:warn) { $script:kept = $t.Text; $script:busy = $true; $t.ReadOnly = $true; $t.BackColor = $bg; $t.ForeColor = $bad; $t.Text = $script:warn; $again.Start(); return }      # the words come back in a moment
-        if ($r[1] -gt 0 -and $r[0] -eq $r[1]) { Tell $(if ($script:sent) { "Sent to $($script:sent)" } else { 'Sent to everyone' }) $ok 1600 }
+        if ($r[1] -gt 0 -and $r[0] -eq $r[1]) { if ($script:flight) { $f.Close(); return }; Tell $(if ($script:sent) { "Sent to $($script:sent)" } else { 'Sent to everyone' }) $ok 1600 }
         elseif ($r[0] -gt 0) { Tell "Sent, but missed $($r[1] - $r[0]) of $($r[1]) vaults" $bad 4000 }
         else { $t.ForeColor = $bad }      # not written: the words stay, Enter tries again
     }
