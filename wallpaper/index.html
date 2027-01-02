@@ -2320,6 +2320,17 @@
   }
 
   if (window.makeOrbit) orbit = window.makeOrbit({
+    taskPoint: function (agent) {
+      var best = null;
+      for (var key in cores) {
+        var k = cores[key], c = k.chat;
+        if (!c || !k.want || k.a < .08 || (c.agent || c.tool) !== agent) continue;
+        if (k.sx > 0 && k.sx < innerWidth && k.sy > 0 && k.sy < innerHeight) {
+          if (!best || c.kind === "presence") best = k;
+        }
+      }
+      return best;
+    },
     list: vaultList, vault: function () { return vaultSel; },
     live: function () { return liveData || {}; }, limit: limitText,
     refresh: function (all) {

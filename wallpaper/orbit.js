@@ -86,23 +86,74 @@ window.makeOrbit = function (api) {
   // The words are typed in the same field as the message box of the Handoff panel (owner-message.ps1, laid inside the bar).
   const quick=action(el(root,"button"),()=>quickOpen(),"Message every AI");quick.id="quickSay";icon(quick,"say");
   const quickBar=el(root,"div");quickBar.id="quickBar";quickBar.hidden=true;el(quickBar,"span","","Message everyone");
+  // Follow the projected AI as the graph moves. If it is off screen, show its name above the controls.
+  function taskFlight(name){
+    const color={Claude:"#b9a6f5",Codex:"#6fd39a",Dots:"#63bfe0",Duet:"#e57786",Annex:"#f2b955"}[name];
+    if(!color)return;
+    const box=quick.getBoundingClientRect(),x=box.left+box.width/2,y=box.top+box.height/2;
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    svg.style.cssText="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999;overflow:hidden";
+    svg.setAttribute("aria-hidden","true");
+    const shape=(tag,attrs)=>{
+      const node=document.createElementNS(svg.namespaceURI,tag);
+      for(const key in attrs)node.setAttribute(key,attrs[key]);
+      svg.append(node);return node;
+    };
+    const path=shape("path",{fill:"none",stroke:color,"stroke-opacity":.29,"stroke-width":1.2});
+    const dots=[3.8,2.8,2].map(r=>shape("circle",{r,fill:color,style:"filter:drop-shadow(0 0 4px "+color+")"}));
+    const ring=shape("circle",{fill:"none",stroke:color});
+    const label=shape("text",{fill:color,"text-anchor":"middle",style:"font:600 12px Segoe UI;paint-order:stroke;stroke:#14171e;stroke-width:3px"});
+    label.textContent=name;
+    document.body.append(svg);
+    const start=performance.now(),still=matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const slot=["Claude","Codex","Dots","Duet","Annex"].indexOf(name)-2;
+    function frame(now){
+      const t=now-start;
+      if(t>=1600){svg.remove();return}
+      // Dots shares the Codex core when it has no separate session.
+      const dest=api.taskPoint(name.toLowerCase()) || (name==="Dots" && api.taskPoint("codex"));
+      const X=dest?dest.sx:Math.min(innerWidth-36,Math.max(36,x+slot*68)),Y=dest?dest.sy:Math.max(40,y-145);
+      const cx=x+(X-x)*.36,cy=y+(Y-y)*.64;
+      path.setAttribute("d","M"+x+" "+y+" Q"+cx+" "+cy+" "+X+" "+Y);
+      dots.forEach((dot,i)=>{
+        const u=still?1:Math.min(1,Math.max(0,(t-i*96)/920)),v=1-u;
+        dot.setAttribute("cx",v*v*x+2*u*v*cx+u*u*X);
+        dot.setAttribute("cy",v*v*y+2*u*v*cy+u*u*Y);
+      });
+      const pulse=still ? .4 : Math.max(0,(t-920)/680);
+      ring.setAttribute("cx",X);ring.setAttribute("cy",Y);
+      ring.setAttribute("r",pulse?7+20*pulse:0);ring.setAttribute("opacity",1-pulse);
+      label.setAttribute("x",Math.max(33,Math.min(innerWidth-33,X)));label.setAttribute("y",Y<36?Y+28:Y-22);
+      svg.style.opacity=Math.min(1,(1600-t)/410);
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
   let quickTimer=0;
   function quickFlag(fn){
     const s=document.createElement("script");s.src="message-data.js?t="+Date.now();
-    s.onload=()=>{s.remove();fn(window.SAYING||0)};s.onerror=()=>{s.remove();fn(0)};document.head.appendChild(s);
+    s.onload=()=>{s.remove();fn(window.SAYING||0)};s.onerror=()=>{s.remove();fn(null)};document.head.appendChild(s);
   }
   function quickClose(){clearInterval(quickTimer);quickTimer=0;quickBar.hidden=true;quickBar.classList.remove("on");quickBar.style.height="";quick.hidden=false}
   function quickOpen(){
     if(quickTimer)return;go();
     quickFlag(n=>{
-      if(n||quickTimer)return; // the field is open somewhere else already
+      if(n===null||n||quickTimer)return;
+      const previous=window.QUICK_SENT; // the field is open somewhere else already
       quick.hidden=true;quickBar.hidden=false;
       const r=quickBar.getBoundingClientRect(),part=(v,of)=>Math.max(0,Math.min(10000,Math.round(v/of*10000))),at=Date.now();let seen=false;
-      new Image().src="http://127.0.0.1:47613/say?x="+part(r.left+14,innerWidth)+"&y="+part(r.top+2,innerHeight)+"&w="+part(r.width-28,innerWidth)+"&h="+part(r.height-4,innerHeight)+"&l="+(document.body.classList.contains("light")?1:0)+"&to=all&t="+at;
-      quickTimer=setInterval(()=>quickFlag(n=>{
-        if(!quickTimer)return;lastAction=Date.now();
+      new Image().src="http://127.0.0.1:47613/say?x="+part(r.left+14,innerWidth)+"&y="+part(r.top+2,innerHeight)+"&w="+part(r.width-28,innerWidth)+"&h="+part(r.height-4,innerHeight)+"&l="+(document.body.classList.contains("light")?1:0)+"&to=quick&t="+at;
+      const timer=quickTimer=setInterval(()=>quickFlag(n=>{
+        if(quickTimer!==timer)return;lastAction=Date.now();
         if(n){seen=true;quickBar.classList.add("on");quickBar.style.height=34+(Math.min(8,n)-1)*(window.SAYROW||18)+"px"}
-        else if(seen||Date.now()-at>6000)quickClose();
+        else {
+          const receipt=window.QUICK_SENT;
+          const fresh=n===0 && receipt && receipt!==previous && /^[a-f0-9]{32}:[A-Za-z,]+$/.test(receipt);
+          if(fresh || (n===0 && seen) || (!seen && Date.now()-at>6000)){
+            quickClose();
+            if(fresh)receipt.split(":")[1].split(",").forEach(taskFlight);
+          }
+        }
       }),100);
     });
   }
