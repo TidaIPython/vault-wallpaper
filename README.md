@@ -166,7 +166,7 @@ wallpaper/
   Claude in cmd on wallpaper.vbs, Codex in cmd on wallpaper.vbs   double-click to open a chat window
 ```
 
-The `*-data.js` files beside the page are written by the scripts and are the only thing the page reads. `outputs-cache/` holds copies of the newest pictures and clips, because Lively's page cannot read files outside its own folder; it is the only place the scripts ever delete from.
+The `*-data.js` files beside the page are written by the scripts and are the only thing the page reads. `outputs-cache/` holds copies of the newest pictures and clips, because Lively's page cannot read files outside its own folder; it is the only place the scripts ever delete from. `outputs-data.js` lists every picture and clip of every vault; in the app the Outputs panel opens the older ones from where they are.
 
 ## Privacy
 

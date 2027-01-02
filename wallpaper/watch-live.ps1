@@ -771,6 +771,24 @@ function Get-OutRoots {
 }
 $outTypes = @('.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.webm')
 $outputs = @()
+# Every picture and clip of every vault, for the Outputs panel: outputs-data.js, written anew only when a file came, went or
+# changed. The page opens the originals from where they are; only the newest 30 of each vault are copied into the cache below.
+$outStamp = ''; $outSig = ''
+function Write-OutList($all) {
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($a in $all) { foreach ($f in $a.files) { [void]$sb.Append($a.v).Append('|').Append($f.FullName).Append('|').Append($f.LastWriteTimeUtc.Ticks).Append('|').Append($f.Length).Append("`n") } }
+    $sig = $sb.ToString(); if ($sig -ceq $script:outSig -and $script:outStamp) { return }
+    $sets = @(foreach ($a in $all) {
+        $rows = New-Object System.Collections.ArrayList
+        foreach ($f in $a.files) { [void]$rows.Add(@($f.FullName, [int64]($f.LastWriteTimeUtc - $epoch).TotalSeconds, [int64]$f.Length)) }
+        @{ v = $a.v; files = $rows }
+    })
+    $stamp = (Get-Date).ToUniversalTime().ToString('o')
+    $file = Join-Path (Split-Path -Parent $out) 'outputs-data.js'
+    [System.IO.File]::WriteAllText($file + '.tmp', 'window.OUTPUTS = ' + (@{ stamp = $stamp; sets = $sets } | ConvertTo-Json -Depth 6 -Compress) + ';', $utf8)
+    Move-Item -LiteralPath ($file + '.tmp') -Destination $file -Force
+    $script:outSig = $sig; $script:outStamp = $stamp
+}
 $outCount = @{}
 
 # ---- other views: programs by disk activity, and Codex sessions. Names and numbers only, one small file each, no history. ----
@@ -982,16 +1000,17 @@ try {
             }
             if ($tick % 3 -eq 0) {
                 $still = (Get-Date).AddSeconds(-3)      # skip files that are still being written
-                $found = @(); $outCount = @{}
+                $found = @(); $outCount = @{}; $allOut = @()
                 foreach ($g in (Get-OutRoots | Group-Object { $_.v })) {
                     # the newest 30 of each vault, so a busy one never crowds out the others
                     $mine = @(foreach ($root in $g.Group) {
                         if (Test-Path -LiteralPath $root.path) { Get-ChildItem -LiteralPath $root.path -Recurse -File | Where-Object { $outTypes -contains $_.Extension.ToLowerInvariant() -and $_.LastWriteTime -lt $still } }
                     })
-                    $outCount[$g.Name] = $mine.Count; $of = $g.Name
+                    $outCount[$g.Name] = $mine.Count; $of = $g.Name; $allOut += @{ v = $of; files = $mine }
                     $found += @($mine | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 30 | ForEach-Object { @{ v = $of; f = $_ } })
                 }
-                # Lively's page cannot read files outside its own folder, so the newest ones are copied into a cache
+                try { Write-OutList $allOut } catch { if ($ShowAll) { Write-Host ("outputs list error: " + $_) } }
+                # Lively's page and the phone cannot read files outside this folder, so the newest ones are copied into a cache
                 # beside the page (500 MB at most). Only this cache is ever deleted from; the originals are only read.
                 $cache = Join-Path $here 'outputs-cache'
                 if (-not (Test-Path -LiteralPath $cache)) { [void](New-Item -ItemType Directory -Path $cache) }
@@ -1014,7 +1033,7 @@ try {
             if ($tick % 5 -eq 2) { try { Update-Pc } catch { } }
             if ($tick % 5 -eq 4) { try { Update-Codex } catch { } }
             if ($tick % 2 -eq 0) { $backgroundPresence = Read-BackgroundPresence }
-            $json = @{ background=$backgroundPresence; sessions = $list; tokens = $tokens; touched = @($touched); outputs = @($outputs); outputCount = $outCount; tools = $toolsHave; vault = $vaultName; foreman = (Read-ForemanState); foremanVisuals = (Read-ForemanVisuals) } | ConvertTo-Json -Depth 6 -Compress
+            $json = @{ background=$backgroundPresence; sessions = $list; tokens = $tokens; touched = @($touched); outputs = @($outputs); outputCount = $outCount; outputStamp = $outStamp; tools = $toolsHave; vault = $vaultName; foreman = (Read-ForemanState); foremanVisuals = (Read-ForemanVisuals) } | ConvertTo-Json -Depth 6 -Compress
             if ($json -ne $lastJson) {
                 $lastJson = $json
                 $stamp = (Get-Date).ToUniversalTime().ToString('o')

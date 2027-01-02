@@ -1236,7 +1236,7 @@
       put("pic|" + o.path, function () {
         var c = box((o.kind === "video" ? "Clip \u00B7 " : "Picture \u00B7 ") + o.name), m = document.createElement(o.kind === "video" ? "video" : "img"); c.el.style.setProperty("--c", "#8a9099"); c.i.textContent = "new";
         if (o.kind === "video") { m.muted = true; m.preload = "metadata"; m.src = o.url + "#t=0.5"; } else m.src = o.url; c.el.appendChild(m);
-        c.el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); var k = outs.map(function (q) { return q.path; }).indexOf(o.path); if (k >= 0) openMedia(k); }); return c;
+        c.el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); showOut(o); }); return c;
       });
     });
     Object.keys(cards).forEach(function (id) { if (!want[id]) { cards[id].el.remove(); delete cards[id]; } });
@@ -1290,7 +1290,7 @@
         var m = document.createElement(o.kind === "video" ? "video" : "img");
         if (o.kind === "video") { m.muted = true; m.preload = "metadata"; m.src = o.url + "#t=0.5"; } else { m.src = o.url; }
         pic.appendChild(m);
-        pic.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); var k = outs.indexOf(o); if (k < 0) k = outs.map(function (q) { return q.path; }).indexOf(o.path); if (k >= 0) openMedia(k); });
+        pic.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); showOut(o); });
         lines.appendChild(pic); return;
       }
       var c = it.c, row = document.createElement("div"); row.className = "l";
@@ -1474,7 +1474,7 @@
   }
 
   // Outputs: pictures and clips from the two output folders. Only the visible thumbnails are loaded.
-  var outs = [], outKey = "", outSeen = null, outVault = null;
+  var outs = [], outKey = "", outSeen = null, outVault = null, outsKept = false;
   // only those of the vault being shown, or all of them under "Show all"
   function outsHere(data) {
     var list = SHOW_OUTPUTS && data && data.outputs ? data.outputs : []; if (vaultSel === "all") return list;
@@ -1490,6 +1490,8 @@
     return d;
   }
   function setOutputs(data) {
+
+    if (outsKept) { if (winOpen && mediaAt >= 0) return; outsKept = false; }      // no other list under an open picture
     var list = outsHere(data);
     if (outVault !== vaultSel) { outVault = vaultSel; outSeen = null; }      // another vault's pictures are not new ones
     var key = list.length ? vaultSel + "|" + list[0].path + "|" + list[0].t + "|" + list.length + "|" + JSON.stringify(data.outputCount || 0) : "";
@@ -1619,12 +1621,21 @@
     body.scrollTop = 0;
   }
 
+  // A picture clicked in the chat or the feed, also while the viewer still holds what the Outputs panel showed.
+  function showOut(o) {
+    function at() { return outs.map(function (q) { return q.path; }).indexOf(o.path); }
+    var k = at();
+    if (k < 0 && outsKept) { outsKept = false; outKey = ""; setOutputs(liveData); k = at(); }
+    if (k < 0) { outs = [o].concat(outs); outKey = ""; k = 0; }
+    openMedia(k);
+  }
   function openMedia(idx) {
     var o = outs[idx]; if (!o) return;
     openWin(o.name, "media"); mediaAt = idx; nav();
     var body = $("winBody"), m;
     if (o.kind === "video") { m = document.createElement("video"); m.controls = true; m.muted = true; m.src = o.url; }     // muted at first, never plays by itself
     else { m = document.createElement("img"); m.className = "fit"; m.src = o.url; m.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); m.className = m.className === "fit" ? "full" : "fit"; }); }
+    m.addEventListener("error", function () { var gone = document.createElement("div"); gone.className = "meta"; gone.textContent = "This file is not there any more, or it can't be shown."; if (m.parentNode) m.parentNode.replaceChild(gone, m); });
     body.appendChild(m);
     var meta = document.createElement("div"); meta.className = "meta";
     meta.textContent = (idx + 1) + " of " + outs.length + " \u00B7 " + new Date(o.t * 1000).toLocaleString() + " \u00B7 " + (o.size / 1048576).toFixed(1) + " MB \u00B7 " + o.path;
@@ -2786,8 +2797,10 @@
       if (vaultSel !== "all") pickVault("all");
     },
     note: function (id) { openNote(id, W / 2, H / 2); }, answer: answerAt, addProject: addProject,
-    media: function (file) {
+    media: function (file, among) {
       setOutputs(liveData);
+      if (among) { outs = among; outKey = "the Outputs panel"; outsKept = true; }      // the arrows then go through what that panel showed
+
       var index = outs.findIndex(function (o) { return o.url === file.url; });
       if (index >= 0) openMedia(index);
     },

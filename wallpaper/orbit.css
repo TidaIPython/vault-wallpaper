@@ -127,6 +127,9 @@ body.light #orbit .dot img,body.light #orbit .dot video{filter:invert(1) hue-rot
 #orbit .channels button{padding:4px 11px;font-size:12px;color:#a7afbd;border:1px solid #363c49;border-radius:13px}
 #orbit .channels button:is(:hover,.hov){color:#dce0ea;border-color:#596173}
 #orbit .channels button.on{color:var(--ink);border-color:var(--ink);background:#c4aff614}
+#orbit .channels.pages{justify-content:center;align-items:center;padding-bottom:9px}
+#orbit .channels.pages span{font-size:12px;color:#a7afbd;min-width:112px;text-align:center}
+#orbit .channels button:disabled{opacity:.3}
 #orbit .channels i{margin-left:6px;font-style:normal;font-size:10.5px;opacity:.75}
 #orbit .ideaSaid{margin:6px 5px;padding:8px 11px;border-radius:10px;background:#53b9d10f;overflow-wrap:anywhere}
 #orbit .ideaSaid b{font-size:11px;font-weight:600;color:#7fd0e2}

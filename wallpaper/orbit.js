@@ -305,7 +305,10 @@ window.makeOrbit = function (api) {
     if(folded)setTimeout(()=>{if(folded&&!b.classList.contains("alert"))b.hidden=true},2500);
   }
   function go(...route){
-    path=route;lastAction=Date.now();panel.hidden=!route.length;
+    const was=path[0];path=route;lastAction=Date.now();panel.hidden=!route.length;if(route[0]!=="outputs")outGrid=null;
+    // back from a picture the place is kept; after some minutes, or when the dot says something is new, it starts at the newest
+    if(was==="outputs"&&route[0]!=="outputs")outLeft=Date.now();
+    if(was!=="outputs"&&route[0]==="outputs"&&(Date.now()-outLeft>300000||btn.outputs.classList.contains("alert"))){outVault=outKind="";outAt=0}
     for(const k in btn){btn[k].classList.toggle("on",route[0]===k);btn[k].setAttribute("aria-expanded",String(route[0]===k))}
     btn.telegram.classList.toggle("on",telegramOn);
     if(route.length){if(telegramOn)window.chrome.webview.postMessage("telegram away");scroll.scrollTop=0;render()} // it would lie over the panel
@@ -621,22 +624,68 @@ window.makeOrbit = function (api) {
     // the same mark as in the Handoff panel: owner-message.ps1 finds the question by it and sends the answer to who asked
     sayWant={key:key(at),tab:"answer",mark:at.when.replace(/\D/g,"")+askHash(at.by+at.text),cap:"Answer "+at.by+(needs.length>1?" · "+at.text:""),hint:"Type your answer here, Enter sends it"};
   }
+  // Every picture and clip of every vault. The list stands in
+  // outputs-data.js and is read only while this panel is open; the files open from where they are. Where that cannot be (the
+  // phone, or before the list is there) the newest ones of live-data.js are shown, as before.
+  let outAll=null,outStamp="",outAsked=0,outGrid=null,outVault="",outKind="",outAt=0,outLeft=0;
+  const OUT_PAGE=24,isClip=s=>/\.(mp4|webm)$/i.test(s);
+  const fileUrl=p=>"file:///"+p.replace(/\\/g,"/").split("/").map((s,i)=>i?encodeURIComponent(s):s).join("/");
+  function loadOutputs(){
+    const want=api.live().outputStamp;
+    if(location.protocol!=="file:"||!want||want===outStamp||Date.now()-outAsked<3000)return;
+    outAsked=Date.now();
+    const s=document.createElement("script");s.src="outputs-data.js?t="+Date.now();
+    s.onerror=()=>s.remove();
+    s.onload=()=>{
+      s.remove();const d=window.OUTPUTS;window.OUTPUTS=null;if(!d||!Array.isArray(d.sets))return;
+      outStamp=d.stamp;outAll=[];
+      for(const q of d.sets)for(const [p,t,size] of q.files||[])outAll.push({v:q.v,name:p.slice(p.lastIndexOf("\\")+1),path:p,url:fileUrl(p),kind:isClip(p)?"video":"image",size,t});
+      outAll.sort((a,b)=>b.t-a.t);
+      if(path[0]==="outputs"&&!path[1])render();
+    };
+    document.head.appendChild(s);
+  }
   function outputPage(){
-    const all=api.live().outputs||[],files=data().docs?.files||[];
-    const newest=[...all,...files].sort((a,b)=>b.t-a.t);
-    if(!newest.length)return hint("No outputs yet.");
-    const g=cluster();
-    for(const o of newest.slice(0,24)){
-      const d=sat(g,o.name,o.url?"":o.name.split(".").pop().toUpperCase().slice(0,4),o.v||nameAt(0),o.url?pink:sky,()=>{
-        if(o.url){api.overview();go();api.media(o)}
-        else go("outputs",o.name,o.folder,o.v);
-      });
-      d.parentElement.classList.add("media");d.parentElement.title=o.name+" · "+stamp(o.t);
-      if(o.url&&/^outputs-cache\/[^/\\]+$/.test(o.url)){
-        const vid=o.kind==="video",m=el(d,vid?"video":"img");
-        if(vid){m.muted=true;m.preload="metadata"}else m.loading="lazy";
-        m.src=o.url+(vid?"#t=0.5":"");
+    loadOutputs();
+    const media=outAll||api.live().outputs||[],docs=(data().docs?.files||[]).map(o=>({...o,kind:"document"}));
+    const all=[...media,...docs].sort((a,b)=>b.t-a.t);
+    if(!all.length)return hint("No outputs yet.");
+    const pick=(box,label,n,on,fn)=>{const b=action(el(box,"button",on?"on":"",label),()=>{fn();outAt=0;scroll.scrollTop=0;render()});el(b,"i","",num(n))};
+    const names=[...new Set(all.map(o=>o.v||nameAt(0)))].map(v=>[v,all.filter(o=>(o.v||nameAt(0))===v).length]).sort((a,b)=>b[1]-a[1]);
+    if(outVault&&!names.some(x=>x[0]===outVault))outVault="";
+    const vaults=el(scroll,"div","channels");pick(vaults,"All vaults",all.length,!outVault,()=>outVault="");
+    for(const [v,n] of names)pick(vaults,v,n,outVault===v,()=>outVault=v);
+    const here=outVault?all.filter(o=>(o.v||nameAt(0))===outVault):all,kinds=el(scroll,"div","channels");
+    pick(kinds,"Everything",here.length,!outKind,()=>outKind="");
+    for(const [k,label] of [["image","Pictures"],["video","Videos"],["document","Documents"]])pick(kinds,label,here.filter(o=>o.kind===k).length,outKind===k,()=>outKind=k);
+    const shown=outKind?here.filter(o=>o.kind===outKind):here;
+    if(!shown.length)return hint("Nothing of this kind here.");
+    const pages=Math.ceil(shown.length/OUT_PAGE);outAt=Math.max(0,Math.min(outAt,pages-1));
+    const part=shown.slice(outAt*OUT_PAGE,(outAt+1)*OUT_PAGE),key=part.map(o=>(o.url||o.folder+"/"+o.name)+o.t).join("|");
+    // the same page drawn again keeps its pictures, so that they are not read anew every few seconds
+    if(outGrid?.key===key)scroll.appendChild(outGrid.node);
+    else{
+      const g=cluster();outGrid={key,node:g};
+      for(const o of part){
+        const ext=o.name.split(".").pop().toUpperCase().slice(0,4),doc=o.kind==="document";
+        const d=sat(g,o.name,doc?ext:"",o.v||nameAt(0),doc?sky:pink,()=>{
+          if(doc)go("outputs",o.name,o.folder,o.v);
+          else{const among=outKind==="video"||outKind==="image"?shown:shown.filter(x=>x.kind!=="document");api.overview();go();api.media(o,among)}
+        });
+        d.parentElement.classList.add("media");d.parentElement.title=o.name+" · "+stamp(o.t);
+        if(!doc&&/^(outputs-cache\/[^/\\]+|file:\/\/\/[A-Za-z]:\/.+)$/.test(o.url||"")){
+          const vid=o.kind==="video",m=el(d,vid?"video":"img");
+          m.onerror=()=>{m.remove();d.textContent=ext};
+          if(vid){m.muted=true;m.preload="metadata"}else{m.loading="lazy";m.decoding="async"}
+          m.src=o.url+(vid?"#t=0.5":"");
+        }
       }
+    }
+    if(pages>1){
+      const nav=el(scroll,"div","channels pages"),to=(label,n,off,what)=>{const b=el(nav,"button","",label);b.disabled=off;if(!off)action(b,()=>{outAt=n;scroll.scrollTop=0;render()},what)};
+      to("«",0,!outAt,"Newest");to("Newer",outAt-1,!outAt,"Newer");
+      el(nav,"span","",`${num(outAt*OUT_PAGE+1)} to ${num(outAt*OUT_PAGE+part.length)} of ${num(shown.length)}`);
+      to("Older",outAt+1,outAt>=pages-1,"Older");to("»",pages-1,outAt>=pages-1,"Oldest");
     }
   }
   function documentPage(){
