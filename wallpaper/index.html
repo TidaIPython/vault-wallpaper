@@ -31,10 +31,12 @@
   #handLines { overflow-y: auto; box-sizing: border-box; pointer-events: auto; padding-right: 6px; }
   #handLines .a { color: #8a9099; margin-bottom: 4px; } #handLines .a b { font-weight: 600; margin-right: 6px; }
   #handLines .m { margin-bottom: 5px; overflow-wrap: anywhere; } #handLines .none { color: #4c5159; } #handLines .grey { color: #8a9099; }
-  /* a chat reads like any other: the newest at the bottom, beside the box you type in (owner, 2026-12-31) */
+  /* a chat reads like any other: the newest at the bottom, beside the box you type in */
   #handLines.up { display: flex; flex-direction: column; } #handLines.up > * { flex: none; } #handLines.up > :first-child { margin-top: auto; }
   #handLines::-webkit-scrollbar { width: 6px; } #handLines::-webkit-scrollbar-thumb { background: #24272c; border-radius: 3px; }
-  #handLines .claude { color: #b9a6f5; } #handLines .codex { color: #6fd3b0; }
+  #handLines .claude { color: #b9a6f5; } #handLines .codex { color: #6fd3b0; } #handLines .annex {color:#e7bd61;} #handLines .duet {color:#ff4d4d;} #handLines .foreman {color:#53b9d1;}
+  #handLines .readReceipts { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; vertical-align: middle; white-space: nowrap; }
+  #handLines .readDot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; flex: none; box-shadow: 0 0 0 1px #ffffff22; }
   /* one message to all the assistants: a tiny speech bubble under their lines */
   #handSay, #handLines .say { pointer-events: auto; cursor: text; position: relative; z-index: 2; width: 470px; height: 32px; box-sizing: border-box; padding: 0 11px; margin-top: 8px; line-height: 30px; font-size: 13px; color: #565b63; background: #0b0c0f; border: 1px solid #24272c; border-radius: 12px 12px 12px 3px; }
   #handLines .say { width: 320px; display: inline-block; vertical-align: middle; margin: 3px 0 4px; } #handLines .say:is(:hover, .hov) { color: #8a9099; border-color: #3a3d45; } #handLines .say.on { border-color: #6f757e; } #handLines .say.on span { visibility: hidden; }
@@ -69,7 +71,7 @@
   /* The drawer floats above the token rings. Opening it never moves them. */
   #browsers { position: relative; align-self: flex-start; pointer-events: auto; color: #aeb5c1; font-size: 12px; }
   #browsers .claude { --tint: #b099ff; --wash: #a78bfa1a; }
-  #browsers .codex { --tint: #57d5b2; --wash: #4ec9a419; }
+  #browsers .codex { --tint: #57d59e; --wash: #4ec99419; }
   #browsers button { color: inherit; background: transparent; font: inherit; cursor: pointer; border: 0; padding: 0; display: flex; align-items: center; }
   #browsers button:focus-visible { outline: 1px solid #b5abed; outline-offset: -2px; }
   #browsers svg { stroke: currentColor; fill: none; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; width: 15px; height: 15px; }
@@ -111,6 +113,23 @@
   #browserPanel.beside #browserList { max-height: 154px; }
   #browserPanel.compact { left: 0; bottom: 38px; }
   #browserPanel.compact #browserList { max-height: 65px; }
+  #voicePilot { width: 310px; max-width: calc(100vw - 48px); color:#8a9099; font-size:11px; pointer-events:auto; }
+  #voicePilot .voiceHead { display:flex; align-items:center; gap:8px; margin-bottom:5px; }
+  #voicePilot .voiceDot { width:7px; height:7px; border-radius:50%; background:#565b63; flex:none; }
+  #voicePilot[data-mic="on"] .voiceDot { background:#b9a6f5; box-shadow:0 0 9px #b9a6f5; }
+  #voicePilot[data-mic="on"] .voiceState { color:#b9a6f5; }
+  #voicePilot .voiceLabel { color:#727984; letter-spacing:.45px; text-transform:uppercase; font-size:10px; }
+  #voicePilot .voiceState { margin-left:auto; text-align:right; color:#9097a4; }
+  #voicePilot .voiceMeter { height:2px; background:#262b34; margin:5px 0 6px; overflow:hidden; }
+  #voicePilot .voiceMeter i { height:100%; width:0; display:block; background:#b9a6f5; transition:width .12s linear; }
+  #voicePilot .voiceControls { display:flex; flex-wrap:wrap; gap:4px 6px; }
+  #voicePilot button { color:#9097a4; background:transparent; border:1px solid #343943; padding:3px 7px; border-radius:5px; cursor:pointer; font:inherit; }
+  #voicePilot button:hover { color:#e1e6ef; border-color:#81779c; } #voicePilot button:disabled { opacity:.4; cursor:default; }
+  #voicePilot button[aria-pressed="true"] { color:#b9a6f5; border-color:#625889; }
+  #voicePilot .voiceText { margin-top:6px; line-height:1.4; max-height:75px; overflow:auto; overflow-wrap:anywhere; transition:opacity .25s; white-space:pre-wrap; }
+  #voicePilot .voiceWords { color:#bbc0ca; } #voicePilot .voiceAnswer { color:#b9a6f5; }
+  #voicePilot .voiceText[hidden], #voicePilot [hidden] { display:none!important; }
+  .light #voicePilot .voiceWords { color:#363942; } .light #voicePilot .voiceAnswer { color:#6955a7; }
   #tokens { display: none; flex-direction: column; gap: 14px; font-size: 11px; }
   .tokTool { display: flex; align-items: center; gap: 16px; } #tokens .dim td { color: #5f656e; font-size: 10px; }
   .lim { display: flex; align-items: center; height: 15px; white-space: nowrap; color: #8a9099; } .lim .ln { width: 44px; color: #6f757e; }
@@ -144,14 +163,14 @@
   #chat:not(.docked) .body { display: flex; flex-wrap: wrap; gap: 4px 20px; } #chat.min .body { display: none; }
   #chat .open { display: inline-flex; align-items: baseline; padding: 4px 0 5px; border-bottom: 1px solid #2a2d34; color: #8a9099; font: 12.5px "Cascadia Mono", Consolas, monospace; cursor: pointer; pointer-events: auto; }
   #chat .open:is(:hover, .hov) { border-bottom-color: #8a5cf5; color: #d5d8dd; } #chat .open .p { color: #a78bfa; margin-right: 8px; } #chat .open .h { order: 2; color: #8a9099; font: 10px "Segoe UI", system-ui, sans-serif; letter-spacing: .5px; text-transform: uppercase; margin-left: 8px; } #chat .open .h:empty { display: none; }
-  #chat .open.codex:is(:hover, .hov) { border-bottom-color: #2fb38a; } #chat .open.codex .p { color: #4ec9a4; }   /* the Codex line in ChatGPT's green */
+  #chat .open.codex:is(:hover, .hov) { border-bottom-color: #2fb37a; } #chat .open.codex .p { color: #4ec994; }   /* the Codex line in ChatGPT's green */
   #chat.docked .open { display: none; }
   /* While one tool's window is docked, its heading offers the other: "+ codex" or "+ claude" */
   #chat { position: relative; } #chatAdd { display: none; position: absolute; right: 26px; top: -3px; font: 10.5px "Cascadia Mono", Consolas, monospace; pointer-events: auto; }
   #chat.docked #chatAdd { display: block; } #chat.min #chatAdd { display: none !important; }
   /* "+ codex" / "+ claude": a small outlined button in the LIVE CHAT heading, there while a window is open */
   #chatAdd span { margin-left: 10px; cursor: pointer; padding: 2px 9px; border: 1px solid currentColor; border-radius: 4px; font-size: 12px; }
-  #chatAdd span[data-tool="codex"] { color: #4ec9a4; } #chatAdd span[data-tool="claude"] { color: #a78bfa; }
+  #chatAdd span[data-tool="codex"] { color: #4ec994; } #chatAdd span[data-tool="claude"] { color: #a78bfa; }
   #chatAdd span:is(:hover, .hov) { color: #eef0f3; background: rgba(78, 201, 164, .14); }
   #chatAdd span.isopen { display: none !important; }      /* its window is open already */
   /* More assistants (assistants-data.js): Claude ones in rose, Codex ones in blue green, so they are told from the first two */
@@ -164,7 +183,7 @@
   #chat.docked #chatAdd { right: 0; top: -9px; }
   #chatTabs { pointer-events: auto; margin-bottom: 2px; } #chatTabs span { cursor: pointer; margin-right: 12px; color: #565b63; font-size: 10px; letter-spacing: .5px; text-transform: uppercase; }
   #chatTabs span.on { color: #a9aeb7; }
-  /* several chats: each in a glowing box of its own, all in sight at once (owner, 2026-12-31). One at work breathes, a quiet one is dim. */
+  /* several chats: each in a glowing box of its own, all in sight at once. One at work breathes, a quiet one is dim. */
   #chatLines.cards { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: 12px; box-sizing: border-box; padding: 8px; margin: 0 -8px; -webkit-mask-image: none; mask-image: none; }
   .card { --c: #a78bfa; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 7px 11px 0; border-radius: 9px; cursor: pointer; background: color-mix(in srgb, var(--c) 6%, #0b0c0f); border: 1px solid color-mix(in srgb, var(--c) 28%, #14161b); transition: border-color .6s; }
   .card:after { content: ""; position: absolute; inset: -1px; border-radius: 9px; pointer-events: none; opacity: .12; transition: opacity .6s; box-shadow: 0 0 10px color-mix(in srgb, var(--c) 75%, transparent), inset 0 0 16px color-mix(in srgb, var(--c) 30%, transparent); }
@@ -195,6 +214,7 @@
   #winHead .b { width: 28px; height: 28px; line-height: 26px; text-align: center; cursor: pointer; color: #7a808a; font-size: 16px; flex: none; }
   #winHead .b:is(:hover, .hov) { color: #d5d8dd; }
   #winTitle { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #winAsk { font-size: 11px; color: #7fd0e2; cursor: pointer; white-space: nowrap; margin-right: 8px; } #winAsk:is(:hover, .hov) { color: #dfe6f1; }
   #winOpen { font-size: 11px; color: #7a808a; cursor: pointer; white-space: nowrap; margin-right: 4px; }
   #winOpen:is(:hover, .hov) { color: #a78bfa; }
   #winBody { padding: 10px 16px 16px; overflow: auto; user-select: text; overflow-wrap: anywhere; }
@@ -212,6 +232,19 @@
   #winBody img.fit, #winBody video { max-width: 100%; max-height: 72vh; display: block; margin: 0 auto; } #winBody img.full { max-width: none; cursor: zoom-out; } #winBody img.fit { cursor: zoom-in; }
   #winBody .meta { color: #6f757e; font-size: 11px; margin-top: 8px; text-align: center; }
   #winBody .grid { display: grid; grid-template-columns: repeat(auto-fill, 230px); gap: 8px; } #winBody .grid .th { width: 230px; height: 146px; }
+  #taskPulse { width:clamp(155px,13vw,208px); max-width:calc(100vw - 48px); pointer-events:auto; color:#aeb5c1; font-size:10px; align-self:flex-start; }
+  #taskPulse .tpHead { display:flex;justify-content:space-between;align-items:center;padding:0 0 4px;color:#717987;letter-spacing:.65px;text-transform:uppercase;font-size:9px;font-weight:500; }
+  #taskPulse .tpList { display:grid;gap:6px; max-height:var(--tp-available,40vh); overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; scrollbar-color:#323844 transparent; }
+  #taskPulse .tpRow { min-width:0; padding:0 0 1px; transition:opacity .9s linear; } #taskPulse .tpHead{cursor:pointer;} #taskPulse .tpHead:hover{color:#c9cdd4;}
+  #taskPulse .tpRow[data-agent="Dots"]::before{content:"Codex";display:block;font-size:10px;color:var(--tone);margin-bottom:2px} #taskPulse .tpText { display:flex;justify-content:space-between;gap:8px;align-items:center;line-height:1.2; }
+  #taskPulse .tpLabel { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500; color:#a9b0be; }
+  #taskPulse .tpState { color:var(--tone,#777f8d); flex:none; width:62px; text-align:right; font-size:9px; text-transform:lowercase; }
+  #taskPulse .tpIdentity{display:flex;align-items:center;gap:4px;min-width:0;flex:1;} #taskPulse .tpProject{display:inline-flex;width:11px;height:11px;flex:none;color:#a8afb9;} #taskPulse .tpProject[hidden]{display:none;} #taskPulse .tpProject svg{display:block;width:11px;height:11px;} #taskPulse .tpProject[data-project="roblox"]{color:#d0d2d7;} #taskPulse .tpProject[data-project="telegram"]{color:#6bb9e7;} #taskPulse .tpProject[data-project="wallpaper"]{color:#a8b1c3;} #taskPulse .tpRow[data-state="ready"] .tpState{color:#e6b85f;} #taskPulse .tpRow[data-state="ready"] .tpFill{background:repeating-linear-gradient(90deg,#d6af67 0 4px,transparent 4px 7px);opacity:.75;} #taskPulse .tpTrack { height:1px;background:#272c35;margin-top:4px;position:relative;overflow:hidden; }
+  #taskPulse .tpFill { height:1px;display:block;background:var(--tone,#777f8d);transition:width .35s ease; }
+  #taskPulse .tpRow[data-state="deferred"] .tpState{color:#a79bb2;} #taskPulse .tpRow[data-state="cancelled"] .tpState{color:#858d98;} #taskPulse .tpRow[data-state="cancelled"] .tpLabel{opacity:.72;} #taskPulse .tpFill.unknown { width:26%; animation:tpMove 2.3s ease-in-out infinite alternate;opacity:.7; }
+  @keyframes tpMove { from {transform:translateX(-90%)} to {transform:translateX(280%)} }
+  @media(prefers-reduced-motion:reduce){#taskPulse .tpFill.unknown {animation:none;opacity:.6}}
+  @media(max-height:720px){#taskPulse .tpList{gap:4px;} #left{gap:9px;}}
 </style>
 </head>
 <body>
@@ -220,6 +253,7 @@
 <div class="hud" id="usage"></div>
 <div class="hud" id="feedBox"><div class="panel" id="feed"><div class="btn" id="feedBtn">&#8722;</div><div class="cap" id="feedHead"></div><div class="body"><div id="chatTabs"></div><div id="chatLines"></div></div></div><div class="panel" id="hand"><div class="btn" id="handBtn">&#8722;</div><div class="cap" id="handHead">Handoff</div><div class="body"><div id="handTabs"><span data-tab="chat">Chat</span><span data-tab="ask">Needs you<em></em></span><span data-tab="work">Working now<em></em></span><span data-tab="done">Finished</span><div class="how"><div id="handWho"></div><span data-v="0">Short</span><span data-v="1">Full</span></div></div><div id="handLines"></div><div id="handSay"><span>Message everyone</span></div></div></div></div>
 <div class="hud" id="left">
+  <section id="taskPulse" aria-label="Current task milestones"><div class="tpHead" id="tpHead" role="button" tabindex="0" aria-expanded="false" title="Click to show or hide completed history"><span>Tasks</span><span id="tpCount"></span></div><div class="tpList" id="tpList"></div></section>
   <section id="browsers" aria-label="Assistant browsers">
     <button id="browserToggle" aria-expanded="false" aria-controls="browserPanel" title="Recent browser activity">
       <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.6" ry="8"/><path d="M2 10h16M4 5.3q6 2.2 12 0M4 14.7q6-2.2 12 0"/></svg>
@@ -238,6 +272,14 @@
       </div>
     </div>
   </section>
+  <section id="voicePilot" data-mic="off" aria-label="Local headset assistant">
+    <div class="voiceHead"><i class="voiceDot"></i><span class="voiceLabel">Hey Claude · native</span><span id="voicePhase" class="voiceState" role="status">offline</span></div>
+    <div id="voiceOnline" hidden>
+      <div class="voiceMeter" aria-label="Microphone input level"><i id="voiceMeter"></i></div>
+      <div class="voiceControls"><button id="voiceStart">Listen</button><button id="voiceStop">Mute</button><button id="voiceAuto" aria-pressed="false">Auto off</button><button id="voiceCancel" hidden>Cancel</button><button id="voiceAsk" hidden>Ask</button><button id="voicePropose" hidden>Propose</button><button id="voiceDiscard" hidden>Discard</button><button id="voiceShow" title="Open local diagnostic panel">Panel</button></div>
+      <div class="voiceText voiceWords" id="voiceWords" hidden></div><div class="voiceText voiceAnswer" id="voiceAnswer" hidden></div>
+    </div>
+  </section>
   <div id="tokens"></div>
   <div id="info"></div>
 </div>
@@ -250,7 +292,7 @@
 <div class="hud" id="corner"><span id="viewName"></span><div id="viewMenu"></div><span id="viewBtn" title="switch view">+</span><div id="theme" title="light or dark"><i></i></div></div>
 <div class="hud" id="zoomBtns"><span id="zReset" title="normal view">&#9675;</span></div>
 <div id="win"><div id="winHead"><span class="b" id="winBack" title="back">&#8592;</span><span class="b" id="winPrev" title="previous">&#8249;</span><span class="b" id="winNext" title="next">&#8250;</span>
-  <span id="winTitle"></span><span id="winOpen">Open in Obsidian</span><span class="b" id="winX" title="close">&#215;</span></div><div id="winBody"></div></div>
+  <span id="winTitle"></span><span id="winAsk">Ask Foreman</span><span id="winOpen">Open in Obsidian</span><span class="b" id="winX" title="close">&#215;</span></div><div id="winBody"></div></div>
 <link rel="stylesheet" href="orbit.css">
 <script>
 /* While a game is open (game-guard.ps1 writes game-data.js) the page hides itself and stops drawing and reading. Every
@@ -274,7 +316,10 @@
   look(); every(look, 2000);
 })();
 </script>
+<script src="foreman-help.js"></script>
+<script src="foreman_voice_ui.js"></script>
 <script src="orbit.js"></script>
+<script src="foreman-visual.js"></script>
 <script src="graph-data.js"></script>
 <script src="page-data.js"></script>
 <script src="assistants-data.js"></script>
@@ -289,6 +334,7 @@
   var SHOW_OUTPUTS = true;   // set to false to remove the outputs strip at the bottom right
   var VAULT_NAME = (window.GRAPH && window.GRAPH.name) || "Vault";   // from settings.json, by way of update-graph.ps1
   document.title = VAULT_NAME;
+  var IDLE_REPLAY_ENABLED = false; // genuine current activity only, never automatically replay old session highlights.
   var LIVE_WINDOW = 180;     // seconds without activity before a local session stops counting as live
   var FADE_SECONDS = 480;    // a local chat's core, strings and glow dim steadily from its last activity and are gone after this long (8 minutes)
   var CLOUD_WINDOW = 1200;   // a session note written in the last 20 minutes counts as an active cloud chat (seconds)
@@ -300,27 +346,65 @@
   // Nearly monochrome: one grey, with a barely visible tint per folder.
   var BASE = [168, 170, 175];
   var TINT = { top: [182, 178, 168], Systems: [164, 176, 175], Decisions: [180, 168, 166], Inbox: [173, 168, 181], Reference: [163, 171, 183], Sources: [160, 162, 167], Playbooks: [170, 176, 163], Sessions: [192, 194, 198],
-              Claude: [188, 168, 236], Codex: [140, 206, 180], Handoff: [226, 226, 232] };   // the two assistants' folders in their tools' colours
+              Claude: [188, 168, 236], Codex: [140, 206, 165], Handoff: [226, 226, 232] };   // the two assistants' folders in their tools' colours
   var HOVER = [138, 92, 245];
-  var SHADES = [[150, 110, 248], [118, 126, 250], [184, 108, 236], [136, 150, 252]];   // for what is no chat on this PC; those have CARD_HUES
-  // Something new (a note that has just appeared, or a chat that has just started) comes in white and passes through pink
-  // and purple to its own colour over about five seconds (BORN_MS).
+  var ROLE_BASE={claude:[185,166,245],codex:[111,211,176],duet:[255,77,77],annex:[231,189,97],foreman:[83,185,209]},ROLE_NEUTRAL=[178,178,178],knownCreatorRoles={};
+  function roleFamily(value,key) {
+    var role=String(value||"").trim().toLowerCase(),m=/^(?:online|presence):(claude|codex|dots|duet|annex|foreman)$/.exec(String(key||"").toLowerCase());
+    if(m)role=m[1];if(role==="dots"||role==="chatgpt")role="codex";if(role==="claude code")role="claude";
+    return Object.prototype.hasOwnProperty.call(ROLE_BASE,role)?role:null;
+  }
+  function familyTint(color,amount) {
+    amount=Math.max(-.25,Math.min(.25,Number(amount)||0));return mixc(color,amount<0?[0,0,0]:[255,255,255],Math.abs(amount));
+  }
+  function roleSlot(id) { var h=2166136261;String(id||"").split("").forEach(function(ch){h=Math.imul(h^ch.charCodeAt(0),16777619);});return (h>>>0)%5; }
+  function roleRgb(role,id) {
+    role=roleFamily(role,id);var base=role?ROLE_BASE[role]:ROLE_NEUTRAL;
+    if(!role||!id||/^(online|presence):/.test(String(id)))return base.slice();
+    return familyTint(base,[0,.10,-.10,.17,-.16][roleSlot(id)]);
+  }
+  function roleHex(role,id){return "#"+roleRgb(role,id).map(function(v){return Math.round(v).toString(16).padStart(2,"0");}).join("");}
+  function creatorRole(q){return q&&(roleFamily(q.role,q.key)||knownCreatorRoles[q.key])||null;}
+  function creatorColor(q){var role=creatorRole(q);return role?roleRgb(role,q.key):[199,199,199];}
+  var SHADES=[ROLE_NEUTRAL.slice()]; // Unknown/unattributed data is neutral; no random agent hue.
   var NOTE_GLOW_MS = 300000; // new-file presence, distinct from live assistant activity
   function noteGlow(age) { return age >= 0 && age < NOTE_GLOW_MS ? Math.min(1, (NOTE_GLOW_MS - age) / 60000) : 0; }
   // Only a real write near first observation can attribute a new note; a read is never authorship.
   function noteCreator(bornEpoch, candidates) {
-    var a = candidates.filter(function (q) { return q.kind === "changed" && Number.isFinite(q.t) && q.t >= bornEpoch - 90 && q.t <= bornEpoch + 5 && q.key && Array.isArray(q.shade) && q.shade.length === 3 && q.shade.every(function (n) { return Number.isFinite(n) && n >= 0 && n <= 255; }); }).sort(function (p,q) { return p.t-q.t; });
-    if (!a.length || a.some(function (q) { return q.key !== a[0].key && q.t-a[0].t <= .5; })) return null;
-    return {key:a[0].key, shade:a[0].shade.slice(), t:a[0].t};
+    // Match the actual birth, not the graph's first render or a subsequent edit. Reads are never authorship.
+    var a = candidates.filter(function(q){return q.kind==="changed" && Number.isFinite(q.t) && q.t>=bornEpoch-90 && q.t<=bornEpoch+12 && q.key && creatorRole(q) && Array.isArray(q.shade) && q.shade.length===3 && q.shade.every(function(n){return Number.isFinite(n)&&n>=0&&n<=255;});}).sort(function(p,q){return p.t-q.t;});
+    if(!a.length || a.some(function(q){return q.key!==a[0].key && q.t-a[0].t<=1;}))return null;
+    return {key:a[0].key,role:creatorRole(a[0]),shade:creatorColor(a[0]),t:a[0].t};
   }
-  var BORN_MS = 5000, BORN_STOPS = [[0, [246, 246, 250]], [0.3, [236, 150, 220]], [0.62, [150, 104, 245]]];
-  var BORN_GREEN = [[0, [246, 246, 250]], [0.3, [150, 236, 200]], [0.62, [64, 200, 160]]];      // the same for Codex and the notes it makes
-  function bornColor(f, own, green) {
-    var st = (green ? BORN_GREEN : BORN_STOPS).concat([[1, own]]);
-    for (var i = 1; i < st.length; i++) if (f <= st[i][0]) return mixc(st[i - 1][1], st[i][1], (f - st[i - 1][0]) / (st[i][0] - st[i - 1][0]));
-    return own;
+  var creatorCache=null;
+  function creatorIdentity(id,birth) {
+    var v=vaultSel==="all"?null:vaultList()[+vaultSel], full=v&&!v.home?v.name+" \u25B8 "+id:id;
+    return full+"|"+birth;
   }
-  var PINK = [226, 134, 250];                                                           // mixed in for changed notes
+  function creatorLedger(now) {
+    if(!creatorCache){try{creatorCache=JSON.parse(localStorage.getItem("note-creators-v2")||"{}");}catch(e){creatorCache={};} if(!creatorCache||typeof creatorCache!=="object"||Array.isArray(creatorCache))creatorCache={};}
+    return creatorCache;
+  }
+  function retainCreator(n,chosen,now) {
+    var cache=creatorLedger(now), key=creatorIdentity(n.id,n.bornEpoch);
+    if(cache[key])return cache[key];
+    if(!chosen)return null;
+    cache[key]=chosen;
+    Object.keys(cache).forEach(function(k){var t=Number(k.slice(k.lastIndexOf("|")+1));if(!Number.isFinite(t)||now-t>=360)delete cache[k];});
+    try{localStorage.setItem("note-creators-v2",JSON.stringify(cache));}catch(e){}
+    return chosen;
+  }
+  function noteBirthMetadata(touched,now,ms) {
+    touched.forEach(function(q){
+      var n=byId[q.id], birth=Number(q.created), age=(now-birth)*1000;
+      if(!n||n.ghost||n.orbitHub||n.birthHub||!Number.isFinite(birth)||birth<=0||age< -2000||age>=NOTE_GLOW_MS)return;
+      if(n.bornEpoch!==birth){n.bornEpoch=birth;n.bornCreator=null;}
+      n.born=ms-Math.max(0,age); if(n.born===0)n.born=.001;
+      if(!n.bornCreator)n.bornCreator=retainCreator(n,null,now);
+    });
+  }
+  var BORN_MS = 5000;
+  function bornColor(f,own) {return familyTint(own,.22*(1-Math.max(0,Math.min(1,f))));}
   var BG = 12;
 
   var $ = function (id) { return document.getElementById(id); };
@@ -379,10 +463,10 @@
     nodes = g.nodes.map(function (n, idx) {
       var o = old[n.id];
       var a = Math.random() * 6.283, u = Math.random() * 2 - 1, q = Math.sqrt(1 - u * u), r = Math.random() * 14;
-      var v = { id: n.id, g: n.g, orbitHub: n.orbitHub, orbitGroup: n.orbitGroup, size: n.s || 0, color: TINT[n.g] || BASE, comp: idx,
+      var v = { id: n.id, g: n.g, orbitHub: n.orbitHub, orbitGroup: n.orbitGroup, orbitVault: n.orbitVault, birthHub: n.birthHub, size: n.s || 0, color: TINT[n.g] || BASE, comp: idx,
                 x: o ? o.x : Math.cos(a) * q * r, y: o ? o.y : u * r, z: o ? o.z : Math.sin(a) * q * r, vx: 0, vy: 0, vz: 0,
                 w: n.w, deg: 0, adj: [], lk: [], loose: false, e: 0, ev: 0, useUntil: 0, anchor: null, landed: true, kind: SHADES[0], ph: Math.random() * 6.283,
-                kx: 0, ky: 0, kz: 0, sx: 0, sy: 0, ss: 1, zc: 0, df: 0.5, r: 3, born: o ? o.born : bornAt, bornEpoch: o ? o.bornEpoch : (bornAt ? Date.now()/1000 : 0), bornCreator: o ? o.bornCreator : null };
+                kx: 0, ky: 0, kz: 0, sx: 0, sy: 0, ss: 1, zc: 0, df: 0.5, r: 3, born: o ? o.born : 0, bornEpoch: o ? o.bornEpoch : 0, bornCreator: o ? o.bornCreator : null };
       byId[n.id] = v; return v;
     });
     // connected parts, to tell the main network from detached notes and small islands
@@ -443,7 +527,7 @@
   // Every active chat is shown at once: each Claude Code session on this PC that is using the vault (live),
   // and each session note written in the last 20 minutes (a chat that runs in the cloud). Only when nothing
   // is active does the page replay the newest session note.
-  // A code file belongs to the Systems note whose Scripts table lists it; anything else stays with the chat's core.
+  // A game script belongs to the Systems note whose Scripts table lists it; anything else stays with the chat's core.
   function scriptNote(f) {
     f = String(f).toLowerCase();
     for (var key in scripts) { if (f === key || f.slice(-key.length - 1) === "/" + key) return scripts[key]; }
@@ -453,10 +537,281 @@
   function coreFor(c) {
     var k = cores[c.key];
     if (!k) { var a = rnd(0, 6.283); k = cores[c.key] = { x: Math.cos(a) * Rm * 0.3, y: rnd(-0.2, 0.2) * Rm, z: Math.sin(a) * Rm * 0.3, hx: Math.cos(a), hz: Math.sin(a), a: 0, sx: 0, sy: 0, r: 9, lastW: 0 }; }
-    if (k.born === undefined) k.born = performance.now() > 8000 ? performance.now() : 0;      // not the ones there at start
+    if (k.born === undefined) k.born = c.kind !== "presence" && performance.now() > 8000 ? performance.now() : 0;      // not the ones there at start
     var kb = k.born ? (performance.now() - k.born) / BORN_MS : 1; if (kb >= 1) k.born = 0;
     k.chat = c; k.want = 1; k.shade = kb < 1 ? bornColor(kb, c.shade, c.tool === "codex") : c.shade; k.name = c.short || c.name;
     return k;
+  }
+  // Presence never creates chat rows, tool events, note glow or token counts. The movement uses only actual note accesses.
+  var PRESENCE_AGENTS = ["annex", "duet", "claude", "codex", "foreman"], PRESENCE_VISIT = 4.5, PRESENCE_HISTORY = 1200;
+  function presenceAgent(c) {return c?roleFamily(c.tool,c.key):null;}
+  function presenceVault(id, home) { var cut = String(id || "").indexOf(" \u25B8 "); return cut > 0 ? id.slice(0, cut) : home; }
+  function presenceReadTrail(ls, now) {
+    var last = {};
+    function take(id, t) {
+      if (typeof id !== "string" || !id || !isFinite(t) || t <= 0 || t > now + 2 || now - t > PRESENCE_HISTORY) return;
+      var key = id + "|" + t; if (!last[key]) last[key] = { id: id, t: t };
+    }
+    (ls.fullNotes || ls.notes || []).forEach(function (n) { take(n.id, n.t); });
+    (ls.fullEvents || ls.events || []).forEach(function (e) { if (e.k === "read" || e.k === "edit") take(e.n || (e.f && scriptNote(e.f)), e.t); });
+    return Object.keys(last).map(function (k) { return last[k]; }).sort(function (a,b) { return b.t-a.t; }).slice(0,180);
+  }
+  function presencePlan(trail, now, defaultVault) {
+    var weights = {}, best = defaultVault, score = 0;
+    trail.forEach(function (q) { var v = presenceVault(q.id, VAULT_NAME), w = Math.exp(-Math.max(0, now-q.t)/300); weights[v] = (weights[v] || 0) + w; });
+    Object.keys(weights).forEach(function (v) { if (weights[v] > score) { best=v; score=weights[v]; } });
+    var newest=trail[0]; return { home:best, visit:newest && now-newest.t <= PRESENCE_VISIT ? newest.id : null };
+  }
+  function configuredAgent(agent) { return ASSISTANTS.filter(function(x){return x.id===agent || agent==="annex" && x.id==="dots";})[0]; }
+  function configuredHome(agent) {
+    if (agent==="foreman") return "Foreman";
+    var a=configuredAgent(agent);
+    return (a && a.vault) || VAULT_NAME;
+  }
+  function presenceAnchors(agent, home, trail) {
+    var h=[], seen={};
+    trail.forEach(function(q){
+      if (presenceVault(q.id, VAULT_NAME)!==home) return;
+      var id=hereId(q.id), n=id && byId[id]; if (n && !n.ghost && !seen[id]) { seen[id]=1; h.push(n); }
+    });
+    if (h.length) return h.slice(0,40);
+    var sel=vaultSel==="all"?null:vaultList()[+vaultSel], same=nodes.filter(function(n){
+      return !n.ghost && (sel ? (sel.name===home) : presenceVault(n.id,VAULT_NAME)===home);
+    });
+    var group=agent==="claude"?"Claude":agent==="codex"?"Codex":null;
+    if(group){var g=same.filter(function(n){return n.g===group;});if(g.length)same=g;}
+    if(agent==="foreman"){var audit=same.filter(function(n){return /(?:^| \u25B8 )Foreman status$/i.test(n.id);});if(audit.length)same=audit;}
+    return same.slice(0,40);
+  }
+  function preparePresence(c, ls, now) {
+    var a=presenceAgent(c), previous=cores[c.key];
+    if(previous && previous.presenceSource===ls && previous.presenceNodes===nodes && now-previous.presenceAt<.35){
+      c.agent=a;c.homeVault=previous.homeVault;c.homeAnchors=previous.chat.homeAnchors;c.visit=previous.chat.visit;return;
+    }
+    var track=presenceReadTrail(ls,now), plan=presencePlan(track,now,previous && previous.homeVault || configuredHome(a));
+    c.agent=a; c.homeVault=plan.home; c.homeAnchors=presenceAnchors(a,plan.home,track);
+    var id=plan.visit && hereId(plan.visit); c.visit=id && byId[id] || null; c.presenceSource=ls;c.presenceNodes=nodes;c.presenceAt=now;
+  }
+  function taskPresenceFor(agent,now,board,bg) {
+    var role=agent==="claude"?"Claude":agent==="codex"?"Codex":null;
+    if(!role)return null;
+    var rows=(board&&Array.isArray(board.tasks)?board.tasks:[]), running=(bg&&Array.isArray(bg.running)?bg.running:[]);
+    var possibilities=rows.filter(function(r){
+      if(!r||r.agent!==role||!["checking","working"].includes(r.state)||typeof r.id!=="string")return false;
+      if(r.id==="codex-github-feed"&&role!=="Codex"||/^(foreman-claude-peer|claude-foreman-wake)$/.test(r.id)&&role!=="Claude")return false; var age=now-Date.parse(r.updated)/1000;
+      if(!Number.isFinite(age)||age< -3)return false;
+      return /^(discussion-loop-|discussion-|relay-f34$|claude-review(?:-|$)|claude-relay-overload$|codex-strip-design$|codex-[a-f0-9]{8}$|foreman-codex-|foreman-claude-peer$|codex-github-feed$|claude-foreman-wake$)/.test(r.id);
+    });
+    possibilities.sort(function(a,b){
+      var ar=running.some(function(p){return p.role===role&&p.task===a.id&&now-p.at>=-2&&now-p.at<=9;}),br=running.some(function(p){return p.role===role&&p.task===b.id&&now-p.at>=-2&&now-p.at<=9;});
+      return Number(br)-Number(ar)||Number(b.state==="working")-Number(a.state==="working")||Date.parse(b.updated)-Date.parse(a.updated);
+    });
+    var row=possibilities[0];if(!row)return null;
+    var stale=now-Date.parse(row.updated)/1000>600,confirmed=!stale&&row.state==="working"&&running.some(function(p){return p.role===role&&p.task===row.id&&Number.isFinite(p.at)&&now-p.at>=-2&&now-p.at<=9;});
+    var home=/^discussion-/.test(row.id)?"Conversation":row.id==="claude-foreman-wake"?"Foreman":VAULT_NAME;
+    var note=row.id==="foreman-claude-peer"?"Task list":/^(codex-github-feed|claude-foreman-wake)$/.test(row.id)?null:undefined;
+    var text=confirmed?"working / "+row.label:stale?"waiting / stale "+row.state+" record":row.state==="checking"?"checking / "+row.label:"waiting for confirmed start / "+row.label;
+    return {row:row,confirmed:confirmed,stale:stale,home:home,note:note,text:text};
+  }
+  var backgroundSeen={},backgroundTrails={};
+  function backgroundNode(home,note) {
+    // Expanded graph: actual note. Folded graph: actual vault hub. Never use an unrelated random cluster.
+    var id=hereId(home===VAULT_NAME?note:home+" \u25B8 "+note), n=id&&byId[id];
+    if(n&&!n.ghost)return n;
+    if(vaultSel==="all")return nodes.find(function(n){return n.orbitHub&&n.orbitHub.name===home&&!n.ghost;})||null;
+    return null;
+  }
+  function backgroundAnchor(home,note) {
+    return backgroundNode(home,note===null?"":note|| (home==="Conversation"?"Messages":"Current State"));
+  }
+  function backgroundCore(agent) {
+    var c=cores["presence:"+agent];
+    if(!c)Object.keys(cores).forEach(function(key){var q=cores[key];if(q.want&&q.chat&&presenceAgent(q.chat)===agent)c=q;});
+    return c;
+  }
+  function backgroundTrailStrength(e,bg,now) {
+    var age=now-e.t;if(age< -2)return 0;
+    var active=(e.kind==="read"&&(bg&&bg.running||[]).some(function(r){return r.role===e.role&&/^discussion-/.test(r.task)&&Number.isFinite(r.at)&&now-r.at>=-2&&now-r.at<=9;}));
+    if(active&&age<=110)return .83;
+    var duration=e.kind==="read"?28:e.kind==="handoff"?27:30;
+    if(age>=duration)return 0;
+    return (e.kind==="contribution"?1:.9)*Math.pow(Math.max(0,1-Math.max(0,age-4)/(duration-4)),.68);
+  }
+  function backgroundTrailColor(role){return roleRgb(role);}
+  function backgroundDiscussionEffects(bg,now,t) {
+    if(document.documentElement.classList.contains("gaming"))return;
+    bg=bg||{};
+    var events=(Array.isArray(bg.discussionEvents)?bg.discussionEvents:[]).slice();
+    if(!bg.authoritative)(bg.running||[]).forEach(function(p){if(p.task==="discussion-loop-"+String(p.role).toLowerCase()||/^discussion-/.test(p.task))events.push({id:p.id,role:p.role,t:p.at,note:"Messages",kind:"read"});});
+    events.forEach(function(e){
+      if(!e||!["Claude","Codex"].includes(e.role)||!["read","contribution","handoff"].includes(e.kind)||typeof e.id!=="string"||!Number.isFinite(e.t)||now-e.t< -2||now-e.t>20)return;
+      var note=e.note==="Research ideas"?"Research ideas":"Messages",node=backgroundNode("Conversation",note);
+      var agent=e.role.toLowerCase(),color=backgroundTrailColor(e.role),core=backgroundCore(agent);
+      var key=e.role+"|"+note+"|"+e.kind+"|"+String(e.peer||"");
+      if(!backgroundTrails[key]||backgroundTrails[key].t<e.t)backgroundTrails[key]={id:e.id,role:e.role,kind:e.kind,note:note,t:e.t,peer:e.peer};
+      if(!node||backgroundSeen[e.id])return;
+      backgroundSeen[e.id]=e.t;
+      // Exactly one directional pulse per actual event. The brighter afterglow is not another tool call.
+      var offset=note==="Research ideas"?220:0;
+      rings.push({k:node,t0:t+offset,kind:e.kind==="contribution"?"edit":e.kind==="handoff"?"dispatch":"read",u:e.kind==="contribution"?.32:.18,col:color});
+      var peer=e.kind==="handoff"&&["Claude","Codex"].includes(e.peer)&&backgroundCore(e.peer.toLowerCase());
+      if(core){var from=e.kind==="contribution"?core:peer||node,to=e.kind==="contribution"?node:core;
+        if(from!==to)pulses.push({a:from,b:to,t0:t+offset,dur:e.kind==="handoff"?2400:e.kind==="contribution"?2100:1700,col:color,rad:e.kind==="contribution"?4.1:3.2,al:1});}
+      spread(node,t+offset+300,color,2.9,.88,2,{},null);
+    });
+    Object.keys(backgroundTrails).forEach(function(k){
+      var e=backgroundTrails[k],strength=backgroundTrailStrength(e,bg,now);
+      if(!strength){delete backgroundTrails[k];return;}
+      var node=backgroundNode("Conversation",e.note);if(!node)return;
+      if(!hl[node.id]||hl[node.id].s<strength)hl[node.id]={c:backgroundTrailColor(e.role),s:strength,cur:false,chat:{str:1,phase:"",kind:"presence"}};
+    });
+    Object.keys(backgroundSeen).forEach(function(k){if(now-backgroundSeen[k]>120)delete backgroundSeen[k];});
+  }
+  function drawBackgroundTrails(bg,now,calm) {
+    if(document.documentElement.classList.contains("gaming"))return;
+    Object.keys(backgroundTrails).forEach(function(k){
+      var e=backgroundTrails[k],strength=backgroundTrailStrength(e,bg,now),node=backgroundNode("Conversation",e.note),core=backgroundCore(e.role.toLowerCase());
+      if(!node||strength<.01)return;
+      var shade=backgroundTrailColor(e.role),peer=e.kind==="handoff"&&["Claude","Codex"].includes(e.peer)&&backgroundCore(e.peer.toLowerCase());
+      // Sustained color means recent confirmed interaction/context, no invented repeated access.
+      var alpha=strength*calm,write=e.kind==="contribution",handoff=e.kind==="handoff";
+      if(core)glowLine(handoff&&peer?peer:core,handoff&&peer?core:node,shade,(write?.78:handoff?.69:.61)*alpha,write?2.8:2.25);
+      var edges=Array.isArray(node.lk)?node.lk.slice(0,10):[];
+      edges.forEach(function(l){if(l&&l.a&&l.b)glowLine(l.a,l.b,shade,.48*alpha/Math.max(1,Math.sqrt(edges.length/5)),write?2.45:1.85);});
+    });
+  }
+  function addIdlePresence(active) {
+    var families={}; active.forEach(function(c){var a=presenceAgent(c);if(a)families[a]=true;});
+    PRESENCE_AGENTS.forEach(function(a){
+      var key="presence:"+a;
+      if(families[a]) { if(cores[key])delete cores[key]; return; }
+      // Do not count a fallback as a session, and never render it next to a retired core for the same family.
+      for(var k in cores) if(k!==key && !cores[k].want && cores[k].chat && presenceAgent(cores[k].chat)===a)delete cores[k];
+      var own=configuredAgent(a), shade=roleHex(a);
+      shade=shade || roleHex(a);
+      var c={kind:"presence",key:key,tool:a,agent:a,name:a.charAt(0).toUpperCase()+a.slice(1),shade:hexRgb(shade),str:0.27,rest:true,items:[],phase:"",text:"idle presence",homeVault:configuredHome(a)};
+      var task=taskPresenceFor(a,Date.now()/1000,window.ANNEX_TASK_BOARD,liveData&&liveData.background);
+      if(task){c.task=task.row.id;c.taskWorking=task.confirmed;c.taskState=task.confirmed?"Working":task.stale?"Waiting":task.row.state==="checking"?"Checking":"Waiting";c.str=task.confirmed?1:.82;c.rest=!task.confirmed;c.text=task.text;c.homeVault=task.home;c.noCur=true;}
+      if(a==="foreman"){var fs=foremanPresenceState(liveData && liveData.foreman,Date.now()/1000);c.visit=foremanInspectionNode(liveData&&liveData.foreman,Date.now()/1000);c.text=c.visit?"recent audit / "+foremanVisitLabel:fs.text;c.auditAt=fs.at;c.planet=true;if(c.visit)c.str=.55;}
+      var old=cores[key],anchor=c.task&&backgroundAnchor(c.homeVault,task.note);
+      if(c.task&&!anchor&&vaultSel==="all"){anchor=backgroundNode("Workspace","");if(anchor){c.homeVault="Workspace";c.text+=" / neutral location";}}
+      c.taskAnchor=anchor||null;c.homeAnchors=anchor?[anchor]:old&&old.presenceNodes===nodes&&old.chat.homeVault===c.homeVault?old.chat.homeAnchors:presenceAnchors(a,c.homeVault,[]);
+      coreFor(c).presenceNodes=nodes;if(c.task||a==="foreman")active.push(c);
+    });
+  }
+  var foremanPatrol=null,foremanVisitKey="",foremanVisitLabel="",foremanLastInspected=null;
+  function foremanInspectionNode(data, now) {
+    if(document.documentElement.classList.contains("gaming") || !data || !data.inspection){foremanPatrol=null;return null;}
+    var q=data.inspection,age=now-Number(q.at);if(!Number.isFinite(age)||age<0||age>=60||!Array.isArray(q.files)){foremanPatrol=null;return null;}
+    var available=[],allowed=["Active work","Messages","Lock register","Task list","Current State","Backlog","Work board","Waiting on the owner","Project routing"];
+    q.files.slice(0,32).forEach(function(f){if(!f||typeof f.vault!=="string"||!allowed.includes(f.note))return;var node=backgroundNode(f.vault,f.note);if(node&&!node.ghost)available.push({node:node,label:f.vault+" / "+f.note});});
+    if(!available.length){foremanPatrol=null;return null;}var slot=Math.floor(age/10),offset=(Math.floor(q.at/60)*6)%available.length,entry=available[(offset+slot)%available.length];foremanVisitLabel=entry.label;foremanVisitKey=q.at+":"+slot+":"+entry.node.id;return entry.node;
+  }
+  function foremanDist(a,b){return Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);}
+  function foremanSpheres(list) {
+    var groups={}; list.forEach(function(n){if(!n||n.ghost||![n.x,n.y,n.z].every(Number.isFinite))return;(groups[n.orbitVault||"@home"]||(groups[n.orbitVault||"@home"]=[])).push(n);});
+    return Object.keys(groups).map(function(key){
+      var ns=groups[key], c=[0,0,0];ns.forEach(function(n){c[0]+=n.x/ns.length;c[1]+=n.y/ns.length;c[2]+=n.z/ns.length;});
+      var r=ns.reduce(function(a,n){return Math.max(a,foremanDist(c,[n.x,n.y,n.z]));},0)+26;
+      return {key:key,c:c,r:r};
+    });
+  }
+  function foremanClear(a,b,spheres,escape) {
+    var ab=b.map(function(v,i){return v-a[i];}),dd=ab.reduce(function(t,v){return t+v*v;},0);
+    return spheres.every(function(s){
+      var ac=a.map(function(v,i){return v-s.c[i];}),along=ac.reduce(function(t,v,i){return t+v*ab[i];},0),da=foremanDist(a,s.c);
+      // A freshly spawned marker may already be inside a cluster; only its first leg may escape monotonically.
+      if(escape&&da<s.r&&along>=-1e-6&&foremanDist(b,s.c)>=s.r+2)return true;
+      var t=dd?Math.max(0,Math.min(1,-along/dd)):0;
+      return foremanDist(s.c,a.map(function(v,i){return v+ab[i]*t;}))>=s.r;
+    });
+  }
+  function foremanPlan(from,node,list) {
+    var spheres=foremanSpheres(list), target=spheres.find(function(s){return s.key===(node.orbitVault||"@home");});
+    if(!target)return null;
+    var opts=[],way=[],dirs=[];
+    for(var x=-1;x<=1;x++)for(var y=-1;y<=1;y++)for(var z=-1;z<=1;z++)if(x||y||z){var r=Math.hypot(x,y,z);dirs.push([x/r,y/r,z/r]);}
+    function outside(s,d,r){return s.c.map(function(v,i){return v+d[i]*r;});}
+    function valid(p){return spheres.every(function(s){return foremanDist(p,s.c)>=s.r+2;});}
+    spheres.forEach(function(s){dirs.forEach(function(d){var q=outside(s,d,s.r*1.30+16);if(valid(q))way.push(q);});});
+    dirs.forEach(function(d){
+      var radius=target.r*1.10+14,p=outside(target,d,radius);
+      if(!valid(p))return;
+      var side=[-d[2],0,d[0]],m=Math.hypot.apply(null,side);if(m<.1)side=[1,0,0];else side=side.map(function(v){return v/m;});
+      // Actual exterior orbit, clear of other clusters along its whole short arc.
+      function orbit(a){return target.c.map(function(v,i){return v+radius*(d[i]*Math.cos(a)+side[i]*Math.sin(a));});}
+      var safe=true, last=p;
+      for(var j=1;j<=8;j++){var np=orbit(.4*j/8);if(!foremanClear(last,np,spheres,false)){safe=false;break;}last=np;}
+      if(safe)opts.push({p:p,orbit:orbit,bias:foremanDist(p,[node.x,node.y,node.z])*.28});
+    });
+    if(!opts.length)return null;
+    var pts=[from].concat(way,opts.map(function(o){return o.p;})), first=1+way.length,dist=pts.map(function(){return Infinity;}),prev=[],seen=[];
+    dist[0]=0;
+    for(var k=0;k<pts.length;k++){
+      var best=-1;for(var i=0;i<pts.length;i++)if(!seen[i]&&(best<0||dist[i]<dist[best]))best=i;
+      if(best<0||!Number.isFinite(dist[best]))break;
+      seen[best]=1;
+      for(var j=1;j<pts.length;j++)if(!seen[j]&&foremanClear(pts[best],pts[j],spheres,best===0)){
+        var d=dist[best]+foremanDist(pts[best],pts[j]);if(d<dist[j]){dist[j]=d;prev[j]=best;}
+      }
+    }
+    var chosen=-1;opts.forEach(function(o,i){var j=first+i;if(Number.isFinite(dist[j])&&(chosen<0||dist[j]+o.bias<dist[chosen]+opts[chosen-first].bias))chosen=j;});
+    if(chosen<0)return null;
+    var path=[],p=chosen;while(p!==undefined){path.unshift(pts[p]);p=prev[p];}
+    var lengths=[],total=0;for(var i=1;i<path.length;i++){var d=foremanDist(path[i],path[i-1]);lengths.push(d);total+=d;}
+    return {path:path,lengths:lengths,total:total,orbit:opts[chosen-first].orbit,spheres:spheres};
+  }
+  function foremanAt(plan,u) {
+    u=Math.max(0,Math.min(1,u));if(!plan.total)return plan.path[0];
+    var wanted=u*plan.total, i=0;while(i<plan.lengths.length-1&&wanted>plan.lengths[i])wanted-=plan.lengths[i++];
+    var f=plan.lengths[i]?Math.min(1,wanted/plan.lengths[i]):1,e=f*f*(3-2*f);
+    return plan.path[i].map(function(v,j){return v+(plan.path[i+1][j]-v)*e;});
+  }
+  function foremanFlight(k,node,t) {
+    if(!foremanPatrol||foremanPatrol.key!==foremanVisitKey||foremanPatrol.node!==node)foremanPatrol={key:foremanVisitKey,node:node,start:t,from:[k.x,k.y,k.z],plan:foremanPlan([k.x,k.y,k.z],node,nodes),glow:0,ring:false};
+    var f=foremanPatrol,u=Math.max(0,Math.min(1,(t-f.start)/4700));
+    if(!f.plan){f.glow=0;return f.from;}
+    var position=u<1?foremanAt(f.plan,u):f.plan.orbit(.4*Math.max(0,Math.min(1,(t-f.start-4700)/5300)));
+    // No inspection pulse until the marker has arrived at a verified exterior approach point.
+    f.glow=u<1?0:Math.max(0,Math.min(1,(t-f.start-4700)/500));
+    if(u>=1&&!f.ring){f.ring=true;foremanLastInspected=node.id;rings.push({k:node,t0:t,kind:"inspect",u:.12,col:[83,185,209]});}
+    return position;
+  }
+  var foremanIdleRoute=null;
+  function foremanIdle(k,t) {
+    if(document.documentElement.classList.contains("gaming")){foremanIdleRoute=null;return [k.x,k.y,k.z];}
+    if(!foremanIdleRoute||t-foremanIdleRoute.start>=12000){
+      var from=[k.x,k.y,k.z], prior=foremanLastInspected&&byId[foremanLastInspected],home=hereId("Foreman ▸ Foreman status.md"),anchor=prior&&!prior.ghost?prior:home&&byId[home],pool=anchor?[anchor]:[];
+      pool.sort(function(a,b){return foremanDist(from,[a.x,a.y,a.z])-foremanDist(from,[b.x,b.y,b.z]);});
+      foremanIdleRoute={start:t,from:from,plan:pool.length?foremanPlan(from,pool[0],nodes):null};
+    }
+    var f=foremanIdleRoute,u=Math.max(0,Math.min(1,(t-f.start)/7000));
+    if(!f.plan)return f.from;
+    return u<1?foremanAt(f.plan,u):f.plan.orbit(.4*Math.max(0,Math.min(1,(t-f.start-7000)/5000)));
+  }
+  function foremanPresenceState(data, now) {
+    var ok=data && data.mode==="read_only" && Number.isFinite(data.lastAudit) && data.lastAudit>0 && data.lastAudit<=now+2;
+    return {text:ok?"local audit / idle":"idle / no verified audit",at:ok?data.lastAudit:0};
+  }
+  // Future dispatch rendering hook. No producer currently emits these: the installed Foreman is read-only and
+  // dispatch disabled. Only a fresh, confirmed send may animate; proposals, read receipts and audits never count.
+  var foremanDispatchSeen={};
+  function confirmedForemanDispatch(data, now) {
+    if(!data || data.dispatch!=="enabled" || !Array.isArray(data.dispatchEvents))return [];
+    return data.dispatchEvents.filter(function(e){return e && e.source==="foreman" && e.kind==="dispatch" && e.status==="sent" && e.confirmed===true && typeof e.id==="string" && /^[A-Za-z0-9_-]{1,100}$/.test(e.id) && ["annex","duet","claude","codex"].indexOf(e.target)>=0 && Number.isFinite(e.t) && e.t<=now+2 && now-e.t<20;});
+  }
+  function renderForemanDispatch(data, now, t) {
+    Object.keys(foremanDispatchSeen).forEach(function(id){if(now-foremanDispatchSeen[id]>120)delete foremanDispatchSeen[id];});
+    confirmedForemanDispatch(data,now).forEach(function(e){
+      if(foremanDispatchSeen[e.id])return;
+      var from=cores["presence:foreman"], target=null;
+      Object.keys(cores).forEach(function(k){var q=cores[k];if(q.want && q.chat && presenceAgent(q.chat)===e.target && (!target || q.a*q.chat.str>target.a*target.chat.str))target=q;});
+      if(!from || !target)return;
+      foremanDispatchSeen[e.id]=e.t;
+      pulses.push({a:from,b:target,t0:t,dur:780,col:from.shade,rad:1.8,al:.8});
+      rings.push({k:target,t0:t+780,kind:"dispatch",u:.1,col:target.shade});
+      // No changes to target activity, phase, strength, or note access.
+    });
   }
   function sizeU(sz) { return Math.max(0, Math.min(1, Math.log(1 + (sz || 0) / 150) / Math.log(1 + 30000 / 150))); }
   // Onward from a note that was just read or changed: first along its links to the notes this chat has itself used,
@@ -473,7 +828,7 @@
     }
   }
   // A changed note is pinker than a read one for Claude; for Codex it is a brighter green, so all it touches stays green.
-  function editColor(c, f) { return c.own ? mixc(c.shade, [255, 238, 240], f * 1.1) : c.tool === "codex" ? mixc(c.shade, [170, 255, 215], f * 0.6) : mixc(c.shade, PINK, f); }
+  function editColor(c,f){return familyTint(c.shade,.08+.15*Math.max(0,Math.min(1,f)));}
   // Every tool call a chat logs fires one pulse from its core. Nothing is fired without such an event.
   function fire(c, ev, t) {
     var k = c.core; if (!k) return;
@@ -498,6 +853,12 @@
     var v = vaultList()[+vaultSel], cut = id.indexOf(" \u25B8 ");
     if (!v || v.home) return cut < 0 ? id : null;
     return cut > 0 && id.slice(0, cut) === v.name ? id.slice(cut + 3) : null;
+  }
+  // Notes with the same name in several folders come under one id (every review round has its own "Author"). Only the newest
+  // counts: taken in turn, each looked like a fresh change at every look, and the rings piled up into a white ball.
+  function newestTouch(list) {
+    var at = {}; list.forEach(function (q) { if (!at[q.id] || q.t > at[q.id].t) at[q.id] = q; });
+    return list.filter(function (q) { return at[q.id] === q; });
   }
   function pickHere(list, key) {
     return (list || []).map(function (e) { if (!e[key]) return e; var h = hereId(e[key]), o = {}, q; for (q in e) o[q] = e[q]; if (h) o[key] = h; else delete o[key]; return o; });
@@ -528,6 +889,21 @@
     s.onload = function () { s.remove(); actStamp = Object.keys(window.ASSISTANT_ACTIVITY || {}).map(function (q) { var l = window.ASSISTANT_ACTIVITY[q]; return q + (l.length ? l[l.length - 1].i : 0); }).join(); };
     s.onerror = function () { s.remove(); }; document.head.appendChild(s);
   }, 2000);
+  function annexTaskLabel(ls,now) {
+    if(!ls||ls.id!=="online:annex"||typeof ls.taskLabel!=="string"||!Number.isFinite(ls.last)||now-ls.last< -2||now-ls.last>=180)return "";
+    var label=ls.taskLabel.trim();return label&&label.length<=27&&label.split(/\s+/).length<=3?label:"";
+  }
+  function duetTask(now) {
+    var events = (window.ASSISTANT_ACTIVITY || {}).duet;
+    if (!Array.isArray(events)) return "";
+    // Sync appends in receipt order. Later file visits do not end a task.
+    for (var i = events.length - 1; i >= 0; --i) {
+      var q = events[i];
+      if (!q || q.k !== "doing" || !Number.isFinite(q.t) || q.t > now) continue;
+      return now - q.t < 600 && typeof q.n === "string" ? Array.from(q.n.trim()).slice(0,80).join("") : "";
+    }
+    return "";
+  }
   function onlineChats() {
     var A = window.ASSISTANT_ACTIVITY || {}, home = (vaultList()[0] || {}).name;
     return ASSISTANTS.filter(function (a) { return Array.isArray(A[a.id]); }).map(function (a) {
@@ -542,12 +918,13 @@
   function hexRgb(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
   function liveHere() {
     if (!liveData) return { sessions: [], touched: [] };
-    var k = actStamp + "|" + liveStamp + "|" + vaultSel + "|" + vaultList().length; if (k === hereKey) return hereData;
-    hereKey = k; hereData = { sessions: (liveData.sessions || []).concat(onlineChats()).map(function (ls) {
+    var annex = typeof window.ANNEX_NATIVE_CHAT === "function" ? window.ANNEX_NATIVE_CHAT((vaultList()[0] || {}).name) : null; var k = actStamp + "|" + liveStamp + "|" + vaultSel + "|" + vaultList().length + "|" + (annex ? annex.stamp : ""); if (k === hereKey) return hereData;
+    hereKey = k; hereData = { sessions: (liveData.sessions || []).concat(onlineChats().filter(function(ls){return !annex||ls.id!==annex.id;})).concat(annex ? [annex] : []).map(function (ls) {
       var o = {}, q, e = {}; for (q in ls) o[q] = ls[q];
+      o.fullNotes = ls.notes || []; o.fullEvents = ls.events || [];
       o.notes = pickHere(ls.notes, "id").filter(function (n) { return n.id; }); o.events = pickHere(ls.events, "n");
       for (q in ls.est || {}) { var h = hereId(q); if (h) e[h] = ls.est[q]; } o.est = e; return o;
-    }), touched: pickHere(liveData.touched, "id").filter(function (n) { return n.id; }) };
+    }), touched: newestTouch(pickHere(liveData.touched, "id").filter(function (n) { return n.id; })) };
     // a note that was just made and is not drawn yet: fetch the graph again now
     var now = Date.now() / 1000, isNew = hereData.touched.some(function (q) { return !byId[q.id] && now - q.t < 90; });
     if (isNew && view === "vault" && Date.now() - askedAt > 3000) { askedAt = Date.now(); reload(); loadVaults(); }
@@ -567,19 +944,26 @@
       setChat((liveData && liveData.sessions && liveData.sessions[0]) || null, now); setTokens(liveData && liveData.tokens); setOutputs(liveData);
       return;
     }
-    var LH = liveHere(), newCreators = {};
+    var LH = liveHere(), newCreators = {}; knownCreatorRoles={}; LH.sessions.forEach(function(ls){var r=roleFamily(ls.tool,ls.id);if(r)knownCreatorRoles[ls.id]=r;}); noteBirthMetadata(LH.touched,now,nowMs);
     LH.sessions.forEach(function (ls) { if (!/^online:/.test(ls.id)) chatHue(ls.id, ls.tool); });
+    LH.sessions.forEach(function(ls){
+      var tool=roleFamily(ls.tool,ls.id)||"unknown",online=/^online:/.test(ls.id),shade=hexRgb(online?roleHex(tool):chatHue(ls.id,tool));
+      function match(id,kind,when){var n=byId[id];if(n&&n.bornEpoch&&now-n.bornEpoch<300&&!n.bornCreator&&(kind==="changed"||kind==="edit"))(newCreators[id]||(newCreators[id]=[])).push({kind:"changed",t:when,key:ls.id,role:roleFamily(tool,ls.id),shade:shade});}
+      (ls.events||[]).forEach(function(ev){if(ev.n)match(ev.n,ev.k,ev.t);});
+      (ls.notes||[]).forEach(function(ev){match(ev.id,ev.k,ev.t);});
+    });
     LH.sessions.forEach(function (ls) {
       // A chat that has gone quiet is not cut off: from its last activity its core, strings and glow dim steadily
       // and are gone after FADE_SECONDS. Anything it does brings it back to full strength at once.
-      var idle = now - ls.last, str = 1 - idle / FADE_SECONDS, online = /^online:/.test(ls.id), resting = online && idle >= FADE_SECONDS;
+      var idle = now - ls.last, str = 1 - idle / FADE_SECONDS, online = /^online:/.test(ls.id), resting = online && idle >= FADE_SECONDS; var aRole=presenceAgent({key:ls.id,tool:ls.tool}); if(idle>=LIVE_WINDOW&&taskPresenceFor(aRole,now,window.ANNEX_TASK_BOARD,liveData&&liveData.background))return;
       if (online) str = Math.max(0.35, str);      // an online assistant dims but stays
       if (str <= 0) return;
-      var tool = ls.tool === "codex" || ls.own !== undefined ? ls.tool : "claude";
-      var c = { kind: "live", key: ls.id, tool: tool, name: ls.title, short: online ? ls.short || ls.title : chatName(ls, LH.sessions), shade: hexRgb(ls.own || (online ? "#a78bfa" : chatHue(ls.id, tool))), own: !!ls.own, online: online, rest: resting, str: str, items: [], cur: null, prev: null, phase: "", spark: true, tok: ls.tok || null };
-      var notes = (ls.notes || []).slice(), evs = ls.events || [];
+      var tool = roleFamily(ls.tool,ls.id)||"unknown";
+      var c = { kind: "live", key: ls.id, tool: tool, name: ls.title, short: online ? ls.short || ls.title : chatName(ls, LH.sessions), shade: hexRgb(online?roleHex(tool):chatHue(ls.id,tool)), own: !!ls.own, online: online, rest: resting, str: str, items: [], cur: null, prev: null, phase: "", spark: true, tok: ls.tok || null };
+      if(ls.id==="online:annex")c.taskLabel=annexTaskLabel(ls,now);
+    var notes = (ls.notes || []).slice(), evs = ls.events || [];
       evs.forEach(function (ev) { var sn = !ev.n && ev.f ? scriptNote(ev.f) : null; if (sn) notes.push({ id: sn, k: ev.k === "edit" ? "changed" : "read", t: ev.t }); });
-      evs.forEach(function (ev) { var bn=ev.n && byId[ev.n]; if(bn && bn.born && !bn.bornCreator && ev.k==="edit") (newCreators[ev.n] || (newCreators[ev.n]=[])).push({kind:"changed",t:ev.t,key:c.key,shade:c.shade}); });
+      evs.forEach(function (ev) { var bn=ev.n && byId[ev.n]; if(bn && bn.born && !bn.bornCreator && ev.k==="edit") (newCreators[ev.n] || (newCreators[ev.n]=[])).push({kind:"changed",t:ev.t,key:c.key,role:presenceAgent(c),shade:c.shade}); });
       notes.sort(function (p, q) { return p.t - q.t; });
       var cnt = notes.length, lastOf = {};
       notes.forEach(function (e, k) { lastOf[e.id] = k; });
@@ -589,13 +973,13 @@
       notes.forEach(function (e, k) {
         localNotes[e.id] = 1;
         var bn = byId[e.id];
-        if (bn && bn.born && !bn.bornCreator && e.k === "changed") (newCreators[e.id] || (newCreators[e.id]=[])).push({kind:e.k,t:e.t,key:c.key,shade:c.shade});
+        if (bn && bn.born && !bn.bornCreator && e.k === "changed") (newCreators[e.id] || (newCreators[e.id]=[])).push({kind:e.k,t:e.t,key:c.key,role:presenceAgent(c),shade:c.shade});
         if (!byId[e.id] || lastOf[e.id] !== k) return;
         var age = now - e.t;
         c.items.push({ n: byId[e.id], k: e.k, t: e.t, s: age < 2 ? 1 : age < 4.5 ? 1 - (1 - rest) * (age - 2) / 2.5 : rest });
       });
       c.noCur = !cnt || now - notes[cnt - 1].t > 30;
-      c.core = coreFor(c);
+      preparePresence(c,ls,now); c.core = coreFor(c); c.core.homeVault=c.homeVault; if(c.presenceSource){c.core.presenceSource=c.presenceSource;c.core.presenceNodes=c.presenceNodes;c.core.presenceAt=c.presenceAt;}
       var seen = seenEv[c.key], top = seen || 0;
       evs.forEach(function (ev) { if (ev.i > top) top = ev.i; if (seen !== undefined && ev.i > seen && now - ev.t < 20) fire(c, ev, t); });
       seenEv[c.key] = top;
@@ -611,12 +995,28 @@
       c.stamp = cnt ? notes[cnt - 1].id + "|" + notes[cnt - 1].t + "|" + cnt : "";
       chats.push(c);
     });
-    Object.keys(newCreators).forEach(function (id) { var n=byId[id], chosen=n && noteCreator(n.bornEpoch,newCreators[id]); if(chosen && !n.bornCreator) n.bornCreator=chosen; });
+    // Task strip uses the same live-session evidence as the graph; never interpret stale/idle presence as work.
+    // A recent transcript receipt is activity, not evidence that a task is still executing.
+    window.ANNEX_GRAPH_TASKS = LH.sessions.map(function(ls){
+      if(!ls)return null;var role=presenceAgent({key:ls.id,tool:ls.tool}),agents={claude:"Claude",codex:"Codex",duet:"Duet",annex:"Annex"};
+      if(!agents[role])return null;
+      var receipts=[];function take(t,detail,note){if(Number.isFinite(t)&&now-t>=-2&&now-t<60){var v=typeof note==="string"&&note?presenceVault(note,VAULT_NAME):"",project=v==="Wallpaper"?"wallpaper":null;receipts.push({t:t,detail:detail,project:project});}}
+      (ls.fullNotes||ls.notes||[]).forEach(function(n){if(n&&["read","changed"].includes(n.k))take(n.t,n.k+" "+String(n.id||"note"),n.id);});
+      (ls.fullEvents||ls.events||[]).forEach(function(e){if(e&&["read","edit","cmd","search","web","other"].includes(e.k))take(e.t,"recorded "+e.k+" event",e.n);});
+      (ls.chat||[]).forEach(function(m){if(m&&["claude","codex","assistant"].includes(m.who))take(m.t,"assistant reply recorded");});
+      receipts.sort(function(a,b){return b.t-a.t;});if(!receipts.length)return null;
+      var taskName=ls.id==="online:duet" ? duetTask(now) : ls.id==="online:annex"?annexTaskLabel(ls,now):"";
+      var words=String(role==="codex"&&/^(?:dots|(?:local )?codex\s*[·•-]\s*dots)$/i.test(String(ls.short||ls.title||"").trim())?"Codex":(ls.short||ls.title||agents[role]+" session")).replace(/[^\p{L}\p{N} _-]/gu," ").trim().split(/\s+/).slice(0,3).join(" ").slice(0,27);
+      return {id:"live-session-"+String(ls.id),agent:agents[role],label:taskName||words||agents[role]+" session",state:"recent",project:receipts[0].project,progress:null,updated:new Date(receipts[0].t*1000).toISOString(),detail:(taskName ? taskName+" / " : "")+"Recent verified receipt; not a running task: "+receipts[0].detail.slice(0,100)};
+    }).filter(Boolean);
+    addIdlePresence(chats);
+    renderForemanDispatch(liveData && liveData.foreman,now,t);
+    Object.keys(newCreators).forEach(function (id) { var n=byId[id], chosen=n && noteCreator(n.bornEpoch,newCreators[id]); if(chosen && !n.bornCreator) n.bornCreator=retainCreator(n,chosen,now); });
     recent.forEach(function (r) {
       var age = now - r.t;
       if (age >= CLOUD_WINDOW || age < 0 || localNotes[r.name]) return;       // a local session that wrote this note is already shown
       var fade = 0.3 + 0.7 * (1 - age / CLOUD_WINDOW);
-      var c = { kind: "cloud", key: "cloud:" + r.name, name: r.name, short: r.name.replace(/^\d{4}-\d{2}-\d{2} \d{4} /, ""), shade: SHADES[chats.length % SHADES.length], str: fade, items: [], cur: null, prev: null, phase: "", spark: false };
+      var c = { kind: "cloud", key: "cloud:" + r.name, name: r.name, short: r.name.replace(/^\d{4}-\d{2}-\d{2} \d{4} /, ""), shade: roleRgb(r.role||r.agent||r.tool), str: fade, items: [], cur: null, prev: null, phase: "", spark: false };
       var list = (r.read || []).slice(-3).map(function (x) { return { id: x, k: "read" }; }).concat((r.changed || []).slice(-3).map(function (x) { return { id: x, k: "changed" }; }));
       list.forEach(function (e, k) { var n = byId[e.id]; if (!n) return; c.items.push({ n: n, k: e.k, s: 0.35 + 0.65 * (k + 1) / list.length }); if (n.size) est[e.id] = Math.max(est[e.id] || 0, Math.round(n.size / 4)); });
       var mins = Math.max(1, Math.round(age / 60));
@@ -632,9 +1032,9 @@
     // watcher reports it, and the flash runs on along its links to its best-linked neighbours. The times are the files' own.
     LH.touched.forEach(function (q) {
       var tn = byId[q.id]; if (!tn) return;
-      if (touchReady && seenTouch[q.id] !== q.t && now - q.t < 30) {
+      if (touchReady && !(seenTouch[q.id] >= q.t) && now - q.t < 30) {
         var byChat = chats.some(function (cq) { return cq.items.some(function (it) { return it.n === tn && it.k === "changed" && it.s > 0.9; }); });
-        if (!byChat) { var tu = sizeU(q.size), cx = chats.filter(function (cq) { return cq.tool === "codex" && cq.items.some(function (it) { return it.n === tn; }); })[0], tc = cx ? cx.shade : [214, 217, 222]; rings.push({ k: tn, t0: t, kind: "disk", u: tu, col: tc }); spread(tn, t + 200, tc, 2 + 1.6 * tu, 0.8, 1, {}, null); }
+        if (!byChat) { var tu = sizeU(q.size), cx = chats.filter(function (cq) { return cq.tool === "codex" && cq.items.some(function (it) { return it.n === tn; }); })[0], tc = [214,214,214]; if (!rings.some(function (x) { return x.k === tn && x.kind === "disk"; })) rings.push({ k: tn, t0: t, kind: "disk", u: tu, col: tc, soft: !cx }); spread(tn, t + 200, tc, 2 + 1.6 * tu, 0.8, 1, {}, null); }
       }
       seenTouch[q.id] = q.t;
     });
@@ -649,9 +1049,9 @@
         chats.push(d);
       }
     }
-    if (!busy() && replaySeq.length) {
+    if (IDLE_REPLAY_ENABLED && !busy() && replaySeq.length) {
       var len = replaySeq.length, cycle = len + 3, pos = Math.floor((t - replayStart) / STEP_MS) % cycle;
-      var rp = { kind: "replay", key: "replay", name: session ? session.name : "", shade: SHADES[0], str: 0.5, items: [], cur: null, prev: null, phase: "", spark: true, text: "" };
+      var rp = { kind: "replay", key: "replay", name: session ? session.name : "", shade: roleRgb(session&&(session.role||session.agent||session.tool)), str: 0.5, items: [], cur: null, prev: null, phase: "", spark: true, text: "" };
       for (i = 0; i <= Math.min(pos, len - 1); i++) {
         var q = replaySeq[i], nn = byId[q.id], b = pos - i;
         if (!nn) continue;
@@ -679,10 +1079,11 @@
       // tint on it, it joins the network beside that chat's core and stays for as long as that lasts.
       c.items.forEach(function (it) {
         var n = it.n; if (!n.loose || !hl[n.id]) return;
-        if (nowMs > n.useUntil && n.e < 0.5) { n.anchor = c.core || (c.prev && !c.prev.loose ? c.prev : hub); n.landed = false; }
+        if (nowMs > n.useUntil && n.e < 0.5) { n.anchor = c.prev && !c.prev.loose ? c.prev : hub; n.landed = false; }
         n.useUntil = Math.max(n.useUntil, nowMs + (c.kind === "replay" ? 6000 : 4000)); n.kind = hl[n.id].c;
       });
     });
+    backgroundDiscussionEffects(liveData&&liveData.background,now,t);
     // Glow varies with the estimated tokens spent reading each note: log scale across the notes in play.
     var lo = 1e12, hi = 0;
     for (id in est) { if (est[id] > 0) { if (est[id] < lo) lo = est[id]; if (est[id] > hi) hi = est[id]; } }
@@ -711,7 +1112,8 @@
       el.appendChild(d);
     }
     chats.forEach(function (c) {
-      if (c.kind === "live") row(c.shade, "Live", " \u00B7 " + c.tool + " \u00B7 " + c.short + " \u00B7 " + c.text);
+      if (c.kind === "live") {var tool=String(c.tool||""),name=String(c.short||c.name||tool);var same=tool.toLowerCase()===name.toLowerCase();var label=same?name:tool+" \u00B7 "+name;row(c.shade,c.rest||/idle/i.test(String(c.text))?"Idle":"Live"," \u00B7 "+label+" \u00B7 "+c.text);}
+      else if(c.kind==="presence")row(c.shade,c.task?c.taskState:c.agent==="foreman"&&c.visit?"Audit":"Idle"," \u00B7 "+c.name+" \u00B7 "+c.text);
       else if (c.kind === "cloud") row(c.shade, "Cloud", " \u00B7 " + c.name + " \u00B7 " + c.text);          // never called live
       else if (c.kind === "disk") row(c.shade, "Changed just now", " \u00B7 " + c.name);
       else row(null, "Replay of last session", " \u00B7 " + c.name);
@@ -745,10 +1147,10 @@
   // With "tool":"web" and a "url" its window shows that web page; "colors" (main, light, back) gives it its own colours.
   // Without that file there are just the two. Each gets a line and a + button like theirs; cmd-host.ps1 reads the same file.
   var ASSISTANTS = (Array.isArray(window.ASSISTANTS) ? window.ASSISTANTS : []).filter(function (a) { return a && /^[a-z]{2,12}$/.test(a.id) && a.id !== "claude" && a.id !== "codex" && (a.tool === "claude" || a.tool === "codex" || (a.tool === "web" && /^https:\/\//.test(a.url || ""))); });
-  function ownColor(a, k) { var c = a.colors && a.colors[k]; return /^#[0-9a-f]{6}$/i.test(c || "") ? c : ""; }
+  function ownColor(a,k){var role=roleFamily(a&&a.id);if(k==="main")return roleHex(role);if(k==="light")return roleHex(role);var c=a.colors&&a.colors[k];return /^#[0-9a-f]{6}$/i.test(c||"")?c:"";}
   ASSISTANTS.forEach(function (a) {
     var cm = ownColor(a, "main"), cl = ownColor(a, "light") || "#eef0f3", cb = ownColor(a, "back") || "transparent";
-    if (/^#[0-9a-f]{6}$/i.test(a.handColor || "")) { var hs = document.createElement("style"); hs.textContent = "#handLines .hand-" + a.id + " { color: " + a.handColor + "; }"; document.head.appendChild(hs); }   // the colour of its name in the Handoff panel only
+    if (/^#[0-9a-f]{6}$/i.test(a.handColor || "")) { var hs = document.createElement("style"); hs.textContent = "#handLines .hand-" + a.id + " { color: " + roleHex(a.id) + "; }"; document.head.appendChild(hs); }   // the colour of its name in the Handoff panel only
     if (cm) {
       var st = document.createElement("style"), at = '[data-tool="' + a.id + '"]';
       st.textContent = "#chat .open.more" + at + " .p, #handLines .own-" + a.id + " { color: " + cm + "; } #chat .open.more" + at + ":is(:hover, .hov) { color: " + cl + "; border-bottom-color: " + cm + "; }" +
@@ -796,16 +1198,14 @@
   var chatSel = null, openKey = "";
   // Several chats: a box for each, in the order they came, so that they do not change places. A click shows that chat alone,
   // and "all" brings the boxes back.
-  var cards = {}, cardSeen = [], CARD_MAX = 6, CARD_HUES = { claude: ["#a78bfa", "#e39ac4", "#7fa8ff", "#f0a58f", "#d9a7ff"], codex: ["#4ec994", "#63bfe0", "#b5d36b", "#3fb8a8"] };
-  // Each chat keeps one colour, the same for its box and for its work on the graph, that no other chat listed now has.
-  function chatHue(id, tool) {
-    var c = cardSeen.filter(function (q) { return q.id === id; })[0]; if (c) return c.hue;
-    var here = {}, hues = CARD_HUES[tool] || CARD_HUES.claude; ((liveData && liveData.sessions) || []).forEach(function (q) { here[q.id] = 1; });
-    var used = cardSeen.filter(function (q) { return here[q.id]; }).map(function (q) { return q.hue; }), free = hues.filter(function (h) { return used.indexOf(h) < 0; });
-    cardSeen.push({ id: id, hue: free[0] || hues[cardSeen.length % hues.length] }); return cardSeen[cardSeen.length - 1].hue;
+  var cards={},cardSeen=[],CARD_MAX=6;
+  function chatHue(id,tool){
+    var role=roleFamily(tool,id),c=cardSeen.filter(function(q){return q.id===id;})[0],hue=roleHex(role,id);
+    if(c){c.role=role;c.hue=hue;return hue;}
+    cardSeen.push({id:id,role:role,hue:hue});return hue;
   }
   // Two chats with the same name are told apart by a number, in the order they came.
-  function chatName(ls, all) {
+  function chatName(ls, all) { if((ls.tool==="codex"||ls.tool==="dots")&&/^(?:dots|(?:local )?codex\s*[·•-]\s*dots)$/i.test(String(ls.short||ls.title||"").trim()))return "Codex";
     var s = ls.short || ls.title, same = all.filter(function (q) { return (q.short || q.title) === s; }); if (same.length < 2) return s;
     var ids = cardSeen.map(function (c) { return c.id; }), k = same.map(function (q) { return ids.indexOf(q.id); }).sort(function (a, b) { return a - b; }).indexOf(ids.indexOf(ls.id));
     return k > 0 ? s + " " + (k + 1) : s;
@@ -825,8 +1225,8 @@
         c.say = document.createElement("div"); c.say.className = "say1"; c.el.appendChild(c.say); c.el.title = "click to see only this chat";
         c.el.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); chatSel = q.id; chatKey = "x"; }); return c;
       });
-      var on = now - q.last < LIVE_WINDOW, mins = Math.max(1, Math.round((now - q.last) / 60)), side = on ? q.act || "working" : mins < 90 ? mins + " min ago" : Math.round(mins / 60) + " h ago";
-      var name = /^[A-Za-z0-9]/.test(q.title || "") ? q.title : q.short || q.title, last = q.chat[q.chat.length - 1], key = last.t + "|" + last.text.length + "|" + q.chat.length; if (on) live++;
+      c.el.style.setProperty("--c",chatHue(q.id,q.tool)); var on = now - q.last < LIVE_WINDOW, mins = Math.max(1, Math.round((now - q.last) / 60)), side = on ? q.act || "working" : mins < 90 ? mins + " min ago" : Math.round(mins / 60) + " h ago";
+      var name = (q.tool==="codex"||q.tool==="dots")&&/^(?:dots|(?:local )?codex\s*[·•-]\s*dots)$/i.test(String(q.short||q.title||"").trim())?"Codex":(/^[A-Za-z0-9]/.test(q.title || "") ? q.title : q.short || q.title), last = q.chat[q.chat.length - 1], key = last.t + "|" + last.text.length + "|" + q.chat.length; if (on) live++;
       c.el.classList.toggle("live", on); if (c.b.textContent !== name) c.b.textContent = name; if (c.i.textContent !== side) c.i.textContent = side;
       if (c.key === key) return; var first = !c.key; c.key = key; c.say.textContent = "";
       q.chat.slice(-3).reverse().forEach(function (m) { var p = document.createElement("p"), w = document.createElement("em"); w.textContent = m.who === "you" ? "You" : q.tool === "codex" ? "Codex" : "Claude"; p.appendChild(w); p.appendChild(document.createTextNode(m.text)); c.say.appendChild(p); });
@@ -1014,13 +1414,21 @@
     setInterval(draw,2000);
     draw();
   })();
-  var TOOL_COL = { claude: ["#a78bfa", "#7c62cf", "#53448a"], codex: ["#4ec9a4", "#349a7b", "#25614f"] };
+  var TOOL_COL = { claude: ["#a78bfa", "#7c62cf", "#53448a"], codex: ["#4ec994", "#349a6c", "#256145"] };
   function limitText(w) {
     if (!w) return ["not known yet", null];
     var d = new Date(w.r * 1000), left = Math.max(0, Math.round(100 - w.u)), hm = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
     if (!w.r && !w.u) return ["100% left", 100];      // nothing used yet, so no reset time
     if (d < Date.now()) return ["was reset " + hm, null];      // an old figure: what was used since is not known until the next check
     return [left + "% left", left, (d - Date.now() < 20 * 3600e3 ? "" : d.toLocaleDateString("en-US", { weekday: "short" }) + " ") + hm];
+  }
+  // Zero and missing are different: only explicit usage fields support a zero figure.
+  function codexCacheWriteDisplay(u) {
+    var seen = Number.isFinite(u.cwReported) ? u.cwReported : null, missing = Number.isFinite(u.cwMissing) ? u.cwMissing : null;
+    if (seen > 0) return { text: (u.cw || 0).toLocaleString("en-US"), dim: false,
+      title: missing > 0 ? "Partial: " + seen + " unique replies reported cache writes; " + missing + " did not. Total may be incomplete." : "Cache writes explicitly reported for " + seen + " unique replies." };
+    if (seen === null && u.cw > 0) return { text: u.cw.toLocaleString("en-US"), dim: false, title: "Reported cache writes; coverage not available from this watcher version." };
+    return { text: "not reported", dim: true, title: missing > 0 ? missing + " unique replies did not report cache writes." : "No explicit cache-write figure reported for today." };
   }
   function setTokens(tk) {
     var box = $("tokens"), d = new Date(), today = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
@@ -1049,8 +1457,9 @@
       var side = add(row, "div"), tb = add(side, "table");
       TOK.forEach(function (k, idx) {
         var tr = add(tb, "tr"), a = add(tr, "td"); add(a, "i").style.background = cols[idx]; a.appendChild(document.createTextNode(k[1]));
-        var inInput = tn === "codex" && k[0] === "cw" && !u.cw;      // Codex gives no figure for it: that text is part of its input
-        add(tr, "td", "n", inInput ? "in input" : (u[k[0]] || 0).toLocaleString("en-US")); if (inInput) tr.className = "dim";
+        if (tn === "codex" && k[0] === "cw") {
+          var cw = codexCacheWriteDisplay(u); add(tr, "td", "n", cw.text); tr.title = cw.title; if (cw.dim) tr.className = "dim";
+        } else add(tr, "td", "n", (u[k[0]] || 0).toLocaleString("en-US"));
       });
       // Cache reads are the same conversation sent again on each step, so they stand apart from the new work.
       var cr = add(tb, "tr", "dim"); add(cr, "td", "", "re-read from cache"); add(cr, "td", "n", (u.cr || 0).toLocaleString("en-US"));
@@ -1103,7 +1512,7 @@
   function nav() {
     $("winBack").style.display = hist.length > 1 && mediaAt < 0 && noteId ? "" : "none";
     $("winPrev").style.display = $("winNext").style.display = mediaAt >= 0 ? "" : "none";
-    $("winOpen").style.display = noteId && !inProject(noteId) ? "" : "none";
+    $("winOpen").style.display = noteId && !inProject(noteId) ? "" : "none"; $("winAsk").style.display = noteId || mediaAt >= 0 ? "" : "none";
   }
   function openWin(title, cls, x, y) {
     var box = $("win");
@@ -1131,6 +1540,13 @@
     document.head.appendChild(s);
   }
   $("winBack").addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); if (hist.length > 1) { hist.pop(); openNote(hist[hist.length - 1], undefined, undefined, true); } });
+  // Every note and output has a small chat with Foreman alone about it; the bar is in orbit.js.
+  function fullName(id) { var L = vaultList(); return id.indexOf(" \u25B8 ") > 0 ? id : (L[vaultSel === "all" ? 0 : +vaultSel] || L[0]).name + " \u25B8 " + id; }
+  $("winAsk").addEventListener("mousedown", function (e) {
+    e.stopPropagation(); e.preventDefault(); if (!orbit) return;
+    var r = $("win").getBoundingClientRect(), spot = { x: r.left + r.width / 2, y: r.bottom, r: 0, top: r.top };
+    if (noteId) orbit.askForeman(spot, 1, fullName(noteId)); else if (mediaAt >= 0) orbit.askForeman(spot, 4, outs[mediaAt].url.split(/[?#]/)[0].split("/").pop().replace(/%[0-9a-f]{2}/gi, function (q) { try { return decodeURIComponent(q); } catch (x) { return ""; } }));
+  });
   $("winOpen").addEventListener("mousedown", function (e) {
     e.stopPropagation(); e.preventDefault();
     if (noteId) location.href = "obsidian://open?vault=" + encodeURIComponent(VAULT_NAME) + "&file=" + encodeURIComponent(noteId);
@@ -1220,10 +1636,10 @@
   // The window moves by its title bar.
   var winDrag = null;
   $("winHead").addEventListener("mousedown", function (e) {
-    if (e.target.className === "b" || e.target.id === "winOpen") return;
+    if (e.target.className === "b" || e.target.id === "winOpen" || e.target.id === "winAsk") return;
     var r = $("win").getBoundingClientRect(); winDrag = [e.clientX - r.left, e.clientY - r.top]; e.preventDefault();
   });
-  function inUI(e) { return !!(e.target && e.target.closest && e.target.closest("#orbit,#browsers,#win,#outs,#chatLines,#chatTabs,#chat .open,#chatAdd,#zoomBtns,#corner,.btn,.panel.min,.grip,#vaultBar,#handSay,#handTabs,#handLines")); }
+  function inUI(e) { return !!(e.target && e.target.closest && e.target.closest("#orbit,#foremanBox,#taskPulse,#voicePilot,#browsers,#win,#outs,#chatLines,#chatTabs,#chat .open,#chatAdd,#zoomBtns,#corner,.btn,.panel.min,.grip,#vaultBar,#handSay,#handTabs,#handLines")); }
 
   // ---------- physics ----------
   // A d3-force style simulation in x, y and z, the kind Obsidian's graph uses: every note repels the
@@ -1290,18 +1706,27 @@
     for (i = 0; i < n; i++) { mx += main[i].x; my += main[i].y; mz += main[i].z; }
     if (n) { mx /= n; my /= n; mz /= n; for (i = 0; i < n; i++) { a = main[i]; if (a !== dragNode) { a.x -= mx; a.y -= my; a.z -= mz; } } }
   }
-
-  // Chat cores sit among the notes their chat has used and pull on them gently. They fade out when the chat goes idle.
+  // Agent dots travel to the latest actual access, then gently orbit their dominant real project.
+  // They do not exert forces on graph nodes; note trails remain the actual recorded accesses.
+  function coreTarget(k,t) {
+    var c=k.chat, live=k.want && c, x=k.hx*Rm*.36,y=0,z=k.hz*Rm*.36, m=0,sx=0,sy=0,sz=0;
+    var list=live && c.homeAnchors || (live && c.items || []).map(function(it){return it.n;});
+    list.forEach(function(n){if(!n || n.ghost || n.loose && !(live && c.homeAnchors))return;sx+=n.x;sy+=n.y;sz+=n.z;m++;});
+    if(m){x=sx/m;y=sy/m;z=sz/m;}
+    var p=t/7000 + Math.atan2(k.hz,k.hx), radius=Math.max(18,Math.min(48,Rm*.055));
+    if(live&&c.taskAnchor&&!(c.taskAnchor.orbitHub&&c.taskAnchor.orbitHub.fold)){var rr=Math.max(20,Math.min(42,17/Math.max(.25,proj.s0||.5))),phase=t/10000+(c.agent==="claude"?0:Math.PI),xx=Math.cos(phase)*rr,yy=Math.sin(phase)*rr;return [x+xx*V[0]+yy*V[3],y+xx*V[1]+yy*V[4],z+xx*V[2]+yy*V[5]];}
+    if(live && c.agent==="foreman"){c.visit=foremanInspectionNode(liveData&&liveData.foreman,Date.now()/1000);c.text=c.visit?"recent audit / "+foremanVisitLabel:"local audit / idle";if(c.visit){foremanIdleRoute=null;return foremanFlight(k,c.visit,t);}return foremanIdle(k,t);}
+    if(live && c.visit){x=c.visit.x;y=c.visit.y;z=c.visit.z;radius=20;}
+    return [x+Math.cos(p)*radius,y+Math.sin(p*.71)*radius*.35,z+Math.sin(p)*radius];
+  }
   function moveCores() {
+    var t=performance.now();
     for (var key in cores) {
-      var k = cores[key], c = k.chat, tx = k.hx * Rm * 0.3, ty = 0, tz = k.hz * Rm * 0.3, m = 0, sx = 0, sy = 0, sz = 0, live = k.want && c;
-      if (live) c.items.forEach(function (it) { if (it.n.loose) return; sx += it.n.x; sy += it.n.y; sz += it.n.z; m++; });
-      if (m) { tx = sx / m * 0.85 + k.hx * 34; ty = sy / m * 0.85; tz = sz / m * 0.85 + k.hz * 34; }
-      k.x += (tx - k.x) * 0.03; k.y += (ty - k.y) * 0.03; k.z += (tz - k.z) * 0.03;
-      k.a += (k.want - k.a) * 0.04;
-      for (var o2 in cores) { var q = cores[o2]; if (q === k) continue; var ex = k.x - q.x, ey = k.y - q.y, ez = k.z - q.z, ed = Math.sqrt(ex * ex + ey * ey + ez * ez) + 0.1; if (ed < 210) { var push = (210 - ed) / ed * 0.06; k.x += ex * push; k.y += ey * push + 0.3; k.z += ez * push; } }   // cores keep apart, so their names stay readable
-      if (!k.want && k.a < 0.01) { delete cores[key]; continue; }
-      if (live) c.items.forEach(function (it) { var n = it.n; if (n.loose || n === dragNode) return; n.vx += (k.x - n.x) * 0.0009; n.vy += (k.y - n.y) * 0.0009; n.vz += (k.z - n.z) * 0.0009; });
+      var k=cores[key], c=k.chat, target=coreTarget(k,t), speed=c && c.agent==="foreman" ? (c.visit?0.055:0.018) : c && c.visit ? 0.095 : 0.028;
+      var routed=c&&c.agent==="foreman"&&k.want; if(routed){k.x=target[0];k.y=target[1];k.z=target[2];}else{k.x+=(target[0]-k.x)*speed;k.y+=(target[1]-k.y)*speed;k.z+=(target[2]-k.z)*speed;}
+      k.a+=(k.want-k.a)*0.04;
+      for(var o2 in cores){var q=cores[o2];if(q===k || !q.want || routed)continue;var ex=k.x-q.x,ey=k.y-q.y,ez=k.z-q.z,ed=Math.sqrt(ex*ex+ey*ey+ez*ez)+.1;var closeTask=c&&c.taskAnchor&&q.chat&&q.chat.taskAnchor===c.taskAnchor&&!(c.taskAnchor.orbitHub&&c.taskAnchor.orbitHub.fold),gap=closeTask?32:55;if(ed<gap){var push=(gap-ed)/ed*.025;k.x+=ex*push;k.y+=ey*push;k.z+=ez*push;}}
+      if(!k.want && k.a<.01)delete cores[key];
     }
   }
 
@@ -1382,6 +1807,30 @@
     var z2 = V[6] * x + V[7] * y + V[8] * z, s = proj.F / (proj.D - Math.min(z2, proj.D * 0.85));
     return [proj.cx + (V[0] * x + V[1] * y + V[2] * z) * s, proj.cy + (V[3] * x + V[4] * y + V[5] * z) * s, z2, s];
   }
+  function projectTaskCores(t) {
+    var placed=[], obstacles=nodes.filter(function(n){return !n.ghost&&n.birthVisibility!==0&&Number.isFinite(n.sx)&&Number.isFinite(n.sy);});
+    Object.keys(cores).sort().forEach(function(key){
+      var k=cores[key],c=k.chat||{},a=c.taskAnchor;if(!c.task||!k.want||!a||!a.orbitHub||!a.orbitHub.fold||!Number.isFinite(a.sx)||!Number.isFinite(a.sy)||a.sx<0||a.sx>W||a.sy<0||a.sy>H)return;
+      k.r=Math.max(10,k.r);var margin=k.r+10, base=Math.max(50,a.r+k.r+24), angle=(c.agent==="claude"?-.72:.72)+Math.sin(t/12000+(c.agent==="claude"?0:2))*.17;
+      function clear(x,y){
+        if(x<margin||x>W-margin||y<margin||y>H-margin)return false;
+        if(placed.some(function(q){return Math.hypot(x-q.x,y-q.y)<margin+q.r+10;}))return false;
+        return !obstacles.some(function(n){
+          if(Math.hypot(x-n.sx,y-n.sy)<margin+n.r)return true;
+          if(n.orbitHub){var label=String(n.orbitHub.name||""),half=label.length*3.7+26,top=n.sy+n.r+5;return x>n.sx-half-margin&&x<n.sx+half+margin&&y>top-margin&&y<top+20+margin;}
+          return false;
+        });
+      }
+      var choice=null;
+      for(var ring=0;ring<5&&!choice;ring++)for(var j=0;j<25;j++){
+        var off=j===0?0:Math.ceil(j/2)*Math.PI/12*(j%2?1:-1),theta=angle+off,rad=base+ring*18,x=a.sx+Math.cos(theta)*rad,y=a.sy+Math.sin(theta)*rad;
+        if(clear(x,y)){choice={x:x,y:y};break;}
+      }
+      if(!choice){choice={x:Math.max(margin,Math.min(W-margin,a.sx+Math.cos(angle)*(base+72))),y:Math.max(margin,Math.min(H-margin,a.sy+Math.sin(angle)*(base+72)))};}
+      var prev=k.taskScreen;if(prev&&prev.anchor===a.id){var nx=prev.x+(choice.x-prev.x)*.22,ny=prev.y+(choice.y-prev.y)*.22;if(clear(nx,ny)){choice={x:nx,y:ny};}}
+      k.taskScreen={x:choice.x,y:choice.y,anchor:a.id};k.sx=choice.x;k.sy=choice.y;placed.push({x:k.sx,y:k.sy,r:k.r});
+    });
+  }
   function project() {
     var i, n, r = 1, d, p;
     for (i = 0; i < main.length; i++) { n = main[i]; d = n.x * n.x + n.y * n.y + n.z * n.z; if (d > r) r = d; }
@@ -1389,15 +1838,17 @@
     // Strong perspective: the nearest dots are about two and a half times the size of the farthest.
     var D = Rm * 2.4, F = H * 0.44 * zoom * Math.sqrt(D * D - Rm * Rm) / Rm;
     proj.F = F; proj.D = D; proj.cx = W / 2 + panX; proj.cy = H / 2 + panY; proj.s0 = F / D;
-    var grow = Math.pow(zoom, 0.35) / zoom;              // dots grow more slowly than the distances when zooming in
+    var birthNow=performance.now(); if(births) births=births.filter(function(b){return birthNow-b.t0<B_END;});
+    var grow = Math.pow(zoom, zoom < 1 ? 1 : 0.65) / zoom;              // dots grow more slowly than the distances when zooming in
     for (i = 0; i < nodes.length; i++) {
-      n = nodes[i]; p = pt(n.x, n.y, n.z);
-      n.sx = p[0]; n.sy = p[1]; n.zc = p[2]; n.ss = p[3] / proj.s0; n.df = Math.max(0, Math.min(1, (p[2] + Rm) / (2 * Rm)));
+      n = nodes[i]; var bp=birthProjection(n,birthNow); n.birthVisibility=bp.visible?1:0; p = pt(bp.x,bp.y,bp.z);
+      n.sx = p[0]; n.sy = p[1]; n.zc = p[2]; if(foremanPatrol&&foremanPatrol.node===n&&!n.orbitHub&&!n.ghost&&!document.documentElement.classList.contains("gaming")&&!matchMedia("(prefers-reduced-motion: reduce)").matches){var lift=(performance.now()-foremanPatrol.start-4700)/5300;if(lift>0&&lift<1)n.sy-=8*Math.sin(Math.PI*lift);} n.ss = p[3] / proj.s0; n.df = Math.max(0, Math.min(1, (p[2] + Rm) / (2 * Rm)));
       n.r = (2.1 + 8.5 * (n.w !== undefined ? Math.sqrt(n.w) : n.su >= 0 ? n.su : Math.sqrt(n.deg / maxDeg))) * n.ss * zoom * grow;
-      if (n.orbitHub) n.r = Math.max(9, n.r + 4);
+      if (n.orbitHub) n.r = Math.max(9 * Math.min(1, zoom), n.r + 4 * Math.min(1, zoom)); n.r*=bp.scale;
     }
-    for (var key in cores) { var k = cores[key]; p = pt(k.x, k.y, k.z); k.sx = p[0]; k.sy = p[1]; k.zc = p[2]; k.r = Math.max(7, 10.5 * p[3] / proj.s0 * zoom * grow); }
-  }
+    for (var key in cores) { var k = cores[key]; p = pt(k.x, k.y, k.z); k.sx = p[0]; k.sy = p[1]; k.zc = p[2]; k.r = Math.max(7 * Math.min(1, zoom), 10.5 * p[3] / proj.s0 * zoom * grow); }
+    projectTaskCores(performance.now()); if(window.FOREMAN_VISUAL_PROJECT)window.FOREMAN_VISUAL_PROJECT(cores["presence:foreman"],liveData&&liveData.foremanVisuals,function(x){return x&&(byId[x.id]||backgroundNode(x.vault,x.note));});
+}
 
   // ---------- mouse ----------
   // Only dots react, and only when the pointer is on one. A short wait and a soft fade stop flicker.
@@ -1412,7 +1863,7 @@
     if (dragNode) best = dragNode;
     else if (!hc && !spinning && !overUI && mouseX >= 0 && t - mouseAt < 60000) {
       for (i = 0; i < nodes.length; i++) {
-        n = nodes[i]; if (n.ghost && n.ga < 0.3) continue;
+        n = nodes[i]; if (n.birthVisibility===0 || n.ghost && n.ga < 0.3) continue;
         d = Math.sqrt((n.sx - mouseX) * (n.sx - mouseX) + (n.sy - mouseY) * (n.sy - mouseY)) - n.r;
         if (d < HOVER_PX && (!best || n.zc > best.zc)) best = n;
       }
@@ -1471,11 +1922,11 @@
       var d = wheelSeen === null ? 0 : v - wheelSeen; wheelSeen = v;
       if (!d || Math.abs(d) > 6000) return;
       wheelAt = performance.now();
-      // looked up afresh: the Handoff lines may have been drawn again since the mouse came over them
+      // Resolve the current pointer target: the handoff can rerender and detach the previously hovered row.
       var hit = (mouseX >= 0 && mouseY >= 0 && document.elementFromPoint ? document.elementFromPoint(mouseX, mouseY) : null) || overEl;
       var box = hit && hit.closest ? hit.closest("#handLines,#orbitScroll,#winBody,#browserList") : null;
       if (box) { box.scrollTop -= d * 0.6; return; }
-      if (overUI) return;
+      if (overUI || inUI({target: hit})) return;
       zoomAt(Math.exp(d * 0.001), mouseX < 0 ? W / 2 : mouseX, mouseX < 0 ? H / 2 : mouseY);                 // about 12% for each notch
     };
     s.onerror = function () { s.remove(); wheelBusy = false; };
@@ -1524,7 +1975,7 @@
   // The page cannot start programs, so it asks wheel-helper.ps1, which listens only on this PC.
   var coreDown = null;
   function askChat(id, tool, inVault) { var img = new Image(); img.src = "http://127.0.0.1:47613/open?s=" + id + "&tool=" + (tool === "codex" || /^ask(claude|codex|dots)$/.test(tool) || ASSISTANTS.some(function (a) { return a.id === tool; }) ? tool : "claude") + "&v=" + (inVault !== undefined ? inVault : vaultSel === "all" ? 0 : +vaultSel || 0) + "&t=" + Date.now(); }
-  function openCore(k) { if (/^online:/.test(k.chat.key)) return askChat("new", k.chat.tool); askChat(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(k.chat.key) ? k.chat.key : "cloud", k.chat.tool); }
+  function openCore(k) { var who = { annex: "Annex", duet: "Duet", claude: "Claude", codex: "Codex" }[presenceAgent(k.chat)], at = { x: k.sx, y: k.sy, r: k.r }; if (orbit && presenceAgent(k.chat) === "foreman") return orbit.askForeman(at, 0, ""); if (orbit && who) orbit.askOffer(at, 2, who); if (k.chat.kind === "presence") { if(k.chat.tool!=="annex" && k.chat.tool!=="foreman")showChat(k.chat.tool); return; } if (k.chat.key === "online:annex") return; if (/^online:/.test(k.chat.key)) return askChat("new", k.chat.tool); askChat(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(k.chat.key) ? k.chat.key : "cloud", k.chat.tool); }
   // A folded window waits out of sight with its chat (cmd-host.ps1). Its line says so, and a click shows that same chat
   // again, also when the page shows another vault by now.
   function foldedWin(q) { var w = (window.CMDWIN || {})[q]; return w && !w.open && w.vault !== undefined ? w : null; }
@@ -1548,7 +1999,7 @@
     // A press and release on a dot without moving is a click: it opens the note.
     var n = dragNode, click = n && performance.now() - downAt < 300 && Math.abs(e.clientX - downX) < 5 && Math.abs(e.clientY - downY) < 5;
     endDrag();
-    if (click && n.orbitHub) return orbit.openVault(n.orbitHub.name);
+    if (click && n.orbitHub) { if (!n.orbitHub.neutral) orbit.askOffer({ x: e.clientX, y: e.clientY, r: 12 }, 3, n.orbitHub.name); return orbit.openVault(n.orbitHub.neutral ? null : n.orbitHub.name); }
     if (click && !n.ghost) openNote(n.id, e.clientX, e.clientY);
   });
   window.addEventListener("blur", function () { winDrag = null; endDrag(); });
@@ -1557,8 +2008,9 @@
   document.addEventListener("visibilitychange", function () { if (document.hidden) endDrag(); });
 
   // ---------- drawing ----------
-  function line(a, b) { ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke(); }
+  function line(a, b) { if(a.birthVisibility===0 || b.birthVisibility===0)return; ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke(); }
   function spark(a, b, u, c, rad, al) {
+    if(a.birthVisibility===0 || b.birthVisibility===0)return;
     ctx.globalAlpha = Math.max(0, Math.min(1, al)); ctx.fillStyle = "rgb(" + Math.round(c[0]) + "," + Math.round(c[1]) + "," + Math.round(c[2]) + ")";
     ctx.beginPath(); ctx.arc(a.sx + (b.sx - a.sx) * u, a.sy + (b.sy - a.sy) * u, rad, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
   }
@@ -1606,13 +2058,17 @@
 
     // Strings: hair-thin and dim, nearer ones a little brighter, each breathing by a few percent.
     ctx.lineWidth = px;
+    var foremanEdgeCount=0;
     for (i = 0; i < links.length; i++) {
       l = links[i]; a = l.a; b = l.b;
-      var gcol = (26 + 26 * (a.df + b.df) / 2) * (0.97 + 0.03 * Math.sin(t / 2600 * l.sp + l.p1));
+      var gcol = (30 + 34 * (a.df + b.df) / 2) * (0.97 + 0.03 * Math.sin(t / 2600 * l.sp + l.p1));
       gcol = BG + (gcol - BG) * dim;
       ctx.strokeStyle = "rgb(" + (gcol | 0) + "," + (gcol | 0) + "," + ((gcol + 3) | 0) + ")";
       line(a, b);
+      if(foremanPatrol&&foremanPatrol.glow>.02&&foremanEdgeCount<12&&(a===foremanPatrol.node||b===foremanPatrol.node)&&!document.documentElement.classList.contains("gaming")) {foremanEdgeCount++;glowLine(a,b,[83,185,209],.74*foremanPatrol.glow*calm,1.65);}
     }
+    if(foremanPatrol&&foremanPatrol.glow>.02&&cores["presence:foreman"]&&!document.documentElement.classList.contains("gaming")){glowLine(cores["presence:foreman"],foremanPatrol.node,[83,185,209],.65*foremanPatrol.glow*calm,1.45);}
+    drawBackgroundTrails(liveData&&liveData.background,Date.now()/1000,calm);
     // Nothing moves on its own: every spark, pulse and ring below comes from a logged event, a message, or a file time.
     if (false) {
     }
@@ -1660,6 +2116,7 @@
       var pu = pulses[i], u2 = (t - pu.t0) / pu.dur;
       if (u2 < 0) continue;
       if (u2 >= 1 || !pu.a || !pu.b) { pulses.splice(i, 1); continue; }
+      if(pu.a.birthVisibility===0 || pu.b.birthVisibility===0)continue;
       var x0 = pu.a.sx + (pu.b.sx - pu.a.sx) * Math.max(0, u2 - 0.28), y0 = pu.a.sy + (pu.b.sy - pu.a.sy) * Math.max(0, u2 - 0.28);
       var x1 = pu.a.sx + (pu.b.sx - pu.a.sx) * u2, y1 = pu.a.sy + (pu.b.sy - pu.a.sy) * u2;
       ctx.lineWidth = 1; ctx.strokeStyle = rgba(mixc(pu.col, [255, 255, 255], 0.6), 0.8 * pu.al * calm); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
@@ -1670,14 +2127,15 @@
     // in on the core is a message from the owner; a soft ring leaving it is a finished reply. A small white ring on a
     // note is its file changing on disk.
     for (i = rings.length - 1; i >= 0; i--) {
-      var rg = rings[i], dur = rg.kind === "web" ? 2600 : rg.kind === "in" ? 1500 : rg.kind === "disk" ? 1500 : 2200, n2 = rg.kind === "search" ? 2 : 1;
-      if (t - rg.t0 > dur + 400 || (rg.kind !== "disk" && !cores[rg.k.chat ? rg.k.chat.key : ""])) { rings.splice(i, 1); continue; }
+      var rg = rings[i], dur = rg.kind === "dispatch" ? 850 : rg.kind === "web" ? 2600 : rg.kind === "in" ? 1500 : rg.kind === "disk" ? 1500 : 2200, n2 = rg.kind === "search" ? 2 : 1;
+      if (t - rg.t0 > dur + 400 || (rg.kind !== "disk" && rg.kind !== "inspect" && !cores[rg.k.chat ? rg.k.chat.key : ""])) { rings.splice(i, 1); continue; }
+      if(rg.k.birthVisibility===0)continue;
       for (j = 0; j < n2; j++) {
         var ur = (t - rg.t0 - j * 300) / dur; if (ur < 0 || ur > 1) continue;
-        var reach = rg.kind === "web" ? 210 + 130 * rg.u : rg.kind === "disk" ? 26 + 30 * rg.u : rg.kind === "in" ? 150 + 60 * rg.u : 120 + 120 * rg.u;
+        var reach = rg.kind === "dispatch" ? 20 : rg.kind === "web" ? 210 + 130 * rg.u : rg.kind === "disk" ? 26 + 30 * rg.u : rg.kind === "in" ? 150 + 60 * rg.u : 120 + 120 * rg.u;
         var rr = rg.k.r + (rg.kind === "in" ? (1 - ur) * reach : ur * reach), fa = rg.kind === "in" ? Math.pow(ur, 0.6) * (1 - 0.5 * ur) : Math.pow(1 - ur, 0.7);
         if (rg.kind !== "disk") { ctx.lineWidth = 6 + 6 * rg.u; ctx.strokeStyle = rgba(rg.col, fa * 0.12 * calm); ctx.beginPath(); ctx.arc(rg.k.sx, rg.k.sy, rr, 0, 6.283); ctx.stroke(); }
-        ctx.lineWidth = 1; ctx.strokeStyle = rgba(mixc(rg.col, [255, 255, 255], 0.55), fa * (rg.kind === "out" ? 0.5 + 0.3 * rg.u : 0.8 + 0.2 * rg.u) * calm);
+        ctx.lineWidth = 1; ctx.strokeStyle = rgba(mixc(rg.col, [255, 255, 255], 0.55), fa * (rg.soft ? 0.3 : rg.kind === "out" ? 0.5 + 0.3 * rg.u : 0.8 + 0.2 * rg.u) * calm);
         if (rg.kind === "web") ctx.setLineDash([7, 6]);
         ctx.beginPath(); ctx.arc(rg.k.sx, rg.k.sy, rr, 0, 6.283); ctx.stroke();
         ctx.setLineDash([]);
@@ -1695,19 +2153,20 @@
     if (hv) { isNear[hv.id] = 1; for (i = 0; i < hv.adj.length; i++) isNear[hv.adj[i].id] = 1; }
     for (i = 0; i < order.length; i++) {
       n = order[i];
+      if(n.birthVisibility===0)continue;
       if (n.sx < -40 || n.sy < -40 || n.sx > W + 40 || n.sy > H + 40) continue;
       var hh = hl[n.id], col = n.color, r = n.r, f = 0.5 + 0.5 * n.df, faded = hv && !isNear[n.id] ? 1 - 0.85 * hAmt : 1;
       if (n.born) { // five-second arrival color; a five-minute new-file glow, never activity
-        var bornAge = performance.now() - n.born, bf = bornAge / BORN_MS, ng = noteGlow(bornAge);
+        var bornAge = Math.max(0,Date.now()-n.bornEpoch*1000), bf = bornAge / BORN_MS, ng = noteGlow(bornAge);
         if (bornAge >= NOTE_GLOW_MS) n.born = 0;
         else if (!n.ghost && ng > 0) {
-          var nc = n.bornCreator ? n.bornCreator.shade : [214, 198, 246];
-          if (bf < 1) { col = n.bornCreator ? mixc([246,246,250],nc,bf) : bornColor(bf,n.color,false); f = Math.max(f, 1 - 0.5 * bf); }
-          var nr = Math.min(32, r + 14), na = .36 * ng * faded * (winOpen ? .8 : 1);
+          var hasCreator=!!creatorRole(n.bornCreator),nc=creatorColor(n.bornCreator);
+          if (bf < 1 && (hasCreator||!hh)) { col = familyTint(nc,.20*(1-bf)); f = Math.max(f, 1 - 0.5 * bf); }
+          var nr = Math.min(26, r + 8), na = hasCreator ? .34 * ng * faded * (winOpen ? .8 : 1) : 0;   // no halo when the maker is not known: many at once were a white haze
           var ngl = ctx.createRadialGradient(n.sx, n.sy, r * .4, n.sx, n.sy, nr);
           ngl.addColorStop(0, rgba(nc, na)); ngl.addColorStop(.45, rgba(nc, na * .42)); ngl.addColorStop(1, rgba(nc, 0));
-          ctx.fillStyle = ngl; ctx.beginPath(); ctx.arc(n.sx, n.sy, nr, 0, 6.283); ctx.fill();
-          col = mixc(col, nc, .3 * ng); f = Math.max(f, .7 * ng);
+          if (na > .01) { ctx.fillStyle = ngl; ctx.beginPath(); ctx.arc(n.sx, n.sy, nr, 0, 6.283); ctx.fill(); }
+          if(hasCreator)col=familyTint(nc,.10*(1-ng));if(hasCreator)f = Math.max(f, .82 * ng);
         }
       }
       var ou = n.loose && !n.ghost && !hh ? n.orbit.u : 0;                       // an orbiting note keeps a glow for the tokens spent on it
@@ -1735,19 +2194,35 @@
     // A core grows a little (up to 30%) with what its chat has written, so a long chat reads as the larger body.
     ctx.textAlign = "center"; ctx.textBaseline = "top";
     for (var key in cores) {
-      var kc = cores[key], cc = kc.chat, cs = cc ? cc.str : 1, thinking = cc && cc.phase === "thinking";
-      var kr = kc.r * (thinking ? 1 + 0.22 * (0.5 + 0.5 * Math.sin(t / 1500)) : 1) * (cc && cc.tok && cc.tok.new ? 1 + 0.3 * Math.min(1, Math.log(1 + cc.tok.new / 1000) / Math.log(2000)) : 1), ka = kc.a * (cc && cc.kind === "live" ? cs : 0.45 + 0.55 * cs) * (hv ? 1 - 0.6 * hAmt : 1); if (kc === hvCoreLast) ka = Math.min(1, ka + 0.5 * coreAmt);
+      var kc = cores[key], cc = kc.chat, cs = cc ? cc.str : 1, thinking = false;
+      var kr = kc.r * (thinking ? 1 + 0.22 * (0.5 + 0.5 * Math.sin(t / 1500)) : 1) * (cc && cc.tok && cc.tok.new ? 1 + 0.3 * Math.min(1, Math.log(1 + cc.tok.new / 1000) / Math.log(2000)) : 1), ka = kc.a * (cc && (cc.kind === "live" || cc.kind === "presence") ? cs : 0.45 + 0.55 * cs) * (hv ? 1 - 0.6 * hAmt : 1); if (kc === hvCoreLast) ka = Math.min(1, ka + (cc && cc.kind==="presence"?0.12:0.5) * coreAmt);
+      var dormant=cc && ((cc.kind==="presence"&&!cc.visit&&!cc.taskWorking)||cc.rest), patrol=cc&&cc.agent==="foreman"&&!!cc.visit,taskWaiting=cc&&cc.task&&!cc.taskWorking;
+      var drawShade=dormant?familyTint(kc.shade,taskWaiting?-.08:-.19):kc.shade;
+      if(dormant&&!patrol)ka*=taskWaiting ? .92 : .58; else if(patrol)ka=Math.max(ka,.72*kc.a); else if(cc&&cc.kind==="live"&&!cc.rest)ka=Math.min(1,ka*1.18);
       var cg = ctx.createRadialGradient(kc.sx, kc.sy, kr * 0.5, kc.sx, kc.sy, kr * 3.4);
-      cg.addColorStop(0, rgba(kc.shade, 0.7 * ka)); cg.addColorStop(0.4, rgba(kc.shade, 0.2 * ka)); cg.addColorStop(1, rgba(kc.shade, 0));
+      cg.addColorStop(0, rgba(drawShade, 0.7 * ka)); cg.addColorStop(0.4, rgba(drawShade, 0.2 * ka)); cg.addColorStop(1, rgba(drawShade, 0));
       ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(kc.sx, kc.sy, kr * 3.4, 0, 6.283); ctx.fill();
-      ctx.fillStyle = rgba(mixc(kc.shade, [255, 255, 255], 0.4), ka); ctx.beginPath(); ctx.arc(kc.sx, kc.sy, kr, 0, 6.283); ctx.fill();
-      ctx.font = '12px "Segoe UI", system-ui, sans-serif'; ctx.fillStyle = rgba(mixc(kc.shade, [230, 230, 240], 0.5), 0.9 * ka); ctx.fillText(kc.name, kc.sx, kc.sy + kr + 7);
-      if (cc && cc.kind === "live" && cc.tool) { ctx.font = '10px "Segoe UI", system-ui, sans-serif'; ctx.fillStyle = rgba(mixc(kc.shade, [230, 230, 240], cc.online ? 0.6 : 0.3), (cc.online ? 0.9 : 0.6) * ka); ctx.fillText(cc.online ? cc.text : cc.tool, kc.sx, kc.sy + kr + 22); }
+      if(cc && cc.planet){ctx.save();ctx.translate(kc.sx,kc.sy);ctx.rotate(-.36);ctx.lineWidth=1.3;ctx.strokeStyle=rgba(drawShade,.85*ka);ctx.beginPath();ctx.ellipse(0,0,kr*1.9,kr*.63,0,0,6.283);ctx.stroke();ctx.restore();}
+      ctx.fillStyle = rgba(mixc(drawShade, [255, 255, 255], 0.4), ka); ctx.beginPath(); ctx.arc(kc.sx, kc.sy, kr, 0, 6.283); ctx.fill();
+      if(cc && cc.planet){ctx.save();ctx.translate(kc.sx,kc.sy);ctx.rotate(-.36);ctx.lineWidth=1;ctx.strokeStyle=rgba(mixc(drawShade,[255,255,255],.3),ka);ctx.beginPath();ctx.ellipse(0,0,kr*1.9,kr*.63,0,0,Math.PI);ctx.stroke();ctx.restore();}
+      if(dormant&&!patrol){ctx.save();ctx.translate(kc.sx,kc.sy);ctx.rotate(t/26000);ctx.lineWidth=1;ctx.strokeStyle=rgba([151,155,165],.38*kc.a);ctx.beginPath();ctx.ellipse(0,0,kr*1.35,kr*.78,0,0.35,2.6);ctx.stroke();ctx.restore();}
+      if(cc&&cc.task&&cc.taskAnchor&&kc!==hvCoreLast){ctx.font='10px "Segoe UI", system-ui, sans-serif';ctx.fillStyle=rgba(mixc(kc.shade,[238,238,244],.18),Math.max(.6,ka));ctx.fillText(kc.name,kc.sx,kc.sy+kr+5);}
+      var duet=!!cc && presenceAgent(cc)==="duet";      // only its name, never what it is doing
+      var annexLabel=cc&&cc.key==="online:annex"&&cc.taskLabel?cc.taskLabel:"";
+      if(annexLabel&&kc!==hvCoreLast&&kc.want){
+        ctx.save();ctx.font='11px "Segoe UI", system-ui, sans-serif';ctx.fillStyle=rgba(mixc(kc.shade,[230,230,240],.5),.94*kc.a);
+        ctx.fillText("Annex \u00b7 "+annexLabel,kc.sx,kc.sy+kr+5);ctx.restore();
+      }
+      if(kc===hvCoreLast && coreAmt>.05){
+        ctx.font='12px "Segoe UI", system-ui, sans-serif';ctx.fillStyle=rgba(mixc(kc.shade,[230,230,240],.5),coreAmt);ctx.fillText(kc.name,kc.sx,kc.sy+kr+7);
+        if(cc && !duet && (cc.kind==="live"||cc.task) && cc.tool){ctx.font='10px "Segoe UI", system-ui, sans-serif';ctx.fillStyle=rgba(mixc(kc.shade,[230,230,240],.5),coreAmt*.8);ctx.fillText(cc.task?cc.taskState:cc.online?cc.text:cc.tool,kc.sx,kc.sy+kr+22,490);}
+      }
     }
     // Labels: the hovered note, the note each chat is using, and more names when zoomed in close.
     ctx.textAlign = "center"; ctx.textBaseline = "top";
     var placed = [];
     function label(n, size, al, sub) {
+      if(n.birthVisibility===0)return;
       ctx.font = size + 'px "Segoe UI", system-ui, sans-serif';
       var tw = ctx.measureText(n.id).width, bx = n.sx - tw / 2 - 3, by = n.sy + n.r + 6, k;
       for (k = 0; k < placed.length; k++) { var q = placed[k]; if (bx < q[2] && bx + tw + 6 > q[0] && by < q[3] && by + size + 4 > q[1]) return; }
@@ -1760,7 +2235,9 @@
     if (hvCoreLast && coreAmt > 0.05 && cores[hvCoreLast.chat ? hvCoreLast.chat.key : ""] === hvCoreLast) {
       var hk = hvCoreLast, hcC = hk.chat, tk2 = hcC.tok, hy = hk.sy + hk.r + 24, lines2;
       if (hcC.kind === "live" && tk2) lines2 = [["new today  " + tk2.new.toLocaleString("en-US"), [214, 217, 222]], ["re-read from cache  " + tk2.cr.toLocaleString("en-US") + "   \u00b7   " + tk2.n + " replies", [120, 126, 135]]];
-      else lines2 = [[hcC.kind === "cloud" ? "tokens not known on this PC" : "no token count for this", [120, 126, 135]]];
+      else if (presenceAgent(hcC)==="duet") lines2=[];
+      else if (hcC.agent==="foreman") lines2=[[hcC.text,[120,126,135]]].concat(hcC.auditAt? [["last audit "+new Date(hcC.auditAt*1000).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}),[120,126,135]]]:[]);
+      else lines2 = [[hcC.task ? hcC.text : hcC.kind === "presence" ? "idle presence — no active session" : hcC.kind === "cloud" ? "tokens not known on this PC" : "no token count for this", [120, 126, 135]]];
       ctx.font = '11px "Segoe UI", system-ui, sans-serif';
       for (var li = 0; li < lines2.length; li++) { ctx.fillStyle = rgb(lines2[li][1], coreAmt); ctx.fillText(lines2[li][0], hk.sx, hy + li * 15); }
     }
@@ -1769,91 +2246,36 @@
       var close = order.filter(function (n2) { return n2.r > 5 && n2.df > 0.45 && n2.sx > 0 && n2.sy > 0 && n2.sx < W && n2.sy < H; }).sort(function (p4, q4) { return q4.r - p4.r; }).slice(0, 30);
       close.forEach(function (n2) { label(n2, 11, Math.min(0.75, (zoom - 1.6) * 0.9) * (0.5 + 0.5 * n2.df)); });
     }
-    drawBirths();
   }
 
   // ---------- a new vault is born ----------
-  // When a vault made with + first appears in vaults-data.js: a new dot forms at the busiest note, light from all over
-  // the cloud streams into it and it swells, pops off, drifts out of the cloud on a stretching string that snaps, then
-  // bursts into a few small dots, one for each of the files every new vault starts with, tied to it. After a while
-  // it fades; the vault stays in the menu at the top. All in the graph's own space, so it turns with it.
-  var births = [], B_GROW = 2600, B_POP = 3000, B_DRIFT = 7000, B_BURST = 7900, B_HOLD = 15000, B_END = 18000;
-  var B_COL = [214, 196, 255], B_HOT = [250, 248, 255];
-  function startBirth(v) {
-    if (births.some(function (b) { return b.name === v.name; })) return;
-    var h = hub || { x: 0, y: 0, z: 0 }, a = rnd(0, 6.283), far = Math.max(160, Rm * 1.3);
-    var b = { name: v.name, t0: performance.now(), h: h, sx: h.x, sy: h.y, sz: h.z,
-      ex: h.x + Math.cos(a) * far, ey: h.y + rnd(-0.25, 0.25) * far, ez: h.z + Math.sin(a) * far, light: [], kids: [] };
-    // light: from up to 48 notes of the cloud, each sets off at its own moment
-    var pool = main.length ? main : nodes;
-    for (var i = 0; i < Math.min(48, pool.length); i++) b.light.push({ n: pool[Math.floor(Math.random() * pool.length)], d: rnd(0, B_GROW - 700), dur: rnd(550, 900) });
-    // the small dots: the vault's own notes (the files every new vault starts with), placed evenly round it
-    var files = (v.nodes || []).map(function (n) { return n.id; }).slice(0, 9); if (!files.length) files = ["Welcome", "CLAUDE", "AGENTS", "Active work", "Messages"];
-    var m = files.length, R = Math.max(26, Rm * 0.16);
-    files.forEach(function (f, k) {
-      var yy = 1 - 2 * (k + 0.5) / m, rr = Math.sqrt(1 - yy * yy), th = k * 2.39996;
-      b.kids.push({ name: f, ox: Math.cos(th) * rr * R, oy: yy * R * 0.8, oz: Math.sin(th) * rr * R, d: rnd(0, 260) });
-    });
-    births.push(b);
+  // The birth is the actual cluster moving into place. No overlay hub, fake child names, or second set of dots.
+  // Physics, note IDs and edge endpoints remain real; only screen projection is eased until it matches them.
+  var births=[], B_GROW=1250, B_DRIFT=3000, B_END=5500;
+  function easeBirth(x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);}
+  function startBirth(v){
+    if(view!=="vault" || vaultSel!=="all" || !v || typeof v.name!=="string" || !Array.isArray(v.nodes) || !v.nodes.length || births.some(function(b){return b.name===v.name;}))return false;
+    // Already-visible real files or hub mean this is not a new arrival; never replay a cluster.
+    if(Object.keys(byId).some(function(id){var n=byId[id];return n.orbitVault===v.name || n.orbitHub && n.orbitHub.name===v.name || id.indexOf(v.name+" \u25B8 ")===0;}))return false;
+    var center=Object.keys(byId).map(function(k){return byId[k];}).filter(function(n){return n.orbitHub && (n.orbitHub.neutral || n.orbitHub.name.toLowerCase()==="workspace");})[0] || hub || {x:0,y:0,z:0};
+    var members=Object.create(null);v.nodes.forEach(function(n,i){members[v.name+" \u25B8 "+n.id]=i;});
+    births.push({name:v.name,t0:performance.now(),x:center.x,y:center.y,z:center.z,members:members});return true;
   }
-  function ease(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
-  function easeBack(x) { x = Math.max(0, Math.min(1, x)); var c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); }
-  function bdot(p, r, col, al, glow) {
-    if (glow) { var g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], r * glow); g.addColorStop(0, rgba(col, 0.55 * al)); g.addColorStop(1, rgba(col, 0)); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], r * glow, 0, 6.283); ctx.fill(); }
-    ctx.fillStyle = rgba(col, al); ctx.beginPath(); ctx.arc(p[0], p[1], Math.max(0.5, r), 0, 6.283); ctx.fill();
+  function birthProjection(n,now){
+    var normal={x:n.x,y:n.y,z:n.z,scale:1,visible:true};
+    if(!births || view!=="vault" || vaultSel!=="all" || !n.orbitVault)return normal;
+    var b=births.filter(function(k){return k.name===n.orbitVault;})[0];if(!b)return normal;
+    var target=byId["\u25CC "+b.name] || byId[b.name];
+    if(!target || target.orbitVault!==b.name || !(target.orbitHub || target.birthHub))return normal; // no real hub, no synthetic arrival
+    var T=now-b.t0;if(T>=B_END)return normal;
+    var travel=easeBirth((T-B_GROW)/(B_DRIFT-B_GROW));
+    var cx=b.x+(target.x-b.x)*travel,cy=b.y+(target.y-b.y)*travel,cz=b.z+(target.z-b.z)*travel;
+    if(n===target)return {x:cx,y:cy,z:cz,scale:.2+.8*easeBirth(T/B_GROW),visible:true};
+    var index=b.members[n.id];if(index===undefined)return normal; // only real original member IDs
+    var from=B_DRIFT+Math.min(450,index*55),u=easeBirth((T-from)/(B_END-from));
+    return {x:cx+(n.x-cx)*u,y:cy+(n.y-cy)*u,z:cz+(n.z-cz)*u,scale:.15+.85*u,visible:T>from};
   }
-  function drawBirths() {
-    if (!births.length) return;
-    var now = performance.now();
-    births = births.filter(function (b) { return now - b.t0 < B_END; });
-    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.textAlign = "center"; ctx.textBaseline = "top";
-    births.forEach(function (b) {
-      var T = now - b.t0, fade = T > B_HOLD ? 1 - (T - B_HOLD) / (B_END - B_HOLD) : 1, sc = function (p) { return p[3] / proj.s0 * Math.pow(zoom, 0.35); };
-      // where the new dot is: at the busiest note, then out along its way
-      var f = T < B_POP ? 0 : ease((T - B_POP) / (B_DRIFT - B_POP)), bob = T > B_DRIFT ? Math.sin((T - B_DRIFT) / 900) * 4 : 0;
-      if (T < B_POP) { b.sx = b.h.x; b.sy = b.h.y; b.sz = b.h.z; }
-      var x = b.sx + (b.ex - b.sx) * f, y = b.sy + (b.ey - b.sy) * f + bob, z = b.sz + (b.ez - b.sz) * f, P = pt(x, y, z), k = sc(P);
-      // light streaming in
-      if (T < B_GROW + 200) b.light.forEach(function (l) {
-        var u = (T - l.d) / l.dur; if (u <= 0 || u >= 1) return;
-        var e = u * u, e0 = Math.max(0, u - 0.18), e1 = e0 * e0, n = l.n;
-        var a1 = pt(n.x + (x - n.x) * e, n.y + (y - n.y) * e, n.z + (z - n.z) * e), a0 = pt(n.x + (x - n.x) * e1, n.y + (y - n.y) * e1, n.z + (z - n.z) * e1);
-        ctx.strokeStyle = rgba(B_COL, 0.55 * (1 - u * 0.4)); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(a0[0], a0[1]); ctx.lineTo(a1[0], a1[1]); ctx.stroke();
-        bdot(a1, 1.6, B_HOT, 0.85, 3);
-      });
-      // the string to the busiest note, stretching as it leaves, snapping soon after
-      if (T > B_POP && T < B_POP + 650) {
-        var hp = pt(b.h.x, b.h.y, b.h.z), sn = (T - B_POP) / 650;
-        ctx.strokeStyle = rgba(B_COL, 0.7 * (1 - sn)); ctx.lineWidth = 1.5 * (1 - sn) + 0.3; ctx.beginPath();
-        if (sn < 0.55) { ctx.moveTo(hp[0], hp[1]); ctx.lineTo(P[0], P[1]); }
-        else { var q = (sn - 0.55) / 0.45, mx = (hp[0] + P[0]) / 2, my = (hp[1] + P[1]) / 2;   // snapped: both halves spring back
-          ctx.moveTo(hp[0], hp[1]); ctx.lineTo(hp[0] + (mx - hp[0]) * (1 - q), hp[1] + (my - hp[1]) * (1 - q));
-          ctx.moveTo(P[0], P[1]); ctx.lineTo(P[0] + (mx - P[0]) * (1 - q), P[1] + (my - P[1]) * (1 - q)); }
-        ctx.stroke();
-      }
-      // the pop: a ring of light
-      if (T > B_GROW && T < B_GROW + 700) { var rq = (T - B_GROW) / 700; ctx.strokeStyle = rgba(B_HOT, 0.8 * (1 - rq)); ctx.lineWidth = 2 * (1 - rq) + 0.4; ctx.beginPath(); ctx.arc(P[0], P[1], (14 + 60 * ease(rq)) * k, 0, 6.283); ctx.stroke(); }
-      if (T > B_DRIFT && T < B_DRIFT + 600) { var rb = (T - B_DRIFT) / 600; ctx.strokeStyle = rgba(B_HOT, 0.7 * (1 - rb)); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(P[0], P[1], (10 + 40 * ease(rb)) * k, 0, 6.283); ctx.stroke(); }
-      // the dot: swells while it fills, overshoots at the pop, settles, shrinks to a hub when it bursts
-      var r = T < B_GROW ? 2 + 11 * ease(T / B_GROW) : T < B_POP ? 13 + 5 * Math.sin((T - B_GROW) / (B_POP - B_GROW) * 3.1416) : T < B_DRIFT ? 13 : 13 - 6 * ease((T - B_DRIFT) / 500);
-      var hot = T < B_POP ? ease(T / B_GROW) : Math.max(0, 1 - (T - B_POP) / 2500);
-      // the small dots and their strings
-      if (T > B_DRIFT) b.kids.forEach(function (c) {
-        var u = easeBack((T - B_DRIFT - c.d) / 700); if (T - B_DRIFT - c.d <= 0) return;
-        var cp = pt(x + c.ox * u, y + c.oy * u + bob * 0.5, z + c.oz * u), ck = sc(cp);
-        ctx.strokeStyle = rgba(B_COL, 0.35 * fade); ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(P[0], P[1]); ctx.lineTo(cp[0], cp[1]); ctx.stroke();
-        var cw = Math.max(0, 1 - (T - B_DRIFT - c.d) / 1200);
-        bdot(cp, 3.4 * ck, mixc(B_COL, B_HOT, cw), 0.95 * fade, 3);
-        var la = ease((T - B_BURST - c.d) / 900) * 0.75 * fade;
-        if (la > 0.02) { ctx.font = '10px "Segoe UI", system-ui, sans-serif'; ctx.fillStyle = rgba([200, 196, 220], la); ctx.fillText(c.name, cp[0], cp[1] + 3.4 * ck + 3); }
-      });
-      bdot(P, r * k, mixc(B_COL, B_HOT, hot), fade, 2.6 + 1.6 * hot);
-      var na = (T < B_POP ? ease((T - 600) / 1200) : 1) * fade;
-      if (na > 0.02) { ctx.font = '12px "Segoe UI", system-ui, sans-serif'; ctx.fillStyle = rgba([226, 222, 240], 0.9 * na); ctx.fillText(b.name, P[0], P[1] + r * k + 6); }
-    });
-    ctx.restore();
-  }
-  window.vaultBirthTest = function (name) { startBirth({ name: name || "New vault", nodes: [{ id: "Welcome" }, { id: "CLAUDE" }, { id: "AGENTS" }, { id: "Active work" }, { id: "Messages" }, { id: "About Claude's notes" }, { id: "About Codex's notes" }] }); };
+  window.vaultBirthTest=function(name){var v=((window.VAULTS||{}).list||[]).filter(function(q){return q.name===name;})[0];return v?startBirth(v):false;};
 
   // One clock for the graph and panels. Sleep between paints even on high refresh displays.
   // Queue through the game's pause gate so there is only one frame to resume.
@@ -1880,6 +2302,7 @@
     findHover(t);
     draw(t);
     if (orbit && view === "vault" && vaultSel === "all") orbit.labels(ctx, byId, W, H, hv);
+    if (typeof window.ANNEX_TRACE_DRAW === "function") window.ANNEX_TRACE_DRAW(ctx, byId, vaultSel, vaultList(), W, H, t);
   }
 
   // ---------- clock and system usage ----------
@@ -1980,7 +2403,7 @@
   function vaultList() { return [{ name: VAULT_NAME, home: true }].concat(((window.VAULTS || {}).list) || []); }
   function vaultGraph() {
     var L = vaultList(), g0 = window.GRAPH || { nodes: [], links: [] };
-    if (orbit && vaultSel === "all" && L.length > 1) return orbit.graph(L, g0);
+    if (orbit && vaultSel === "all") return orbit.graph(L, g0);
     if (vaultSel !== "all") { var v = L[+vaultSel]; if (!v || v.home) return g0; return { nodes: v.nodes || [], links: v.links || [], recent: [], scripts: {}, session: null, name: v.name }; }
     // all together: every vault its own cloud, each tied by its own name to this vault's busiest note, so they stay near
     var nodes = g0.nodes.slice(), links = g0.links.slice(), deg = {};
@@ -1988,9 +2411,9 @@
     var hub0 = 0; Object.keys(deg).forEach(function (k) { if (deg[k] > (deg[hub0] || 0)) hub0 = +k; });
     L.slice(1).forEach(function (v) {
       var at = nodes.length, hub = nodes.length + (v.nodes || []).length;
-      (v.nodes || []).forEach(function (n) { nodes.push({ id: v.name + " \u25B8 " + n.id, g: n.g, m: n.m, s: n.s }); });
+      (v.nodes || []).forEach(function (n) { nodes.push({ id: v.name + " \u25B8 " + n.id, g: n.g, m: n.m, s: n.s, orbitVault:v.name }); });
       (v.links || []).forEach(function (l) { links.push([l[0] + at, l[1] + at]); });
-      nodes.push({ id: v.name, g: "top", s: 4000 });
+      nodes.push({ id: v.name, g: "top", s: 4000, orbitVault:v.name, birthHub:true });
       for (var k = 0; k < (v.nodes || []).length; k++) if (v.kind === "project" ? k === 0 : v.nodes[k].g === "top") links.push([hub, at + k]);
       if (g0.nodes.length) links.push([hub, hub0]);
     });
@@ -2067,7 +2490,7 @@
   // A tab for each assistant, beside Short and Full: only the owner's chats with that one, and the box below writes to it
   // (owner-message.ps1 reads the picked tab from page-data.js). From every other tab the box writes to everybody.
   var PEOPLE = [{ id: "claude", name: "Claude", re: /^claude\b/i, col: "#b9a6f5" }, { id: "codex", name: "Codex", re: /^(codex|chatgpt)\b/i, col: "#6fd3b0" }].concat(ASSISTANTS.map(function (a) {
-    return { id: a.id, name: a.name || a.id, re: new RegExp("^(" + a.id + (/^\w+$/.test(a.signs || "") ? "|" + a.signs : "") + ")\\b", "i"), col: /^#[0-9a-f]{6}$/i.test(a.handColor || "") ? a.handColor : ownColor(a, "main") || "#63bfe0" };
+    return { id: a.id, name: a.name || a.id, re: new RegExp("^(" + a.id + (/^\w+$/.test(a.signs || "") ? "|" + a.signs : "") + ")\\b", "i"), col: roleHex(a.id) };
   }));
   PEOPLE.forEach(function (p) { var el = document.createElement("span"); el.setAttribute("data-tab", p.id); el.textContent = p.name; el.style.color = p.col; el.title = "your chats with " + p.name + ", and write to it"; $("handWho").appendChild(el); });
   if (!document.querySelector('#handTabs [data-tab="' + handTab + '"]')) handTab = "chat";
@@ -2111,12 +2534,31 @@
     s.onload = function () { s.remove(); if (sayTop === null) return; if (window.SAYING) { saySeen = true; sayGrow(window.SAYING); } else if (saySeen || Date.now() - sayAt > 6000) { sayEnd(); loadHand(); } };
     document.head.appendChild(s);
   }, 60);
+  // Explicit per-agent read receipts, not notification delivery.
+  function handReceiptId(s) {
+    var h = 14695981039346656037n, bytes = new TextEncoder().encode(String(s).trim());
+    for (var i = 0; i < bytes.length; i++) h = BigInt.asUintN(64, (h ^ BigInt(bytes[i])) * 1099511628211n);
+    return "h" + h.toString(16).padStart(16, "0");
+  }
+  var handReaderColors = {"Annex":"#F2B955","Claude Code":"#b9a6f5","Claude (thread)":"#d7a6f5","Codex":"#50c98b","Duet":"#e57786","Dots":"#63bfe0"};
+  function handReadDots(parent, mid) {
+    var receipts = (window.HANDOFF_READ_RECEIPTS || {})[mid];
+    if (!Array.isArray(receipts)) return;
+    var group = document.createElement("span"), seen = {}, labels = []; group.className = "readReceipts";
+    receipts.forEach(function(r) {
+      if (!r || !Object.prototype.hasOwnProperty.call(handReaderColors,r.name) || seen[r.name]) return;
+      seen[r.name] = true; labels.push(r.name);
+      var dot = document.createElement("span"); dot.className = "readDot"; dot.style.backgroundColor = handReaderColors[r.name];
+      dot.title = "Read by " + r.name + (r.at ? " - " + new Date(r.at).toLocaleString() : ""); dot.setAttribute("aria-label", "Read by " + r.name); group.appendChild(dot);
+    });
+    if (labels.length) { group.title = "Read by " + labels.join(", "); group.setAttribute("aria-label",group.title); parent.appendChild(group); }
+  }
   function setHand() {
     if (sayTop !== null && sayEl !== $("handSay")) return;      // the answer is being typed: its bubble must stay
     var H = window.HANDOFF || {}, L = vaultList(), names = vaultSel === "all" || (L[+vaultSel] || L[0]).kind === "project" ? L.map(function (v) { return v.name; }) : [(L[+vaultSel] || L[0]).name], many = names.length > 1;
     var out = Array.isArray(window.USAGE) ? window.USAGE : [], now = new Date();
     var T0 = /^(ask|work|done)$/.test(handTab); $("handSay").firstChild.textContent = "Message " + (PEOPLE.filter(function (p) { return p.id === handTab; }).map(function (p) { return "only " + p.name; })[0] || "everyone");
-    var key = JSON.stringify(names.map(function (n) { return H[n] || null; })) + names.join("|") + JSON.stringify(out) + JSON.stringify(window.ASKING || {}) + JSON.stringify(window.ASKLOG || {}) + (T0 ? "" : JSON.stringify(H)) + handFull + handTab + Math.floor(now / 600000); if (key === handKey) return; handKey = key;
+    var key = JSON.stringify(names.map(function (n) { return H[n] || null; })) + names.join("|") + JSON.stringify(out) + JSON.stringify(window.HANDOFF_READ_RECEIPTS || {}) + JSON.stringify(window.ASKING || {}) + JSON.stringify(window.ASKLOG || {}) + (T0 ? "" : JSON.stringify(H)) + handFull + handTab + Math.floor(now / 600000); if (key === handKey) return; handKey = key;
     var box = $("hand"), lines = $("handLines"), wasUp = lines.classList.contains("up"), up = !T0, keep = up === wasUp ? lines.scrollTop : 0;
     if (!names.some(function (n) { return H[n]; })) { box.style.display = "none"; return; }
     var was = rowsWere(lines); lines.textContent = ""; lines.className = (handFull ? "full" : "") + (up ? " up" : ""); $("handHead").textContent = "Handoff" + (many ? " \u00B7 all vaults" : " \u00B7 " + names[0]);
@@ -2125,7 +2567,7 @@
     // grey.
     function who(t) {
       var best = "", at = 1e9;
-      [["claude", /\bclaude\b/i], ["codex", /\b(codex|chatgpt)\b/i]].concat(ASSISTANTS.map(function (a) { return [/^#[0-9a-f]{6}$/i.test(a.handColor || "") ? "hand-" + a.id : ownColor(a, "main") ? "own-" + a.id : "more-" + a.tool, new RegExp("\\b(" + a.id + (/^\w+$/.test(a.signs || "") ? "|" + a.signs : "") + ")\\b", "i")]; })).forEach(function (q) { var i = t.search(q[1]); if (i >= 0 && i < at) { at = i; best = q[0]; } });
+      [["claude", /\bclaude\b/i], ["codex", /\b(codex|chatgpt|dots)\b/i], ["annex", /\bannex\b/i], ["duet", /\bduet\b/i], ["foreman", /\bforeman\b/i]].concat(ASSISTANTS.map(function (a) { return [/^#[0-9a-f]{6}$/i.test(a.handColor || "") ? "hand-" + a.id : ownColor(a, "main") ? "own-" + a.id : "more-" + a.tool, new RegExp("\\b(" + a.id + (/^\w+$/.test(a.signs || "") ? "|" + a.signs : "") + ")\\b", "i")]; })).forEach(function (q) { var i = t.search(q[1]); if (i >= 0 && i < at) { at = i; best = q[0]; } });
       return best;
     }
     function add(p, tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; p.appendChild(e); return e; }
@@ -2145,7 +2587,7 @@
       if (here) (h.active || []).forEach(function (r) { var c = { n: name(r[0]), what: r[1], d: time(r[2]), since: r[2], why: r[3], v: n }; claims.push(c); hear(c.n, c.d); });
       (h.messages || []).forEach(function (m) {
         last = time(m.slice(0, 20)) || last;
-        var b = m.replace(/^\s*\d{4}-\d\d-\d\d( \d\d:\d\d)?\s*/, ""), p = /^([^:]{1,40}?) to ([^:]{1,60}): ?/.exec(b), x = { d: last, i: every.length, v: n, raw: m.trim(), n: p ? name(p[1]) : "", to: p ? p[2].replace(/\bClaude Code\b/g, "Claude") : "", x: p ? b.slice(p[0].length) : b };
+        var b = m.replace(/^\s*\d{4}-\d\d-\d\d( \d\d:\d\d)?\s*/, ""), p = /^([^:]{1,40}?) to ([^:]{1,60}): ?/.exec(b), x = { d: last, i: every.length, v: n, raw: m.trim(), mid: handReceiptId(m), n: p ? name(p[1]) : "", to: p ? p[2].replace(/\bClaude Code\b/g, "Claude") : "", x: p ? b.slice(p[0].length) : b };
         if (x.n === "You") x.x = x.x.replace(/ \[lead: (\w+)\]\s*$/, function (a, b) { x.lead = b; return ""; });
         every.push(x); if (here) { msgs.push(x); if (x.n) hear(x.n, x.d); }
       });
@@ -2162,7 +2604,7 @@
     function first(l, key) { var had = {}; return l.filter(function (x) { var q = key(x); if (!q) return true; if (had[q]) return false; had[q] = 1; return true; }); }
     plain = first(plain, function (x) { return x.k === "needs you" ? x.n.replace(/ \(.*/, "") + clean(x.x).toLowerCase() : ""; });
     function outText(u) { var t = time("2000-01-01 " + ((/\d\d:\d\d$/.exec(u.back || "") || [""])[0])); return "out of usage" + (t ? ", back at " + when(new Date(now.getFullYear(), now.getMonth(), now.getDate(), t.getHours(), t.getMinutes())) : ""); }
-    function line(n, text, side) { var d = add(lines, "div", "s"); add(d, "b", n === "You" ? "you" : who(n), n); d.appendChild(document.createTextNode(text)); if (side) add(d, "i", "", side); }
+    function line(n, text, side, mid) { var d = add(lines, "div", "s"); add(d, "b", n === "You" ? "you" : who(n), n); d.appendChild(document.createTextNode(text)); if (side) add(d, "i", "", side); if (mid) handReadDots(d, mid); }
 
     // Short trims long texts and uses the assistants' everyday words; Full shows every word.
     function cut(t, n) { t = clean(t); return handFull || t.length <= n ? t : t.slice(0, n - 3).replace(/\s+\S*$/, "") + "\u2026"; }
@@ -2180,7 +2622,7 @@
         line(x.n, x.x, when(x.d)); var d, got = x.got;
         if (got) {
           var r = {}; ASKED.forEach(function (id) { ((window.ASKLOG || {})[id] || []).forEach(function (e) { if (e.r && e.n === got.raw) r[id] = e.r; }); });
-          line("You", clean(got.x).slice(x.re.length), when(got.d) + " \u00B7 " + (readText(r) || x.n + " has not read it yet")); return;
+          line("You", clean(got.x).slice(x.re.length), [when(got.d), readText(r) || ((window.HANDOFF_READ_RECEIPTS || {})[got.mid] ? "" : "not read yet")].filter(Boolean).join(" \u00B7 "), got.mid); return;
         }
         d = add(lines, "div", "s"); var b = add(d, "div", "say"); add(b, "span", "", "Answer " + x.n); b.addEventListener("mousedown", function (e) { sayIn(b, e, x.q); });
         var o = add(d, "i", "go", "open chat \u203A"); o.addEventListener("mousedown", function (e) { e.stopPropagation(); e.preventDefault(); answerAt(x.n); });
@@ -2190,7 +2632,7 @@
       out.forEach(function (u) { line(name(u.name), outText(u)); });
       claims.sort(function (x, y) { return (y.d || 0) - (x.d || 0); });
       if (handFull) claims.forEach(function (c) { var d = add(lines, "div", "m"); add(d, "b", who(c.n), c.n); add(d, "i", "", [c.d ? "since " + when(c.d) : c.since, many ? c.v : ""].filter(Boolean).join(" \u00B7 ")); add(d, "span", "x", clean([c.why, c.what].filter(Boolean).join(" \u00B7 "))); });
-      if (handFull) { add(lines, "div", "t", "What they wrote to each other"); msgs.filter(function (m) { return m.n !== "You" && !toOwner.test(m.to); }).forEach(function (m) { var d = add(lines, "div", "m"); if (m.n) add(d, "b", who(m.n), m.n); add(d, "i", "", [m.to ? "to " + m.to : "", when(m.d), many ? m.v : ""].filter(Boolean).join(" \u00B7 ")); add(d, "span", "x", clean(m.x)); }); }
+      if (handFull) { add(lines, "div", "t", "What they wrote to each other"); msgs.filter(function (m) { return m.n !== "You" && !toOwner.test(m.to); }).forEach(function (m) { var d = add(lines, "div", "m"); if (m.n) add(d, "b", who(m.n), m.n); add(d, "i", "", [m.to ? "to " + m.to : "", when(m.d), many ? m.v : ""].filter(Boolean).join(" \u00B7 ")); handReadDots(d, m.mid); add(d, "span", "x", clean(m.x)); }); }
       // Short: one line for each assistant with a claim: its newest "now" line, else what its newest claim says it is for.
       var seen = {};
       if (!handFull) claims.forEach(function (c) {
@@ -2239,7 +2681,7 @@
       if (newest !== handNewest) { if (!lines.matches(":is(:hover, .hov)") || items[0] && items[0].n === "You") handStick = true; handNewest = newest; }
       items.slice().reverse().forEach(function (m) {
         var d = add(lines, "div", "m mine" + (m.k === "ask" ? " asks" : "")); add(d, "b", m.n === "You" ? "you" : who(m.n), m.n);
-        add(d, "i", "", [m.n === "You" && !T ? "to " + (/^all$/i.test(m.to) ? "everyone" : m.to) : m.n === "You" && /^all$/i.test(m.to) ? "to everyone" : m.k === "ask" ? "asks you" : "", when(m.d), m.lead ? "a task here goes to " + m.lead : "", readText(m.r, T), m === said ? state : ""].filter(Boolean).join(" \u00B7 ")); add(d, "span", "x", cut(m.x, 500));
+        add(d, "i", "", [m.n === "You" && !T ? "to " + (/^all$/i.test(m.to) ? "everyone" : m.to) : m.n === "You" && /^all$/i.test(m.to) ? "to everyone" : m.k === "ask" ? "asks you" : "", when(m.d), m.lead ? "a task here goes to " + m.lead : "", readText(m.r, T), m === said ? state : ""].filter(Boolean).join(" \u00B7 ")); if (m.mid) handReadDots(d, m.mid); add(d, "span", "x", cut(m.x, 500));
       });
     }
     box.style.display = "block"; lines.scrollTop = up && handStick ? lines.scrollHeight : keep; rowsMove(lines, was, up);
@@ -2248,13 +2690,13 @@
   $("handLines").addEventListener("scroll", function () { var y = this.scrollTop; if (this.scrollHeight - y - this.clientHeight < 12) handStick = true; else if (y < handAt - 2) handStick = false; handAt = y; });
   function loadHand() {
     ASKED.forEach(function (n) { var s = document.createElement("script"); s.src = "ask-log-" + n + ".js?t=" + Date.now(); s.onload = s.onerror = function () { s.remove(); }; document.head.appendChild(s); });
+    var rr = document.createElement("script"); rr.src = "handoff-read-data.js?t=" + Date.now(); rr.onload = function () { rr.remove(); setHand(); }; rr.onerror = function () { rr.remove(); }; document.head.appendChild(rr);
     var us = document.createElement("script"); us.src = "usage-data.js?t=" + Date.now(); us.onload = us.onerror = function () { us.remove(); }; document.head.appendChild(us);
     var s = document.createElement("script"); s.src = "handoff-data.js?t=" + Date.now();
     s.onload = function () { s.remove(); setHand(); }; s.onerror = function () { s.remove(); };
     document.head.appendChild(s);
   }
   loadHand(); setInterval(loadHand, 1000);   // at once too: Lively pauses the page soon after a start when a window covers the desktop
-
   // The live feed keeps a strip at the top right; the Handoff panel fills the rest of the right side,
   // down to the Live chat line, or to a command window while one is open.
   // Drag the line above a panel to give it more or less height; two quick clicks put it back. The line over
@@ -2288,7 +2730,7 @@
     if (z.k === "feed") { feedSet = Math.max(1, Math.round($("chatLines").offsetHeight / innerHeight * 1000)); store("feedH", String(feedSet)); } else { winHold = Date.now() + 5000; store("winH", String(winSet)); }
   }
   window.addEventListener("mouseup", gripEnd); window.addEventListener("blur", gripEnd);
-  // Nothing on the right jumps (owner, 2026-12-31: "its not fluid"): when a target changes, what is shown starts from where it
+  // Nothing on the right jumps: when a target changes, what is shown starts from where it
   // was and glides over in about a fifth of a second. Looked at in every frame, so a change is never waited for. While the
   // owner drags a line, it follows the mouse exactly.
   var G = {}, wasDocked = false, hadFeed = null, handTop = 0;
@@ -2359,6 +2801,11 @@
           var parts = file.split("/"), vault = vs.find(function (v) { return v.name === parts[0]; });
           if (vault) id = hereId((vault.home ? "" : vault.name + " ▸ ") + parts.pop().slice(0, -3));
         }
+        if (source === "wallpaper" && /^(wallpaper\/|setup\.ps1)/.test(file)) {
+          vs.some(function (v) {
+            if (v.notes && v.notes["About the wallpaper"]) { id = hereId(v.name + " ▸ About the wallpaper"); return true; }
+          });
+        }
         var n = id && byId[id]; if (!n || seen[id] || ct >= 6) return;
         seen[id] = true;
         var at = t + ct++ * 90, col = [174, 192, 245];
@@ -2388,6 +2835,7 @@
       chats: chats.map(function (c) { return [c.kind, c.short, c.text, c.cur && c.cur.id, c.items.length]; }), pulses: pulses.length, rings: rings.length, cores: Object.keys(cores).length, orbits: orbits.map(function (o) { return [o.key, +o.u.toFixed(2), +(6.283 / o.speed).toFixed(0)]; }),
       loose: loose.map(function (n) { return [n.id, +n.e.toFixed(2)]; }), waves: waves.length }; },
     view: function () { return view; },
+    presence: function () { return Object.keys(cores).map(function(key){var k=cores[key],c=k.chat;return {key:key,kind:c.kind,agent:presenceAgent(c),home:c.homeVault,visit:c.visit&&c.visit.id,want:k.want,x:k.x,y:k.y,z:k.z};}); },
     test: function (fn) { return fn({ recent: recent, setRecent: function (r) { recent = r; }, est: est, orbits: orbits, byId: byId }); }
   };
   requestAnimationFrame(frame);
@@ -2396,5 +2844,98 @@
   setInterval(reloadLive, 750);
 })();
 </script>
+<script src="annex-trace.js"></script>
+<script>
+(function(){
+  "use strict";
+  const baseFile='file://'+((location.pathname.match(/^\/[A-Za-z]:\/Users\/[^/]+/)||[''])[0])+'/AppData/Local/VaultWallpaper/voice/bridge.js', $=id=>document.getElementById(id),panel=$("voicePilot");
+  let bridge=null,last=null,polling=false,loading=false;
+  function load(){
+    if(loading)return;loading=true;
+    const s=document.createElement("script");s.src=baseFile+"?v="+Date.now();
+    s.onload=()=>{const v=window.VOICE_BRIDGE;delete window.VOICE_BRIDGE;if(v&&/^http:\/\/127\.0\.0\.1:\d{1,5}\/$/.test(v.baseUrl)&&/^[A-Za-z0-9_-]{43}$/.test(v.cap))bridge={baseUrl:v.baseUrl,cap:v.cap};else bridge=null;s.remove();loading=false;};
+    s.onerror=()=>{bridge=null;window.VOICE_BRIDGE=undefined;s.remove();loading=false;};document.head.appendChild(s);
+  }
+  function transient(id,value,ms,force){
+    const e=$(id),text=typeof value==="string"?value:"";e.textContent=text;e.hidden=!text||(!force&&!(ms>0));e.style.opacity=e.hidden?"0":force?"1":String(Math.max(0,Math.min(1,ms/1000)));
+  }
+  function draw(v){
+    last=v;const online=!!(v&&v.online);$("voiceOnline").hidden=!online;panel.dataset.mic=online&&v.mic?"on":"off";
+    if(!online){$("voicePhase").textContent="offline";transient("voiceWords","",0,false);transient("voiceAnswer","",0,false);return;}
+    const phase=v.phase||"Stopped", map={Wake:"listening for Hey Claude",Dictation:"listening · "+v.countdown+"s",AutoGrace:"reply in "+v.countdown+"s",Acknowledging:"acknowledging",Speaking:"speaking",Transition:"switching mic",Review:"mic off · review",Stopped:"muted",ReArm:"re-arming"};
+    $("voicePhase").textContent=v.busy?"mic off · thinking":map[phase]||"mic off";$("voiceMeter").style.width=Math.max(0,Math.min(100,Number(v.level)||0))+"%";
+    $("voiceAuto").hidden=true;$("voiceStart").disabled=!!v.mic||!!v.busy||phase==="NativeStarting"||phase==="NativeCall"||phase==="Acknowledging"||phase==="Speaking";$("voiceStop").textContent=phase==="NativeCall"?"End call":"Mute";$("voiceStop").disabled=!(v.mic||phase==="NativeCall"||phase==="AutoGrace"||phase==="Acknowledging"||phase==="Speaking"||v.busy);
+    $("voiceAuto").textContent=v.automatic?"Auto on":"Auto off";$("voiceAuto").setAttribute("aria-pressed",String(!!v.automatic));$("voiceCancel").hidden=phase!=="AutoGrace";
+    $("voiceAsk").hidden=!v.canSend||phase==="AutoGrace";$("voicePropose").hidden=!v.canSend||phase==="AutoGrace";$("voiceDiscard").hidden=!v.canSend||phase==="AutoGrace";
+    transient("voiceWords",v.transcript,v.transcriptMs,phase==="Dictation"||phase==="AutoGrace");transient("voiceAnswer",v.response,v.responseMs,false);
+  }
+  async function request(path,method){
+    const b=bridge;if(!b)throw new Error("offline");const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),path.startsWith("control?action=foremanSend&")?60000:1400);
+    try{const r=await fetch(b.baseUrl+path,{method,headers:{"X-Voice-Cap":b.cap},cache:"no-store",credentials:"omit",signal:ac.signal});if(!r.ok)throw new Error("bridge");return await r.json();}finally{clearTimeout(timer);}
+  }
+  async function poll(){if(polling)return;if(!bridge){draw(null);return;}polling=true;try{draw(await request("state","GET"));}catch{draw(null);}finally{polling=false;}}
+  async function control(action){try{await request("control?action="+encodeURIComponent(action),"POST");await poll();}catch{draw(null);}}
+  window.FOREMAN_VOICE_BRIDGE=Object.freeze({available:true,readState:()=>request("state","GET"),control:async(action)=>{if(!["foremanStart","foremanFinish","foremanCancel"].includes(action))throw Error("Invalid control");return await request("control?action="+encodeURIComponent(action),"POST")},sendForemanPrivate:async(job)=>{if(!job||job.private!==true||job.about!==""||!(/^[a-f0-9]{32}$/.test(job.id)))return false;const st=await request("state","GET");if(!st?.foremanCanSend||st.target!=="Foreman"||st.foremanReviewId!==job.id||String(st.transcript||"").trim()!==job.text)return false;const result=await request("control?action=foremanSend&reviewId="+encodeURIComponent(job.id),"POST");return result;}});
+  const actions={voiceStart:"start",voiceStop:"stop",voiceCancel:"cancel",voiceAsk:"ask",voicePropose:"propose",voiceDiscard:"discard",voiceShow:"show"};
+  Object.keys(actions).forEach(id=>$(id).addEventListener("click",()=>control(actions[id])));$("voiceAuto").addEventListener("click",()=>control(last&&last.automatic?"autoOff":"autoOn"));
+  panel.addEventListener("mousedown",e=>e.stopPropagation());panel.addEventListener("wheel",e=>e.stopPropagation());
+  load();setInterval(load,2000);setInterval(poll,250);
+})();
+</script>
+<script>
+(function(){const list=document.getElementById('tpList'),count=document.getElementById('tpCount'),p=document.getElementById('taskPulse');let last='',expanded=false;const head=document.getElementById('tpHead');const tone={queued:'#77849a',working:'#e8be74',checking:'#b099ff',waiting:'#9c90a4',deferred:'#9c90a4',cancelled:'#6c7480',recent:'#77849a',ready:'#e6b85f',blocked:'#de8580',done:'#6cae9a',live:'#75c7a1'};const agents={Annex:'#e7bd61',Dots:'#6fd3b0',Claude:'#b9a6f5','Claude Code':'#b9a6f5',Codex:'#6fd3b0',Duet:'#ff4d4d',Foreman:'#53b9d1'};const ranks={working:0,ready:1,checking:2,blocked:3,waiting:4,queued:5,recent:6,deferred:7,cancelled:8,live:9,done:9};function layout(){const left=document.getElementById('left'), protect=document.getElementById('usage'), clock=document.getElementById('clock');if(!left)return;const top=Math.max(12,protect?protect.getBoundingClientRect().bottom+16:0,clock?clock.getBoundingClientRect().bottom+16:0);const st=getComputedStyle(left),bottom=parseFloat(st.bottom)||72,gap=parseFloat(st.rowGap)||14;const children=Array.from(left.children).filter(x=>x!==p&&getComputedStyle(x).display!=='none');const sibling=children.reduce((n,x)=>n+x.getBoundingClientRect().height,0);const headH=head.getBoundingClientRect().height;list.style.setProperty('--tp-available',Math.max(20,Math.floor(innerHeight-bottom-top-sibling-gap*children.length-headH-3))+'px');}
+function toggle(){expanded=!expanded;head.setAttribute('aria-expanded',String(expanded));head.firstElementChild.textContent=expanded?'Tasks · history':'Tasks';last='';draw();}head.addEventListener('click',toggle);head.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});window.addEventListener('resize',layout);
+function projectByVault(vault){return vault==='Wallpaper'?'wallpaper':null;}
+function taskProject(project){return ['roblox','telegram','wallpaper'].includes(project)?project:null;}
+function taskProjectName(project){return {roblox:'Roblox',telegram:'Telegram',wallpaper:'Wallpaper'}[project]||'';}
+function taskIcon(box,project){
+  project=taskProject(project);box.hidden=!project;if(box.dataset.project===(project||''))return;box.dataset.project=project||'';box.replaceChildren();box.removeAttribute('title');box.removeAttribute('aria-label');
+  if(!project)return;
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 16 16');svg.setAttribute('aria-hidden','true');
+  function path(d,filled){const p=document.createElementNS(ns,'path');p.setAttribute('d',d);p.setAttribute('fill',filled?'currentColor':'none');if(!filled){p.setAttribute('stroke','currentColor');p.setAttribute('stroke-width','1.4');p.setAttribute('stroke-linecap','round');p.setAttribute('stroke-linejoin','round');}svg.append(p);}
+  if(project==='roblox'){path('M3.2 1.1 14.9 3.8 12.2 15.1.9 12.4ZM6.6 5.9 5.7 9.4 9.3 10.3 10.2 6.8Z',true);svg.firstChild.setAttribute('fill-rule','evenodd');}
+  else if(project==='telegram')path('M1.6 7.1 14.5 2 11.8 14 7.7 10.7 5.8 12.3 6.2 8.9 11.7 4.9 4.8 8.1Z',true);
+  else path('M1.5 3.1H14.5V11.3H1.5ZM8 11.3V13.5M5.1 13.5H10.9',false);
+  box.title=taskProjectName(project);box.setAttribute('aria-label',taskProjectName(project));box.append(svg);
+}
+function taskMeaning(state){return state==='ready'?'Ready / unpublished: finished artifact awaiting authorized deployment or publication; not live.':state==='done'?'Done: finished work, report or test; does not claim any publication.':state==='live'?'Live: deployment/publication was actually verified.':state==='deferred'?'Waiting: explicitly deferred until owner, usage or evidence is ready.':state==='cancelled'?'Cancelled: closed without claiming completion.':'';}
+function taskPresentation(raw,handoffs,graphTasks,bg,now){
+  if(!Array.isArray(raw))return [];
+  const running=bg&&Array.isArray(bg.running)?bg.running:[];
+  const freshProcess=x=>running.some(p=>p&&p.task===x.id&&p.role===(x.agent==='Claude Code'?'Claude':x.agent)&&Number.isFinite(p.at)&&now/1000-p.at>=-2&&now/1000-p.at<=9);
+  let rows=raw.filter(x=>x&&tone[x.state]&&typeof x.label==='string').map(r=>{const x={...r,project:taskProject(r.project)};
+    if(x.state!=='working')return {...x};
+    const age=now-Date.parse(x.updated);
+    // A real task record remains pending; an old heartbeat does not prove execution or completion.
+    if(freshProcess(x)||(Number.isFinite(age)&&age>=-2000&&age<=180000))return {...x};
+    return {...x,state:'waiting',detail:'Last recorded Working; no current execution confirmation. '+String(x.detail||x.label)};
+  });
+  for(const [vault,v] of Object.entries(handoffs||{})){
+    for(const q of (v&&Array.isArray(v.active)?v.active:[])){const r=Array.isArray(q)?[String(q[0]).replace(/\s*\([^)]*\)$/,''),...q.slice(1)]:q;   // "Claude (message box)" is Claude
+      if(!Array.isArray(r)||r.length<3||!['Annex','Claude','Claude Code','Codex','Duet','Dots','Foreman'].includes(r[0]))continue;
+      const key=String(r[1]||'').trim();if(!key)continue;
+      if(rows.some(x=>x.agent===r[0]&&!['done','live'].includes(x.state)&&(String(x.detail||'').toLowerCase().includes(key.toLowerCase())||(['working','checking'].includes(x.state)&&x.label.trim().toLowerCase()===key.toLowerCase())))||(/voice wake-word/i.test(key)&&rows.some(x=>x.id==='voice')))continue;
+      const title=key.split(/\s+/).slice(0,3).join(' ').slice(0,27);
+      // Claims reserve scope. Without a verified process, reservation is Waiting, never Working.
+      rows.push({id:'claim-'+vault+'-'+r[0]+'-'+key,label:title||'Reserved scope',agent:r[0],project:projectByVault(vault),state:'waiting',progress:null,detail:r[0]+' reserved scope in '+vault+'; actual execution unconfirmed: '+key,updated:r[2]});
+    }
+  }
+  for(const item of (Array.isArray(graphTasks)?graphTasks:[])){
+    if(!item||!item.agent||!String(item.id||'').startsWith('live-session-')||rows.some(x=>x.agent===item.agent&&x.state==='working'))continue;
+    const age=now-Date.parse(item.updated);
+    if(Number.isFinite(age)&&age>=-2000&&age<60000)rows.push({...item,project:taskProject(item.project),state:'recent',progress:null,detail:'Recent receipt, not an active task. '+String(item.detail||item.label)});
+  }
+  return rows.sort((a,b)=>(ranks[a.state]-ranks[b.state])||String(b.updated).localeCompare(String(a.updated)));
+}
+function taskHistoryOnly(state){return state==='deferred'||state==='cancelled';}
+function taskStateLabel(state){return state==='ready'?'unpublished':state==='deferred'?'waiting':state==='cancelled'?'cancelled':state;}
+function taskOpacity(x,expanded,now){const final=x.state==='done'||x.state==='live',age=(now-Date.parse(x.updated))/1000;
+  if(taskHistoryOnly(x.state))return expanded?1:0;
+  return x.state==='recent'?Math.max(0,Math.min(1,(60-age)/20)):!final||expanded?1:!Number.isFinite(age)?0:Math.max(0,Math.min(1,(60-age)/45));
+}
+function draw(){const raw=(window.ANNEX_TASK_BOARD||{}).tasks;if(!Array.isArray(raw)){list.textContent='No task record';return;}
+let rows=taskPresentation(raw,window.HANDOFF,window.ANNEX_GRAPH_TASKS,window.LIVE&&window.LIVE.background,Date.now());const open=rows.filter(x=>['working','ready','checking','waiting','queued','blocked'].includes(x.state)).length;rows=rows.map(x=>({...x,opacity:taskOpacity(x,expanded,Date.now())})).filter(x=>x.opacity>0);if(window.FOREMAN_VISUAL_CAPTURE)window.FOREMAN_VISUAL_CAPTURE(list,rows,expanded,window.LIVE&&window.LIVE.foremanVisuals);const sig=JSON.stringify(rows.map(x=>({...x,opacity:Math.round(x.opacity*100)/100})));if(sig===last){layout();return;}last=sig;count.textContent=open+' open';const scroll=list.scrollTop, existing=new Map(Array.from(list.children).map(r=>[r.dataset.id,r]));const wanted=new Set(rows.map(x=>x.id));for(const [id,row] of existing)if(!wanted.has(id)){row.remove();existing.delete(id);}let pos=0;for(const x of rows){let row=existing.get(x.id);if(!row){row=document.createElement('div');row.className='tpRow';row.dataset.id=x.id;const a=document.createElement('div');a.className='tpText';const identity=document.createElement('span');identity.className='tpIdentity';const icon=document.createElement('span');icon.className='tpProject';const l=document.createElement('span');l.className='tpLabel';identity.append(icon,l);const st=document.createElement('span');st.className='tpState';const track=document.createElement('div');track.className='tpTrack';const fill=document.createElement('i');fill.className='tpFill';track.append(fill);a.append(identity,st);row.append(a,track);}row.style.opacity=String(x.opacity);row.dataset.state=x.state;row.style.setProperty('--tone',agents[x.agent]||tone[x.state]);row.dataset.agent=x.agent||'';row.title=x.agent==='Dots'?'Codex \u2014 '+String(x.detail||x.label):String(x.agent||'Annex')+' · '+String(x.detail||x.label);const meaning=taskMeaning(x.state);if(x.project)row.title+=' · '+taskProjectName(x.project);if(meaning)row.title+=' · '+meaning;taskIcon(row.querySelector('.tpProject'),x.project);row.querySelector('.tpLabel').textContent=x.label;row.querySelector('.tpState').textContent=taskStateLabel(x.state);const fill=row.querySelector('.tpFill'),n=x.progress,known=typeof n==='number'&&Number.isFinite(n);if(taskHistoryOnly(x.state)){fill.classList.remove('unknown');fill.style.width='0%';}else if(x.state==='ready'){fill.classList.remove('unknown');fill.style.width='100%';}else if(known){fill.classList.remove('unknown');fill.style.width=Math.max(0,Math.min(x.state==='live'||x.state==='done'?100:99,n))+'%';}else if(x.state==='working'){fill.style.removeProperty('width');if(!fill.classList.contains('unknown')){let seed=0;for(const c of x.id)seed=(seed*31+c.charCodeAt(0))>>>0;fill.style.animationDelay=-(seed%2300)/1000+'s';fill.classList.add('unknown');}}else{fill.classList.remove('unknown');fill.style.width=x.state==='checking'?'18%':x.state==='recent'?'10%':x.state==='blocked'?'8%':'0%';}if(list.children[pos]!==row){const anim=fill.getAnimations()[0],at=anim?anim.currentTime:null;list.insertBefore(row,list.children[pos]||null);if(at!==null){const next=fill.getAnimations()[0];if(next)next.currentTime=at;}}pos++;}list.scrollTop=scroll;layout();}function pull(){const s=document.createElement('script');s.src='task-status-data.js?t='+Date.now();s.onload=()=>{s.remove();draw()};s.onerror=()=>{s.remove();draw()};document.head.append(s);}p.addEventListener('mousedown',e=>e.stopPropagation());p.addEventListener('wheel',e=>e.stopPropagation());pull();setInterval(pull,2500);setInterval(draw,1000);})();
+</script>
+<script src="reload-control.js"></script>
 </body>
 </html>

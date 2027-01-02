@@ -52,6 +52,10 @@ In Lively's settings, under Wallpaper → Input, allow the wallpaper to receive 
 
 Run `setup.ps1` again later to update the files. Your notes and your `settings.json` are kept.
 
+## Foreman (optional)
+
+Foreman is a small helper that answers in a box beside its icon. It runs on a local model (Qwen2.5-Coder 7B with llama.cpp; the paths are at the top of `wallpaper/foreman_chat.py`). Without the model it stays quiet and the rest works as before. Its ideas, task effects and microphone need companion scripts that are not part of this repo.
+
 ## The app
 
 `app/` is a small Windows program that does all of this by itself: it shows the page behind your desktop icons (no Lively needed), runs the scripts in place of the scheduled task, and has an icon by the clock and a window with the settings. It needs nothing that an up-to-date Windows 10 or 11 does not already have. Most people take the [download](#download). To build it yourself you need the [.NET SDK](https://dotnet.microsoft.com/download):

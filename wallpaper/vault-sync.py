@@ -42,6 +42,13 @@ def log(*a):
 
 
 def run(*a, ok=True, raw=False, timeout=180):
+    # Winget's GitHub CLI lives outside PATH on this PC. Use only its verified installed path.
+    if a and a[0] == 'gh' and not shutil.which('gh'):
+        gh = os.path.join(os.environ['LOCALAPPDATA'], 'Microsoft', 'WinGet', 'Packages', 'GitHub.cli_Microsoft.Winget.Source_8wekyb3d8bbwe', 'bin', 'gh.exe')
+        if os.path.isfile(gh): a = (gh,) + a[1:]
+    if a and a[0] == 'git' and not shutil.which('git'):
+        git = os.path.join(os.environ.get('ProgramFiles', r'C:\Program Files'), 'Git', 'cmd', 'git.exe')
+        if os.path.isfile(git): a = (git,) + a[1:]
     env = dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never')
     r = subprocess.run(a, cwd=REPO if os.path.isdir(REPO) else BASE, capture_output=True, env=env, timeout=timeout, creationflags=0x08000000)
     if ok and r.returncode: raise RuntimeError(' '.join(a[:4]) + ': ' + r.stderr.decode('utf-8', 'replace')[-300:])
@@ -70,7 +77,7 @@ def vaults():
 
 class Sync:
     def __init__(s, cfg):
-        s.cfg = cfg; s.seen = {}; s.told = set(); s.private = 0
+        s.cfg = cfg; s.seen = {}; s.told = set(); s.private = 0; s.rang = 0; s.ringer = None
         try:
             with open(STATE, encoding='utf-8') as f: s.state = json.load(f)
         except (OSError, ValueError): s.state = {}
@@ -188,29 +195,43 @@ class Sync:
         return True
 
     def show(s, a, b, names):
-        """Lights for the wallpaper: notes changed online, and new lines of the activity log."""
-        who = s.cfg.get('assistant', 'online'); now = time.time(); ev = {}
+        """Route explicit activity by namespace; keep legacy note edits on the configured default."""
+        default = s.cfg.get('assistant', 'online'); now = time.time(); ev = {}
+        allowed = {default, 'annex', 'duet'}
         for c in git('log', '--no-merges', '--reverse', '--format=%H %ct %ae', a + '..' + b).splitlines():
             h, at, mail = (c.split(' ', 2) + [''])[:3]
             if mail == ME or now - int(at) > FRESH: continue
             it = paths('diff-tree', '--no-commit-id', '-r', '--root', '--no-renames', '--name-status', '-z', h)
-            for k, p in zip(it[::2], it[1::2]):
-                if p.endswith('.md') and p.split('/')[0] in names and k != 'D' and not s.left_out(p) and os.path.basename(p).lower() not in KEEP: ev[p] = 'write'
-                if re.match(r'activity/[a-z]+/[\d-]+\.log$', p) and k != 'D':
-                    for l in git('show', '--format=', '--unified=0', h, '--', p).splitlines():
-                        m = LINE.match(l[1:]) if l.startswith('+') and not l.startswith('+++') else None
-                        if m and m[2].split('/')[0] in names and len(m[2]) < 300: ev.setdefault(m[2], m[1])
-                        m = DOING.match(l[1:]) if l.startswith('+') else None
-                        if m: ev[''.join(x for x in m[1] if x.isprintable()).strip()] = 'doing'
+            changes = list(zip(it[::2], it[1::2]))
+            namespaces = {m[1] for k, p in changes if k != 'D' and (m := re.fullmatch(r'activity/([a-z]+)\/(\d{4}-\d\d-\d\d)\.log', p)) and m[1] in allowed}
+            author = next(iter(namespaces)) if len(namespaces) == 1 else default
+            for k, p in changes:
+                if p.endswith('.md') and p.split('/')[0] in names and k != 'D' and not s.left_out(p) and os.path.basename(p).lower() not in KEEP:
+                    ev[(author, p)] = 'write'
+                lm = re.fullmatch(r'activity/([a-z]+)\/(\d{4}-\d\d-\d\d)\.log', p)
+                if not lm or lm[1] not in allowed or k == 'D': continue
+                who = lm[1]
+                for l in git('show', '--format=', '--unified=0', h, '--', p).splitlines():
+                    if not l.startswith('+') or l.startswith('+++'): continue
+                    m = LINE.match(l[1:])
+                    if m and m[2].split('/')[0] in names and len(m[2]) < 300 and not s.left_out(m[2]):
+                        ev.setdefault((who, m[2]), m[1])
+                    m = DOING.match(l[1:])
+                    if m: ev[(who, ''.join(x for x in m[1] if x.isprintable()).strip())] = 'doing'
         if not ev: return
         old = [e for e in s.state.get('events', []) if now - e['t'] < 1800]; n = s.state.get('n', 0)
-        for i, (p, k) in enumerate(ev.items()):
-            n += 1; old.append({'i': n, 't': int(now), 'k': k, 'v': '' if k == 'doing' else p.split('/')[0], 'n': p if k == 'doing' else os.path.basename(p)[:-3]})
-        s.state.update(events=old[-60:], n=n); s.save()
+        for (who, p), k in ev.items():
+            n += 1; old.append({'i': n, 't': int(now), 'who': who, 'k': k, 'v': '' if k == 'doing' else p.split('/')[0], 'n': p if k == 'doing' else p.rsplit('/', 1)[-1][:-3]})
+        by = {}
+        for e in old: by.setdefault(e.get('who', default), []).append(e)
+        s.state.update(events=sorted([e for group in by.values() for e in group[-60:]], key=lambda e: e['i']), n=n); s.save()
 
     def save(s):
+        default = s.cfg.get('assistant', 'online'); groups = {default: [], 'annex': []}
+        for e in s.state.get('events', []):
+            groups.setdefault(e.get('who', default), []).append(e)
         write(STATE, json.dumps(s.state).encode())
-        write(OUT, ('window.ASSISTANT_ACTIVITY = ' + json.dumps({s.cfg.get('assistant', 'online'): s.state.get('events', [])}).replace('<', '\\u003c') + ';').encode())
+        write(OUT, ('window.ASSISTANT_ACTIVITY = ' + json.dumps(groups).replace('<', '\\u003c') + ';').encode())
 
     def setup(s):
         os.makedirs(BASE, exist_ok=True); s.check_private()
@@ -224,10 +245,19 @@ class Sync:
         if run('git', 'push', '-q', 'origin', 'HEAD:main', ok=False, timeout=600)[0]: return False
         return True
 
+    def bell(s):
+        """doorbell.py tells the assistant at once that a message came ("bell" in vault-sync.json). Looked after every minute:
+        it exits at once if it runs already, so one that ended alone is back within a minute."""
+        f = os.path.join(HERE, 'doorbell.py')
+        if not s.cfg.get('bell') or time.time() - s.rang < 60 or not os.path.exists(f): return
+        s.rang = time.time()
+        if s.ringer is None or s.ringer.poll() is not None: s.ringer = subprocess.Popen([sys.executable, f], cwd=BASE, close_fds=True, creationflags=0x08000000 | 0x00000200, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
     def loop(s):
         sent = 0; wait = ASK; due = False
         while not os.path.exists(OFF):
             try:
+                s.bell()
                 head = git('ls-remote', 'origin', 'refs/heads/main').split()[0]
                 news = head != git('rev-parse', 'origin/main').strip()
                 if news: git('fetch', '-q', 'origin', 'main')
@@ -246,9 +276,6 @@ if __name__ == '__main__':
     os.makedirs(BASE, exist_ok=True); lock = open(os.path.join(BASE, 'lock'), 'a')
     try: msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
     except OSError: sys.exit()
-    # doorbell.py tells the assistant at once that a message came ("bell" in vault-sync.json); it exits if it runs already
-    bell = os.path.join(HERE, 'doorbell.py')
-    if os.path.exists(bell): subprocess.Popen([sys.executable, bell], cwd=BASE, close_fds=True, creationflags=0x08000000 | 0x00000200, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     with open(CFG, encoding='utf-8-sig') as f: S = Sync(json.load(f))
     try: S.setup(); S.loop()
     except Exception as e: log('stopped:', type(e).__name__, e); time.sleep(20)

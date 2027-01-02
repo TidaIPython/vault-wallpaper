@@ -19,6 +19,16 @@ $projects = Join-Path $env:USERPROFILE '.claude\projects'
 $codexDir = Join-Path $env:USERPROFILE '.codex\sessions'      # the documented place; nothing else is searched
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $epoch = [datetime]'1970-01-01'
+# Keep a path's original first-observed creation timestamp through atomic file replacements and watcher restarts.
+$birthStore = Join-Path $env:LOCALAPPDATA 'VaultWallpaper\note-births.json'
+$noteBirths = @{}; $birthDirty = $false
+if (-not $OutPath -and (Test-Path -LiteralPath $birthStore)) { try { $prior = Get-Content -LiteralPath $birthStore -Raw | ConvertFrom-Json; foreach ($pr in $prior.PSObject.Properties) { $noteBirths[$pr.Name] = [int64]$pr.Value } } catch { } }
+function Get-NoteBirth($file) {
+    $key = $file.FullName.ToLowerInvariant()
+    if (-not $noteBirths.ContainsKey($key)) { $noteBirths[$key] = [int64]($file.CreationTimeUtc - $epoch).TotalSeconds; $script:birthDirty = $true }
+    return $noteBirths[$key]
+}
+
 
 # settings.json beside this script (optional). vaultName: the vault's name; projectWord: a word in the name of the
 # project's other folders (a clone of its code), whose chats then count as the vault's and show under that name;
@@ -496,6 +506,167 @@ function Read-New($s) {
     return $changed
 }
 
+# Foreman audit state is completed, never a working signal. Only the verified append receipt
+# produced after explicit owner-confirmed dispatch can create an outgoing animation.
+
+
+function Get-ExactReviewTask([string]$role,[string]$command,[string]$directory=(Join-Path $env:USERPROFILE 'Documents\Foreman')) {
+    $runners = switch -Exact ($role) {
+        'Claude' { @{ 'foreman_peer_claude.py'='foreman-claude-peer'; 'owner_foreman_review.py'='claude-foreman-wake' } }
+        'Codex' { @{ 'owner_github_design.py'='codex-github-feed' } }
+        default { @{} }
+    }
+    $command=$command.Replace('/','\')
+    foreach ($script in $runners.Keys) {
+        $exact=[regex]::Escape((Join-Path $directory $script))
+        # Match only the Python interpreter's first script argument, not an arbitrary string argument.
+        $pattern='(?i)^(?:"[^"]+"|\S+)\s+(?:(?:-B|-u|-I|-s|-S|-E)\s+)*(?:"'+$exact+'"|'+$exact+')(?:\s|$)'
+        if ($command -match $pattern) { return [string]$runners[$script] }
+    }
+    return ''
+}
+function Read-BackgroundPresence {
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $running = @()
+    try {
+        $parents = @{}
+        foreach ($p in (Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" -Property ProcessId,ParentProcessId,CommandLine)) { $parents[[int]$p.ProcessId] = $p }
+        foreach ($p in (Get-CimInstance Win32_Process -Filter "Name='claude.exe' OR Name='codex.exe'" -Property Name,ProcessId,ParentProcessId)) {
+            $role = if ($p.Name -eq 'claude.exe') { 'Claude' } else { 'Codex' }
+            $id = [int]$p.ParentProcessId; $task = ''
+            for ($i=0;$i -lt 4 -and $parents.ContainsKey($id);$i++) {
+                $par = $parents[$id]; $cmd = [string]$par.CommandLine
+                $exactReview=Get-ExactReviewTask $role $cmd; if($exactReview){$task=$exactReview;break}
+                if ($cmd -match '(?i)[\\/]Documents[\\/]Foreman[\\/]foreman_discussion_loop\.py(?:["'']|\s|$)') { $task = 'discussion-loop-' + $role.ToLowerInvariant(); break }
+                if ($role -eq 'Claude' -and $cmd -match '(?i)[\\/]Documents[\\/]Foreman[\\/]relay_f34_review\.py(?:["'']|\s|$)') { $task='relay-f34'; break }
+                if ($role -eq 'Claude' -and $cmd -match '(?i)[\\/]Documents[\\/]Foreman[\\/]foreman_review_runner\.py(?:["'']|\s|$)') {
+                    $review = Get-Content -LiteralPath (Join-Path $env:USERPROFILE 'Documents\Foreman\output\review-running.json') -Raw | ConvertFrom-Json
+                    if ($review.status -eq 'started_local_request' -and [string]$review.id -match '^[a-f0-9]{8,}$') { $task='claude-review-'+([string]$review.id).Substring(0,8) }; break
+                }
+                if ($role -eq 'Codex' -and $cmd -match '(?i)[\\/]Documents[\\/]Foreman[\\/]foreman_codex_runner\.py(?:["'']|\s|$)') {
+                    $board = Get-Content -LiteralPath (Join-Path $env:USERPROFILE 'Documents\Workspace\Task board.json') -Raw | ConvertFrom-Json
+                    $jobs = @($board.tasks | Where-Object { $_.agent -eq 'Codex' -and $_.state -eq 'working' -and [string]$_.id -match '^codex-[a-f0-9]{8}$' -and $now-[DateTimeOffset]::Parse([string]$_.updated).ToUnixTimeSeconds() -lt 180 })
+                    if ($jobs.Count -eq 1) { $task=[string]$jobs[0].id }; break
+                }
+                $id = [int]$par.ParentProcessId
+            }
+            if ($task) { $running += @{role=$role;task=$task;id=('pid-'+$p.ProcessId);at=$now} }
+        }
+    } catch { }
+    $events = @(); $authoritative = $false; $contributed = @{}
+    try {
+        $d = Join-Path $env:USERPROFILE 'Documents'
+        $eventFile = Join-Path $d 'Foreman\output\discussion-graph-events.json'
+        if (Test-Path -LiteralPath $eventFile) {
+            $raw = [System.IO.File]::ReadAllText($eventFile,[System.Text.Encoding]::UTF8) | ConvertFrom-Json
+            $authoritative = $true
+            $lines = Get-Content -LiteralPath (Join-Path $d 'Conversation\Handoff\Messages.md') -Encoding UTF8 -Tail 120
+            foreach ($e in @($raw.events | Select-Object -Last 40)) {
+                if (@('Claude','Codex') -notcontains [string]$e.role -or @('read','contribution','handoff') -notcontains [string]$e.kind -or [string]$e.id -notmatch '^[a-zA-Z0-9_-]{8,64}$') { continue }
+                $t=[double]$e.t; if ($now-$t -lt -2 -or $now-$t -gt 20) { continue }
+                $note=[string]$e.note
+                $prefix='Conversation '+[char]0x25B8+' '
+                if ($note.StartsWith($prefix)) { $note=$note.Substring($prefix.Length) }
+                if ($note.StartsWith('Conversation/')) { $note=$note.Substring(14) }
+                if (@('Messages','Research ideas') -notcontains $note) { continue }
+                $peer=''
+                if ($e.kind -eq 'handoff' -or $e.kind -eq 'contribution') {
+                    if ([string]$e.contribution_key -notmatch '^[a-f0-9]{20,32}$') { continue }
+                    $author=[string]$e.role
+                    if ($e.kind -eq 'handoff') { if (@('Claude','Codex') -notcontains [string]$e.peer -or $e.peer -eq $e.role) { continue }; $peer=[string]$e.peer; $author=$peer }
+                    $key=[regex]::Escape([string]$e.contribution_key);$role=[regex]::Escape($author)
+                    if (-not ($lines | Where-Object { $_ -match ('^- .+ Foreman to All: Verified '+$role+' discussion contribution .*\[discussion:'+$key+'\]\s*$') })) { continue }
+                    if ($e.kind -eq 'contribution') { $contributed[[string]$e.contribution_key]=1 }
+                }
+                $events += @{role=[string]$e.role;id=[string]$e.id;kind=[string]$e.kind;t=$t;note=$note;peer=$peer}
+            }
+        }
+    } catch { }
+    try {
+        $d = Join-Path $env:USERPROFILE 'Documents'
+        $st = Get-Content -LiteralPath (Join-Path $d 'Foreman\output\discussion-loop-state.json') -Raw | ConvertFrom-Json
+        $lines = Get-Content -LiteralPath (Join-Path $d 'Conversation\Handoff\Messages.md') -Tail 120
+        foreach ($e in @($st.history | Select-Object -Last 12)) {
+            if (@('Claude','Codex') -notcontains [string]$e.role -or [string]$e.key -notmatch '^[a-f0-9]{20,32}$') { continue }
+            $t = [DateTimeOffset]::Parse([string]$e.at).ToUnixTimeSeconds()
+            if ($now-$t -lt -2 -or $now-$t -gt 20) { continue }
+            if ($e.contribution -eq $true) {
+                if ($contributed.ContainsKey([string]$e.key)) { continue }
+                $key = [regex]::Escape([string]$e.key); $role = [regex]::Escape([string]$e.role)
+                if (-not ($lines | Where-Object { $_ -match ('^- .+ Foreman to All: Verified '+$role+' discussion contribution .*\[discussion:'+$key+'\]\s*$') })) { continue }
+                $kind = 'contribution'
+            } elseif ($e.contribution -eq $false -and -not $authoritative) { $kind='read' } else { continue }
+            $events += @{role=[string]$e.role;id=('discussion-'+[string]$e.key);kind=$kind;t=$t;note='Messages'}
+        }
+    } catch { }
+    return @{running=@($running);discussionEvents=@($events);authoritative=$authoritative}
+}
+$backgroundPresence = @{running=@();discussionEvents=@()}
+function Read-ForemanVisuals {
+    $dir=Join-Path $env:USERPROFILE 'Documents\Foreman\output'; $now=[DateTimeOffset]::UtcNow
+    $out=@{prompt=$null; transfers=@(); tasks=@()}; if($script:foremanVisualCache -and $script:foremanVisualCacheAt -gt $now.AddSeconds(-3)){return $script:foremanVisualCache}
+    function SafeFeed([string]$name) {
+        try { $f=Get-Item -LiteralPath (Join-Path $dir $name) -ErrorAction Stop; if($f.Length -gt 128KB -or ($f.Attributes -band [IO.FileAttributes]::ReparsePoint)){return $null}; $j=[IO.File]::ReadAllText($f.FullName)|ConvertFrom-Json; if($j.version -eq 1){return $j} } catch {}
+    }
+    function Fresh($t,[int]$seconds) { try{$a=[DateTimeOffset]$t; return ($a -le $now.AddSeconds(2) -and $a -ge $now.AddSeconds(-$seconds))}catch{return $false} }
+    function VerifiedNote($vaultName,$rel,$hash) {
+        if([string]$rel -notmatch '^[^\\/:]+(?:/[^\\/:]+)*\.md$' -or $rel -match '(^|/)\.\.?(/|$)' -or $hash -notmatch '^[a-fA-F0-9]{64}$'){return $null}
+        $v=$script:vaults|Where-Object {$_.name -ceq $vaultName}|Select-Object -First 1; if(!$v){return $null}
+        try {$p=Join-Path $v.root ($rel.Replace('/','\')); $f=Get-Item -LiteralPath $p -ErrorAction Stop; if($f.Length -gt 1MB -or ($f.Attributes -band [IO.FileAttributes]::ReparsePoint)){return $null}; if((Get-FileHash -Algorithm SHA256 -LiteralPath $f.FullName).Hash -ine $hash){return $null}; $id=Get-NoteId $f.FullName; if(!$id){return $null}; return @{vault=[string]$vaultName;id=[string]$id;note=[string]$rel}}catch{return $null}
+    }
+    $p=SafeFeed 'owner-prompts.json'; if($p -and $p.integration -ceq 'verified_ui_ready' -and (Fresh $p.generated_at 180) -and $p.active -and (Fresh $p.active.emitted_at 120)) { $a=$p.active; try{if([DateTimeOffset]$a.expires_at -gt $now -and [string]$a.content_hash -match '^[a-fA-F0-9]{64}$' -and ([string]$a.text).Length -le 500){$out.prompt=@{id=[string]$a.id;text=[string]$a.text;expires=([DateTimeOffset]$a.expires_at).ToString("o");kind=[string]$a.kind}}}catch{} }
+    $a=SafeFeed 'audit-transfer-events.json'; foreach($e in @($a.events)){if($e.kind -cne 'verified_audit_note' -or $e.author -cne 'Foreman' -or $e.destination_vault -cne 'Foreman' -or $e.event_id -notmatch '^[a-fA-F0-9]{32}$' -or !(Fresh $e.at 60)){continue}; $s=VerifiedNote $e.source_vault $e.source_note $e.source_sha256; $d=VerifiedNote $e.destination_vault $e.destination_note $e.note_sha256; if($s -and $d){$out.transfers+=@{id=[string]$e.event_id;at=([DateTimeOffset]$e.at).ToString("o");source=$s;destination=$d}}}
+    $b=SafeFeed 'task-interaction-events.json'; try{$ledger=[IO.File]::ReadAllText((Join-Path $env:USERPROFILE 'Documents\Workspace\Task board.json'))|ConvertFrom-Json}catch{$ledger=$null}; foreach($e in @($b.events)){if($e.actor -cne 'Foreman' -or $e.author -cne 'Foreman' -or $e.event_id -notmatch '^[a-fA-F0-9]{32}$' -or $e.proof_sha256 -notmatch '^[a-fA-F0-9]{64}$' -or !(Fresh $e.at 120) -or $e.kind -notin @('task_check','task_history','task_cancelled')){continue}; $r=@($ledger.tasks|Where-Object {$_.id -ceq $e.task_id}); if($r.Count -ne 1 -or [string]$r[0].updated -cne [string]$e.ledger_updated){continue}; $expected=if($e.kind -eq 'task_check'){$e.observed_state}else{$e.to_state}; if($r[0].state -cne $expected){continue}; if($e.kind -eq 'task_history' -and $expected -notin @('done','live','deferred')){continue}; if($e.kind -eq 'task_cancelled' -and $expected -ne 'cancelled'){continue}; $out.tasks+=@{id=[string]$e.event_id;at=([DateTimeOffset]$e.at).ToString("o");kind=[string]$e.kind;task=[string]$e.task_id;state=[string]$expected}}
+     $script:foremanVisualCache=$out; $script:foremanVisualCacheAt=$now; return $out
+}
+
+function Read-ForemanState([string]$path = (Join-Path $env:USERPROFILE 'Documents\Foreman\output\audit.json')) {
+    $state = @{ mode = 'unknown'; dispatch = 'disabled'; lastAudit = 0; dispatchEvents = @() }
+    $now = [DateTimeOffset]::UtcNow
+    try {
+        $f = Get-Item -LiteralPath $path -ErrorAction Stop
+        if ($f.Length -le 1MB -and -not ($f.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            $report = [IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json
+            if ($report.mode -eq 'read_only' -and $report.dispatch -eq 'disabled') {
+                $at = [DateTimeOffset]$report.generated
+                if ($at.Year -ge 2020 -and $at -le $now.AddSeconds(2)) { $state.mode = 'read_only'; $state.lastAudit = $at.ToUnixTimeSeconds()
+                    $visits = @(); $known = @($vaults | ForEach-Object { $_.name })
+                    $allowed = @('Active work','Messages','Lock register','Task list','Current State','Backlog','Work board','Waiting on the owner','Project routing')
+                    foreach ($v in @($report.inspection_files)) { if ($known -contains $v.vault -and $allowed -contains $v.note) { $visits += @{vault = [string]$v.vault; note = [string]$v.note} } }
+                    if (!$visits.Count) { foreach ($v in $report.vaults.PSObject.Properties) { if ($known -contains $v.Name) { $visits += @{vault = $v.Name; note = 'Active work'}; if ($v.Value.handoff_readable -eq $true) { $visits += @{vault = $v.Name; note = 'Messages'} } } } }
+                    if ($visits.Count -gt 0) { $state.inspection = @{at = $state.lastAudit; files = @($visits)} } }
+            }
+        }
+    } catch { }
+    try {
+        $receiptFile = Join-Path (Split-Path -Parent $path) 'dispatch.json'
+        $f = Get-Item -LiteralPath $receiptFile -ErrorAction Stop
+        if ($f.Length -gt 16KB -or $f.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $state }
+        $receipt = [IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json
+        if ($receipt.status -cne 'verified_append' -or [string]$receipt.proposal_id -notmatch '^[a-fA-F0-9]{32}$' -or
+             [string]$receipt.message_sha256 -notmatch '^[a-fA-F0-9]{64}$' -or [string]::IsNullOrWhiteSpace([string]$receipt.vault) -or
+             ([string]$receipt.vault).Length -gt 128) { return $state }
+        $target = switch -Regex ([string]$receipt.target) {
+            '^(Claude|Claude Code)$' { 'claude'; break }
+            '^Codex$' { 'codex'; break }
+            '^Duet$' { 'duet'; break }
+            '^Annex$' { 'annex'; break }
+            default { '' }
+        }
+        if (-not $target) { return $state }
+        $rawAt = $receipt.verified_at
+        if ($rawAt -is [string] -and $rawAt -notmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$') { return $state }
+        if ($rawAt -isnot [string] -and $rawAt -isnot [DateTime] -and $rawAt -isnot [DateTimeOffset]) { return $state }
+        $at = [DateTimeOffset]$rawAt
+        if ($at -gt $now.AddSeconds(2) -or ($now - $at).TotalSeconds -ge 20) { return $state }
+        # This enables only visualization of the confirmed append. It does not change Foreman's capabilities,
+        # imply a read receipt, or set the recipient working. No message text/hash/vault is exposed to the page.
+        $state.dispatch = 'enabled'
+        $state.dispatchEvents = @(@{ source = 'foreman'; kind = 'dispatch'; status = 'sent'; confirmed = $true; id = ([string]$receipt.proposal_id).ToLowerInvariant(); target = $target; t = $at.ToUnixTimeSeconds() })
+    } catch { }
+    return $state
+}
+
 # ---- token totals: added up from the usage figures on assistant lines, with no AI calls ----
 $usageFiles = @{}                    # path -> how far it has been read
 $usageIds = @{}                      # message id -> its counted figures (a message can appear on several lines)
@@ -504,6 +675,7 @@ $fileDay = @{}                       # path -> today's figures of that session: 
 $day = (Get-Date).Date
 $tok = @{ 'in' = [int64]0; 'out' = [int64]0; 'cw' = [int64]0; 'cr' = [int64]0 }
 $toolTok = @{ claude = [int64[]]@(0, 0, 0, 0); codex = [int64[]]@(0, 0, 0, 0) }     # today's input, output, cache writes and cache reads by tool
+$codexCw = @{ reported = [int64]0; missing = [int64]0 }    # unique Codex replies today with/without an explicit cache-write field
 $limits = @{ codex = $null; at = '' }     # how much of the Codex plan's 5-hour and weekly limits is used, as Codex last logged it
 $idRx = [regex]'"id":"(msg_[A-Za-z0-9_]+)"'
 $cxIdRx = [regex]'"response_id":"([^"]+)"'; $cxCw = [regex]'"cache_write_input_tokens":(\d+)'; $cxCr = [regex]'"cached_input_tokens":(\d+)'
@@ -512,7 +684,7 @@ $kIn = [regex]'"input_tokens":(\d+)'; $kOut = [regex]'"output_tokens":(\d+)'
 $kCw = [regex]'"cache_creation_input_tokens":(\d+)'; $kCr = [regex]'"cache_read_input_tokens":(\d+)'
 
 function Add-Usage([string]$path, [string]$line) {
-    $v = @(0, 0, 0, 0); $i = 0; $tool = 'claude'
+    $v = @(0, 0, 0, 0); $i = 0; $tool = 'claude'; $cwReported = $false
     if ($line.StartsWith('{"parentUuid"')) {
         $u = $line.IndexOf('"usage":{')
         if ($u -lt 0 -or $line.IndexOf('"type":"assistant"') -lt 0) { return }
@@ -530,6 +702,7 @@ function Add-Usage([string]$path, [string]$line) {
         $idm = $cxIdRx.Match($line); if (-not $idm.Success) { return }
         $seg = $line.Substring($u, [Math]::Min(300, $line.Length - $u))
         foreach ($rx in @($kIn, $kOut, $cxCw, $cxCr)) { $x = $rx.Match($seg); if ($x.Success) { $v[$i] = [int64]$x.Groups[1].Value }; $i++ }
+        $cwReported = $cxCw.IsMatch($seg)    # explicit 0 is a real reported value; missing is not zero
         $v[0] = [Math]::Max(0, $v[0] - $v[3])
     }
     elseif ($line.IndexOf('"rate_limits":{"limit_id":"codex"') -gt 0) {
@@ -550,11 +723,15 @@ function Add-Usage([string]$path, [string]$line) {
     if ($t.Success) { try { $isToday = ([datetime]$t.Groups[1].Value).ToLocalTime().Date -eq $script:day } catch { } }
     $sum = $v[0] + $v[1] + $v[2] + $v[3]
     if ($old) {
+        if ($old.today -and $old.tool -eq 'codex' -and $tool -eq 'codex' -and [bool]$old.cwReported -ne $cwReported) {
+            if ($old.cwReported) { $script:codexCw.reported--; $script:codexCw.missing++ } else { $script:codexCw.missing--; $script:codexCw.reported++ }
+        }
         $script:fileTotals[$path] += $sum - $old.sum
         if ($old.today) { $fd = $script:fileDay[$path]; if ($fd) { for ($q = 0; $q -lt 4; $q++) { $fd[$q] += $v[$q] - $old.v[$q] } }; $script:tok['in'] += $v[0] - $old.v[0]; $script:tok['out'] += $v[1] - $old.v[1]; $script:tok['cw'] += $v[2] - $old.v[2]; $script:tok['cr'] += $v[3] - $old.v[3]; for ($q = 0; $q -lt 4; $q++) { $script:toolTok[$old.tool][$q] += $v[$q] - $old.v[$q] } }
-        $old.v = $v; $old.sum = $sum
+        $old.v = $v; $old.sum = $sum; $old.cwReported = $cwReported
     } else {
-        $script:usageIds[$id] = @{ v = $v; sum = $sum; today = $isToday; tool = $tool }
+        $script:usageIds[$id] = @{ v = $v; sum = $sum; today = $isToday; tool = $tool; cwReported = $cwReported }
+        if ($isToday -and $tool -eq 'codex') { if ($cwReported) { $script:codexCw.reported++ } else { $script:codexCw.missing++ } }
         $script:fileTotals[$path] = [int64]$script:fileTotals[$path] + $sum
         if ($isToday) { if (-not $script:fileDay[$path]) { $script:fileDay[$path] = [int64[]]@(0, 0, 0, 0, 0) }; $fd = $script:fileDay[$path]; for ($q = 0; $q -lt 4; $q++) { $fd[$q] += $v[$q] }; $fd[4]++; $script:tok['in'] += $v[0]; $script:tok['out'] += $v[1]; $script:tok['cw'] += $v[2]; $script:tok['cr'] += $v[3]; for ($q = 0; $q -lt 4; $q++) { $script:toolTok[$tool][$q] += $v[$q] } }
     }
@@ -746,7 +923,7 @@ try {
                 }
             }
             # Token totals: every transcript touched today (subagents included) is read once in full, then only what is added.
-            if ((Get-Date).Date -ne $day) { $day = (Get-Date).Date; $usageFiles = @{}; $usageIds = @{}; $fileTotals = @{}; $fileDay = @{}; $tok = @{ 'in' = [int64]0; 'out' = [int64]0; 'cw' = [int64]0; 'cr' = [int64]0 }; $toolTok = @{ claude = [int64[]]@(0, 0, 0, 0); codex = [int64[]]@(0, 0, 0, 0) } }
+            if ((Get-Date).Date -ne $day) { $day = (Get-Date).Date; $usageFiles = @{}; $usageIds = @{}; $fileTotals = @{}; $fileDay = @{}; $tok = @{ 'in' = [int64]0; 'out' = [int64]0; 'cw' = [int64]0; 'cr' = [int64]0 }; $toolTok = @{ claude = [int64[]]@(0, 0, 0, 0); codex = [int64[]]@(0, 0, 0, 0) }; $codexCw = @{ reported = [int64]0; missing = [int64]0 } }
             if ($tick % 5 -eq 0) {
                 if (Test-Path -LiteralPath $projects) { foreach ($f in [System.IO.Directory]::GetFiles($projects, '*.jsonl', 'AllDirectories')) { if (-not $usageFiles.ContainsKey($f) -and [System.IO.File]::GetLastWriteTime($f) -ge $day) { $usageFiles[$f] = [int64]0 } } }
                 if (Test-Path -LiteralPath $codexDir) { foreach ($f in [System.IO.Directory]::GetFiles($codexDir, 'rollout-*.jsonl', 'AllDirectories')) { if (-not $usageFiles.ContainsKey($f) -and $cxTime[$f] -ge $day) { $usageFiles[$f] = [int64]0 } } }
@@ -784,14 +961,17 @@ try {
             $cxLim = $limits.codex; try { $t = [System.IO.File]::ReadAllText((Join-Path $here 'codex-limits-data.js')); $t = $t.Substring($t.IndexOf('{')).TrimEnd(';'); $cxAt = [regex]::Match($t, '"at":"([^"]+)"').Groups[1].Value
                 if ([string]::CompareOrdinal($cxAt, $limits.at) -gt 0) { $o = $t | ConvertFrom-Json; $cxLim = @{}; foreach ($k in 'h5', 'wk') { if ($o.$k) { $cxLim[$k] = $o.$k } } } } catch { }
             $byTool = @{}; foreach ($k in 'claude', 'codex') { $q = $toolTok[$k]; $byTool[$k] = @{ 'in' = $q[0]; out = $q[1]; cw = $q[2]; cr = $q[3] } }
+            $byTool.codex.cwReported = $codexCw.reported; $byTool.codex.cwMissing = $codexCw.missing
             $tokens = @{ day = $day.ToString('yyyy-MM-dd'); 'in' = $tok['in']; out = $tok['out']; cw = $tok['cw']; cr = $tok['cr']; session = $sesTok; byTool = $byTool; limits = @{ claude = $clLim; codex = $cxLim } }
             # Notes changed on disk in the last 10 minutes, whichever chat or program changed them.
             if ($tick % 2 -eq 0) {
                 $cutT = (Get-Date).AddMinutes(-10)
+                foreach ($v in $vaults) { if ($v.project) { foreach ($n in $v.notes) { [void](Get-NoteBirth $n.file) } } else { foreach ($n in $v.files) { [void](Get-NoteBirth $n) } } }
+                if ($birthDirty -and -not $OutPath) { try { [System.IO.Directory]::CreateDirectory((Split-Path -Parent $birthStore)) | Out-Null; [System.IO.File]::WriteAllText($birthStore + '.tmp', ($noteBirths | ConvertTo-Json -Compress), $utf8); Move-Item -LiteralPath ($birthStore + '.tmp') -Destination $birthStore -Force; $birthDirty = $false } catch { } }
                 $touched = @(foreach ($v in $vaults) { $pre = $v.pre
-                    if ($v.project) { $v.notes | Where-Object { $_.file.LastWriteTime -gt $cutT } | Sort-Object { $_.file.LastWriteTimeUtc } | ForEach-Object { @{ id = $_.id; t = [int64]($_.file.LastWriteTimeUtc - $epoch).TotalSeconds; size = [int]$_.file.Length } }; continue }
-                    $v.files | Where-Object { $_.LastWriteTime -gt $cutT } | Sort-Object LastWriteTimeUtc |
-                    ForEach-Object { @{ id = $pre + $_.BaseName; t = [int64]($_.LastWriteTimeUtc - $epoch).TotalSeconds; size = [int]$_.Length } } })
+                    if ($v.project) { $v.notes | Where-Object { $_.file.LastWriteTime -gt $cutT -or $_.file.CreationTime -gt $cutT } | Sort-Object { $_.file.LastWriteTimeUtc } | ForEach-Object { @{ id = $_.id; t = [int64]($_.file.LastWriteTimeUtc - $epoch).TotalSeconds; size = [int]$_.file.Length; created = (Get-NoteBirth $_.file) } }; continue }
+                    $v.files | Where-Object { $_.LastWriteTime -gt $cutT -or $_.CreationTime -gt $cutT } | Sort-Object LastWriteTimeUtc |
+                    ForEach-Object { @{ id = $pre + $_.BaseName; t = [int64]($_.LastWriteTimeUtc - $epoch).TotalSeconds; size = [int]$_.Length; created = (Get-NoteBirth $_) } } })
                 # A note made, renamed or deleted: draw the graph again now instead of at the next minute.
                 $sigN = (@($vaults | ForEach-Object { $_.notes | ForEach-Object { $_.full } }) -join '|').GetHashCode()
                 if ($null -eq $noteSig) { $noteSig = $sigN }
@@ -833,7 +1013,8 @@ try {
             }
             if ($tick % 5 -eq 2) { try { Update-Pc } catch { } }
             if ($tick % 5 -eq 4) { try { Update-Codex } catch { } }
-            $json = @{ sessions = $list; tokens = $tokens; touched = @($touched); outputs = @($outputs); outputCount = $outCount; tools = $toolsHave; vault = $vaultName } | ConvertTo-Json -Depth 6 -Compress
+            if ($tick % 2 -eq 0) { $backgroundPresence = Read-BackgroundPresence }
+            $json = @{ background=$backgroundPresence; sessions = $list; tokens = $tokens; touched = @($touched); outputs = @($outputs); outputCount = $outCount; tools = $toolsHave; vault = $vaultName; foreman = (Read-ForemanState); foremanVisuals = (Read-ForemanVisuals) } | ConvertTo-Json -Depth 6 -Compress
             if ($json -ne $lastJson) {
                 $lastJson = $json
                 $stamp = (Get-Date).ToUniversalTime().ToString('o')

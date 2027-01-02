@@ -1,4 +1,3 @@
-// ACTIVE | Claude
 /* Orbit: optional local dashboard; no credentials or remote requests in the page. */
 window.makeOrbit = function (api) {
   "use strict";
@@ -16,7 +15,8 @@ window.makeOrbit = function (api) {
   const nameAt=i=>api.list()[i]?.name;
   const groupOf=id=>id?.includes(sep)?id.split(sep)[0]:nameAt(0);
   const fullId=(i,id)=>i?nameAt(i)+sep+id:id;
-  const mapName=name=>/claude/i.test(name)?"Claude":/codex|chatgpt/i.test(name)?"Codex":name;
+  const mapName=name=>{const n=String(name||"").trim();return /^annex(?:$|\s|[·(])/i.test(n)?"Annex":/^duet(?:$|\s|[·(])/i.test(n)?"Duet":/^claude(?:$|\s|[·(])/i.test(n)?"Claude":/^(codex|chatgpt|dots)(?:$|\s|[·(])/i.test(n)?"Codex":/^foreman(?:$|\s|[·(])/i.test(n)?"Foreman":n};
+ const agentTone=name=>({Claude:"#b9a6f5",Codex:"#6fd3b0",Duet:"#ff4d4d",Annex:"#e7bd61",Foreman:"#53b9d1"}[mapName(name)]||"#b2b2b2");
   function get(k,fb){try{return JSON.parse(localStorage.getItem("orbit."+k))??fb}catch{return fb}}
   function set(k,v){try{localStorage.setItem("orbit."+k,JSON.stringify(v))}catch{}}
   function el(parent,tag,cls,text){
@@ -33,8 +33,10 @@ window.makeOrbit = function (api) {
     day:"M21 12a9 9 0 1 1-9-9M12 7v5l4 2M16 4h.1M20 8h.1",
     needs:"M18 9a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8ZM10 20a2.5 2.5 0 0 0 4 0",
     pc:"M2 12h5l3-8 4 16 3-8h5",
+    game:"M6 2 22 6 18 22 2 18ZM10.5 9.5 14.5 10.5 13.5 14.5 9.5 13.5Z",
     add:"M3 7V5h6l2 2h10v5M3 7v12h9M18 14v8M14 18h8",say:"M4 4h16v12H10l-5 4v-4H4Z",folder:"M3 5h6l2 2h10v12H3Z",
     telegram:"M21 4 3 11l6 2.5M21 4l-3.5 15L9 13.500M21 4 9 13.500V20l3.500-4",
+    suggestions:"M4 4h16v12H9l-5 5V4m4 6 3 3 5-5",
     fold:"m6 8 6 6 6-6",more:"m8 5 7 7-7 7",close:"M6 6l12 12M18 6 6 18",back:"M20 12H4m7 7-7-7 7-7"
   };
   function icon(p,k){
@@ -45,12 +47,15 @@ window.makeOrbit = function (api) {
   const root=el(document.body,"div","hud");root.id="orbit";
   const panel=el(root,"section");panel.id="orbitPanel";panel.hidden=true;
   const header=el(panel,"header"),scroll=el(panel,"div");scroll.id="orbitScroll";
+  // The place to type at the foot of the panel, right above the controls: an answer, a question to Foreman, a channel (sayWant)
+  const sayBox=el(panel,"div");sayBox.id="orbitSay";sayBox.hidden=true;
   const bar=el(root,"nav");bar.id="orbitBar";bar.setAttribute("aria-label","Live dashboard");
   const services={git:["GitHub",lilac],vault:["Vaults",sky],ai:["Assistants",mint],outputs:["Outputs",pink],
-    day:["Today",lilac],needs:["Needs you",amber],pc:["System",mint],add:["Add project",lilac],telegram:["Telegram",sky],fold:["Fold controls","#adb3bf"]};
+    day:["Today",lilac],suggestions:["Suggestions",lilac],needs:["Needs you",amber],pc:["System",mint],game:["Roblox",sky],add:["Add project",lilac],telegram:["Telegram",sky],fold:["Fold controls","#adb3bf"]};
   const btn={},badges={},tips={};
   const inApp=!!window.chrome?.webview; // the app lays Telegram over the page, so a browser has no such button
   let telegramOn=false;
+  let suggestionCatalog=null,suggestionLoaded=false,suggestionLast=0,suggestionNote="",suggestionPending=new Set(),suggestionSent=new Set();
   let path=[],lastAction=Date.now(),folded=false,screenKey="";
   const started=now();
   const seen=get("seen",{}),last={},active=new Map(),pinned=new Set(),folds=new Set();
@@ -61,7 +66,7 @@ window.makeOrbit = function (api) {
   }
   function toggleBar(v){
     folded=v;
-    for(const k in services)if(k!=="fold")btn[k].hidden=(v&&!btn[k].classList.contains("alert"))||(k==='git'&&!data().repos)||(k==="telegram"&&!inApp);
+    for(const k in services)if(k!=="fold")btn[k].hidden=(v&&!btn[k].classList.contains("alert"))||(k==="telegram"&&!inApp);
     btn.fold.querySelector("svg").style.transform=v?"rotate(180deg)":"";
     btn.fold.setAttribute("aria-label",tips.fold.textContent=v?"Show controls":"Fold controls");
   }
@@ -71,21 +76,18 @@ window.makeOrbit = function (api) {
       if(k==="telegram"){go();window.chrome.webview.postMessage("telegram");return}
       if(path[0]===k)return go();
       go(k);
-      // The bell goes straight to the chat that asks. With several asking, the list is there to choose from.
-      if(k==="needs"&&api.answer){
-        const who=[...new Set(tasks().filter(t=>t.type==="needs you").map(t=>t.by))];
-        if(who.length===1)api.answer(who[0]);
-      }
+      if(k==="suggestions")requestSuggestions(true);
+      if(k==="needs"&&sayTo)sayOpen(); // the bell opens with the field for the answer
     },label);
     b.style.setProperty("--tone",c);icon(b,k);
     badges[k]=el(b,"span","badge");badges[k].hidden=true;
     tips[k]=el(b,"span","tip",label);
   }
   btn.telegram.hidden=!inApp;
-  // The bubble above the middle of the bar (owner, 2027-01-01): a click opens a small bar to write to every assistant.
+  // The bubble above the middle of the bar: a click opens a small bar to write to Foreman, who passes it on.
   // The words are typed in the same field as the message box of the Handoff panel (owner-message.ps1, laid inside the bar).
-  const quick=action(el(root,"button"),()=>quickOpen(),"Message every AI");quick.id="quickSay";icon(quick,"say");
-  const quickBar=el(root,"div");quickBar.id="quickBar";quickBar.hidden=true;el(quickBar,"span","","Message everyone");
+  const quick=action(el(root,"button"),()=>quickOpen(),"Message Foreman");quick.id="quickSay";icon(quick,"say");
+  const quickBar=el(root,"div");quickBar.id="quickBar";quickBar.hidden=true;el(quickBar,"span","","Message Foreman");
   // Follow the projected AI as the graph moves. If it is off screen, show its name above the controls.
   function taskFlight(name){
     const color={Claude:"#b9a6f5",Codex:"#6fd39a",Dots:"#63bfe0",Duet:"#e57786",Annex:"#f2b955"}[name];
@@ -130,26 +132,36 @@ window.makeOrbit = function (api) {
     requestAnimationFrame(frame);
   }
   let quickTimer=0;
+  // null: the file could not be read just now. An old sign (SAYAT) is left from a field that was ended from outside.
   function quickFlag(fn){
     const s=document.createElement("script");s.src="message-data.js?t="+Date.now();
-    s.onload=()=>{s.remove();fn(window.SAYING||0)};s.onerror=()=>{s.remove();fn(null)};document.head.appendChild(s);
+    s.onload=()=>{s.remove();fn(window.SAYAT&&Date.now()/1000-window.SAYAT>15?0:window.SAYING||0)};s.onerror=()=>{s.remove();fn(null)};document.head.appendChild(s);
   }
-  function quickClose(){clearInterval(quickTimer);quickTimer=0;quickBar.hidden=true;quickBar.classList.remove("on");quickBar.style.height="";quick.hidden=false}
-  function quickOpen(){
-    if(quickTimer)return;go();
+  let openBar=null,wanted=0;
+  function quickClose(){
+    clearInterval(quickTimer);quickTimer=0;if(!openBar)return;
+    openBar.hidden=openBar!==sayBar&&openBar!==askBar;openBar.classList.remove("on");openBar.style.height="";openBar=null;quick.hidden=false;if(needHeld){needHeld=null;if(path[0]==="needs")render()} /* the list may have changed under the open field */
+  }
+  // Lays the typing field of owner-message.ps1 over one of the two small bars. tab: who it is for; about: what was clicked.
+  // One field at a time: another one that is open closes on this same click and keeps its words, and is waited for. The last click counts.
+  function fieldOpen(bar,tab,about,place,mine=++wanted,tries=0){
+    const again=()=>{if(tries<20)setTimeout(()=>{if(mine===wanted)fieldOpen(bar,tab,about,place,mine,tries+1)},120)};
+    if(quickTimer||openBar)return again();
     quickFlag(n=>{
-      if(n===null||n||quickTimer)return;
-      const previous=window.QUICK_SENT; // the field is open somewhere else already
-      quick.hidden=true;quickBar.hidden=false;
-      const r=quickBar.getBoundingClientRect(),part=(v,of)=>Math.max(0,Math.min(10000,Math.round(v/of*10000))),at=Date.now();let seen=false;
-      new Image().src="http://127.0.0.1:47613/say?x="+part(r.left+14,innerWidth)+"&y="+part(r.top+2,innerHeight)+"&w="+part(r.width-28,innerWidth)+"&h="+part(r.height-4,innerHeight)+"&l="+(document.body.classList.contains("light")?1:0)+"&to=quick&t="+at;
+      if(mine!==wanted)return;
+      if(n||quickTimer||openBar)return again(); // no file at all yet (a new install) is no field
+      if(place)place();
+      const previous=window.QUICK_SENT;
+      openBar=bar;bar.hidden=false;if(bar===quickBar)quick.hidden=true;
+      const r=bar.getBoundingClientRect(),part=(v,of)=>Math.max(0,Math.min(10000,Math.round(v/of*10000))),at=Date.now();let seen=false;
+      new Image().src="http://127.0.0.1:47613/say?x="+part(r.left+14,innerWidth)+"&y="+part(r.top+2,innerHeight)+"&w="+part(r.width-28,innerWidth)+"&h="+part(r.height-4,innerHeight)+"&l="+(document.body.classList.contains("light")?1:0)+(about?"&q="+about:"")+"&to="+tab+"&t="+at;
       const timer=quickTimer=setInterval(()=>quickFlag(n=>{
         if(quickTimer!==timer)return;lastAction=Date.now();
-        if(n){seen=true;quickBar.classList.add("on");quickBar.style.height=34+(Math.min(8,n)-1)*(window.SAYROW||18)+"px"}
+        if(n){seen=true;bar.classList.add("on");bar.style.height=34+(Math.min(8,n)-1)*(window.SAYROW||18)+"px"}
         else {
           const receipt=window.QUICK_SENT;
           const fresh=n===0 && receipt && receipt!==previous && /^[a-f0-9]{32}:[A-Za-z,]+$/.test(receipt);
-          if(fresh || (n===0 && seen) || (!seen && Date.now()-at>6000)){
+          if(fresh || (n===0 && seen) || (!seen && Date.now()-at>12000)){
             quickClose();
             if(fresh)receipt.split(":")[1].split(",").forEach(taskFlight);
           }
@@ -157,13 +169,137 @@ window.makeOrbit = function (api) {
       }),100);
     });
   }
+  function quickOpen(){go();fieldOpen(quickBar,"quick")}
+  const sayCap=el(sayBox,"b"),sayBar=action(el(sayBox,"button"),()=>sayOpen(),"Type here"),sayHint=el(sayBar,"span");
+  let sayWant=null,sayTo=null; // {tab, mark, cap, hint}: what a page wants typed
+  function sayFor(to){
+    sayTo=to;sayBox.hidden=!to;if(!to)return;
+    sayCap.textContent=to.cap;sayHint.textContent=to.hint;sayBar.setAttribute("aria-label",to.cap);
+  }
+  function sayOpen(){if(sayTo?.key){needPick=sayTo.key;needHeld=sayTo} /* a question that comes in later does not take its place */ if(sayTo)fieldOpen(sayBar,sayTo.tab,sayTo.mark)}
+  // Foreman's short answer. foreman_reply.py writes it; a click puts it away.
+  // It floats with Foreman's own icon in the graph, away from the bar, so that the next message can be typed meanwhile.
+  const reply=action(el(el(document.body,"div","hud"),"button"),()=>{reply.hidden=true},"Foreman's reply. Click to close");reply.id="foremanReply";reply.hidden=true;reply.parentNode.id="foremanBox";
+  const replyName=el(reply,"b","","Foreman"),replyText=el(reply,"span");let replySeen="",replyUntil=0,replyLast=0;
+  // Foreman alone: a click on its icon, or on "Ask Foreman" beside any other dot or in a note's window. Nothing typed here
+  // goes to another assistant or into a note.
+  const box=reply.parentNode,askBar=el(box,"div");askBar.id="foremanBar";askBar.hidden=true;
+  const askCap=el(askBar,"b"),askHint=el(askBar,"span","","Ask Foreman");
+  // Read-only opening of the existing private Foreman bubble. Voice is separate, deliberate and feature gated.
+  const askVoice=el(box,'div');askVoice.id='foremanVoice';askVoice.hidden=true;
+  const mic=action(el(askVoice,'button'),async()=>{if(!adapter||mic.disabled)return;sendNote='';await adapter.toggleMic();await voiceRefresh()},'Toggle Foreman microphone');mic.textContent='●';mic.setAttribute('aria-pressed','false');
+  const micState=el(askVoice,'span','','Muted'),micCancel=action(el(askVoice,'button'),async()=>{if(adapter){sendNote='';await adapter.cancel();await voiceRefresh()}},'Cancel Foreman voice');micCancel.textContent='Cancel';micCancel.hidden=true; const closeVoice=action(el(askVoice,'button'),()=>{if(openBar===askBar)return;askBar.hidden=true;voiceClose()},'Close private Foreman bubble');closeVoice.textContent='×';
+  const micSend=action(el(askVoice,'button'),async()=>{if(adapter&&reviewId){const result=await adapter.send(reviewId);sendNote=result?'Sent privately':'Not sent; review kept';await voiceRefresh()}},'Send reviewed voice privately');micSend.textContent='Send privately';micSend.hidden=true;
+  const micText=el(askVoice,'div');micText.className='foremanVoiceReview';micText.hidden=true;
+  let adapter=null,reviewId='',voicePoll=0,voicePending=false,voiceMark='',sendNote='';
+  async function voiceRefresh(){if(voicePending||askVoice.hidden)return;if(document.documentElement.classList.contains('gaming')){if(openBar!==askBar){askBar.hidden=true;await voiceClose()}return;}voicePending=true;try{const bridge=window.FOREMAN_VOICE_BRIDGE;if(!bridge||typeof makeForemanVoice!=='function'){mic.disabled=true;micState.textContent='Voice unavailable';return}if(!adapter){adapter=makeForemanVoice({readState:bridge.readState,control:bridge.control,sendForemanPrivate:bridge.sendForemanPrivate})}const s=await bridge.readState(),ok=!!s?.online&&typeof s.target==='string'&&typeof s.foremanCanSend==='boolean'&&s.foremanSendAvailable===true&&bridge.available===true,v=adapter.view(s);mic.disabled=!ok||!!s.busy||(s.mic&&!v.listening)||openBar===askBar;mic.style.opacity=String(v.brightness);mic.setAttribute('aria-pressed',String(v.listening));micState.textContent=!ok?'Voice unavailable':v.listening?'Listening':s.target==='Foreman'&&s.phase==='Review'?(sendNote||'Review voice'):openBar===askBar?'Finish typed draft':'Muted';reviewId=ok&&s.target==='Foreman'&&s.foremanCanSend?s.foremanReviewId:'';micSend.hidden=!reviewId;micSend.disabled=!!s.busy||openBar===askBar;closeVoice.disabled=openBar===askBar;micCancel.hidden=!(ok&&s.target==='Foreman'&&(s.mic||s.foremanReviewHeld));micText.hidden=!(ok&&s.target==='Foreman'&&s.foremanReviewHeld);micText.textContent=micText.hidden?'':String(s.transcript||'');}catch{mic.disabled=true;micState.textContent='Voice unavailable'}finally{voicePending=false}}
+  function voiceOpen(){askVoice.hidden=false;const r=askBar.getBoundingClientRect();askVoice.style.left=Math.max(8,Math.min(innerWidth-240,r.left))+'px';askVoice.style.top=(r.bottom+5)+'px';clearInterval(voicePoll);voicePoll=setInterval(voiceRefresh,350);voiceRefresh()}
+  async function voiceClose(){clearInterval(voicePoll);voicePoll=0;askVoice.hidden=true;if(adapter){try{const s=await window.FOREMAN_VOICE_BRIDGE.readState();if(s?.target==='Foreman'&&s.mic)await adapter.cancel()}catch{}}}
+  askBar.addEventListener('click',async e=>{e.stopPropagation();if(openBar)return;try{const v=await window.FOREMAN_VOICE_BRIDGE?.readState();if(v?.target==='Foreman'&&(v.mic||v.foremanReviewHeld)){micState.textContent='Finish voice review';return}}catch{}if(!openBar)fieldOpen(askBar,'foreman',voiceMark)});
+
+  const askChip=action(el(box,"button"),()=>{const a=askFor;chipHide();if(a)askForeman(a.spot,a.kind,a.name)},"Ask Foreman about this");askChip.id="foremanChip";askChip.textContent="Ask Foreman";askChip.hidden=true;
+  let askFor=null,chipTimer=0;
+  function chipHide(){clearTimeout(chipTimer);askChip.hidden=true;askFor=null}
+  // kind: 1 note, 2 assistant, 3 vault, 4 output, 5 idea (its version); the name goes as a number (mark in foreman_reply.py)
+  function askHash(s){let h=0;for(const ch of String(s).replace(/[^A-Za-z0-9]/g,""))h=(h*31+ch.charCodeAt(0))%1000000007;return "h"+h}
+  function askMark(kind,name){return "00000000000"+kind+askHash(name)}
+  function askForeman(spot,kind,name){
+    chipHide();
+    if(openBar)return;
+    const w=Math.min(380,innerWidth-32),low=root.getBoundingClientRect().top-64;
+    let y=spot.y+(spot.r||10)+34;if(y+34>low)y=spot.top!=null?low-34:spot.y-(spot.r||10)-50;
+    const about=kind?String(name).split(sep).pop():"";
+    voiceMark=kind?askMark(kind,name):""; askBar.hidden=false; {
+    askBar.style.width=w+"px";askBar.style.left=Math.max(12,Math.min(innerWidth-w-12,spot.x-w/2))+"px";
+    askBar.style.bottom=-Math.max(70,Math.min(low,y+34))+"px"; // its box has no height and lies at the top
+    askCap.textContent=about?"Only Foreman · about "+(about.length>34?about.slice(0,33)+"…":about):"Only Foreman";
+    } voiceOpen();
+  }
+  function askOffer(spot,kind,name){
+    chipHide();askFor={spot,kind,name};askChip.hidden=false;
+    askChip.style.left=Math.max(12,Math.min(innerWidth-askChip.offsetWidth-12,spot.x-askChip.offsetWidth/2))+"px";
+    askChip.style.top=Math.max(12,spot.y-(spot.r||10)-44)+"px";
+    chipTimer=setTimeout(chipHide,7000);
+  }
+  // It stays one second for every two words, at least three, longer while the mouse is on it, and fades.
+  const replyTime=text=>Math.max(3000,text.trim().split(/\s+/).length*500);
+  function replyShow(r){
+    if(!r||typeof r.id!=="string")return;
+    const now=Date.now(),key=r.id+r.state;
+    if(key===replySeen)return;
+    replySeen=key;
+    if(typeof r.idea==="string"&&r.idea){ // about an idea: it stands in the panel, under that idea
+      if(now-r.t*1000>300000)return;
+      const talk=ideaTalk.get(r.idea)||[];ideaTalk.set(r.idea,talk);
+      let one=talk.find(x=>x.id===r.id);if(!one)talk.push(one={id:r.id,asked:String(r.asked||"")});
+      one.said=r.state==="said"?String(r.text):r.state==="quiet"?"I could not think of an answer.":"";
+      const open=path[0]==="suggestions"&&suggestionRows().find(s=>s.id===path[1]);
+      if(open&&open.content_hash===r.idea){lastAction=now;render();setTimeout(()=>scroll.scrollTop=scroll.scrollHeight,40)}
+      return;
+    }
+    const said=r.state==="said"&&r.text,age=now-r.t*1000,life=said?replyTime(String(r.text)):90000;
+    reply.classList.toggle("reading",!said);reply.classList.remove("gone");
+    replyName.textContent=r.to?"Foreman → "+r.to:"Foreman";
+    replyText.textContent=said?String(r.text):r.private?"is thinking…":"is reading your message…";
+    replyUntil=now+life;replyLast=now;
+    reply.hidden=!(age<(said?life+5000:90000)&&(said||r.state==="reading"));
+    if(!reply.hidden&&!replyRun)replyPlace();
+  }
+  function replyAge(){
+    const now=Date.now();
+    if(reply.matches(":hover,.hov"))replyUntil+=now-replyLast;
+    replyLast=now;
+    reply.classList.toggle("gone",now>replyUntil);
+    if(now>replyUntil+900)reply.hidden=true;
+  }
+  let replySide=0,replyRun=false,replyX=0,replyY=0,replyAsk=0;
+  // Above the icon, else below, left or right of it: the first place on the screen that covers no panel and not the bar.
+  function replyPlace(){
+    replyAge();if(reply.hidden){replyRun=false;return}
+    const w=reply.offsetWidth,h=reply.offsetHeight,k=api.taskPoint("foreman"),low=root.getBoundingClientRect().top-90;
+    let x=innerWidth/2-w/2,y=low-h-40;
+    if(openBar===askBar){ // above the field, or below it where there is no room
+      const a=askBar.getBoundingClientRect();x=a.left+a.width/2-w/2;y=a.top-30-h;if(y<12)y=a.bottom+10;
+    }else if(k){
+      const gap=(k.r||10)+16,spots=[[k.sx-w/2,k.sy-gap-h],[k.sx-w/2,k.sy+gap+14],[k.sx-gap-w,k.sy-h/2],[k.sx+gap,k.sy-h/2]];
+      const now=Date.now();
+      if(!replyRun||now-replyAsk>1000){ // panels are measured once a second, the icon is followed in every frame
+        replyAsk=now;
+        const walls=[...document.querySelectorAll("#hand,#feed,#outs,#chat,#win,#taskPulse,#browsers,#voicePilot,#clock,#orbitPanel")].map(e=>e.getBoundingClientRect()).filter(r=>r.width&&r.height);
+        const free=([a,b])=>a>=12&&b>=12&&a+w<=innerWidth-12&&b+h<=low&&!walls.some(r=>a<r.right+8&&a+w>r.left-8&&b<r.bottom+8&&b+h>r.top-8);
+        if(!replyRun||!free(spots[replySide]))replySide=Math.max(0,spots.findIndex(free));
+      }
+      [x,y]=spots[replySide];
+    }
+    x=Math.max(12,Math.min(innerWidth-w-12,x));y=Math.max(12,Math.min(low-h,y));
+    if(!replyRun){replyX=x;replyY=y}else{replyX+=(x-replyX)*.2;replyY+=(y-replyY)*.2}
+    replyRun=true;reply.style.transform="translate("+replyX.toFixed(1)+"px,"+replyY.toFixed(1)+"px)";
+    requestAnimationFrame(replyPlace);
+  }
+  setInterval(()=>{
+    if(!reply.hidden&&!replyRun)replyPlace();
+    if(document.documentElement.classList.contains("gaming"))return;
+    const s=document.createElement("script");s.src="foreman-reply-data.js?t="+Date.now();
+    s.onload=()=>{s.remove();replyShow(window.FOREMAN_REPLY)};s.onerror=()=>s.remove();document.head.appendChild(s);
+  },1500);
   function badge(k,n,tip,urgent=false){
     badges[k].hidden=!n;badges[k].textContent=n>99?"99+":n||"";
     tips[k].textContent=tip||services[k][0];btn[k].setAttribute("aria-label",tips[k].textContent);
     btn[k].classList.toggle("alert",urgent);
     if(folded)btn[k].hidden=!urgent;
   }
-  window.telegramBadge=(n,on)=>{if(!inApp)return;telegramOn=!!on;btn.telegram.classList.toggle("on",telegramOn);badge("telegram",n,n?`Telegram: ${n} new for your bot`:"")};
+  window.telegramBadge=(n,on,u)=>{if(!inApp)return;telegramOn=!!on;btn.telegram.classList.toggle("on",telegramOn);
+    const f=n=>Number(n).toLocaleString();
+    let usage="Claude tokens today (Telegram only): usage unavailable";
+    if(u){
+      if(u.measured>0)usage=`Claude tokens today (Telegram only): ${f(u.input+u.output+u.created+u.read)} known (input ${f(u.input)}, output ${f(u.output)}, cache written ${f(u.created)}, cache read ${f(u.read)})`;
+      else usage="Claude tokens today (Telegram only): no reported usage";
+      if(u.unknown>0)usage+=`; ${f(u.unknown)} attempt(s) without reported usage`;
+      usage+="; since tracking began";
+    }
+    badge("telegram",n,`Telegram${n?`: ${n} new for your bot`:""} · ${usage}`);
+    Object.assign(tips.telegram.style,{whiteSpace:"normal",width:"max-content",maxWidth:"300px",lineHeight:"1.4",textAlign:"left"})};
+
   function flash(k){
     const b=btn[k];b.hidden=false;b.classList.remove("flash");void b.offsetWidth;b.classList.add("flash");
     if(folded)setTimeout(()=>{if(folded&&!b.classList.contains("alert"))b.hidden=true},2500);
@@ -201,19 +337,19 @@ window.makeOrbit = function (api) {
   let lastObservation=now(),popPending=false,layout="";
   function observe(work){
     const before=lastObservation;lastObservation=now();
-    function visit(v,t){
+    function visit(v,t,quiet){
       if(!v||!t||t<=0||t>now()+10)return;
       if(t>(active.get(v)||0)){
         active.set(v,t);
-        if(t>=before-4&&api.vault()!=="all"&&v!==nameAt(+api.vault()))popPending=true;
+        if(!quiet&&t>=before-4&&api.vault()!=="all"&&v!==nameAt(+api.vault()))popPending=true;
       }
     }
-
-    for(const s of api.live().sessions||[]){
+    const annex=window.ANNEX_NATIVE_CHAT?.(nameAt(0));
+    for(const s of [...(api.live().sessions||[]),...(annex?[annex]:[])]){
       for(const n of s.notes||[])visit(groupOf(n.id),n.t);
       for(const n of s.events||[])if(n.n)visit(groupOf(n.n),n.t);
     }
-    for(const a of Object.values(window.ASSISTANT_ACTIVITY||{}))for(const n of a||[])visit(n.v,n.t);
+    const bg=api.live().background;if(bg?.authoritative===true)for(const e of bg.discussionEvents||[])if(e&&["Claude","Codex"].includes(e.role)&&["read","contribution","handoff"].includes(e.kind)&&["Messages","Research ideas"].includes(e.note)&&Number.isFinite(e.t)&&now()-e.t>=-2&&now()-e.t<=20)visit("Conversation",e.t,true); for(const a of Object.values(window.ASSISTANT_ACTIVITY||{}))for(const n of a||[])visit(n.v,n.t);
     for(const [id,row] of Object.entries(window.READS?.notes||{})){
       for(const k of ["r","c"])if(row[k]?.[1])visit(groupOf(id),row[k][0]);
     }
@@ -250,32 +386,41 @@ window.makeOrbit = function (api) {
   let hubs=[];
   function graph(L,home){
     const nodes=[],links=[],parts=[];hubs=[];
+    // Prefer a real Workspace coordination vault. Physical home still has its original IDs and paths.
+    const central=L.findIndex(v=>String(v.name).trim().toLowerCase()==="workspace");
+    const peers=L.map((_,i)=>i).filter(i=>i!==central);
     L.forEach((v,i)=>{
       const src=i?v:home,name=v.name,fold=folds.has(name);
-      const angle=-Math.PI*.75+2*Math.PI*(i-1)/Math.max(1,L.length-1);
-      const group=i?[525*Math.cos(angle),470*Math.sin(angle),135*Math.sin(angle*2+.35)]:[0,0,0];
+      const angle=-Math.PI*.75+2*Math.PI*peers.indexOf(i)/Math.max(1,peers.length);
+      const group=i===central?[0,0,0]:[525*Math.cos(angle),470*Math.sin(angle),135*Math.sin(angle*2+.35)];
       const at=nodes.length;
       if(!fold){
-        for(const n of src.nodes||[])nodes.push({...n,id:fullId(i,n.id),orbitGroup:group});
+        for(const n of src.nodes||[])nodes.push({...n,id:fullId(i,n.id),orbitGroup:group,orbitVault:name});
         for(const [a,b] of src.links||[])links.push([a+at,b+at]);
       }
-      const hub=nodes.length,id="◌ "+name,info={name,count:(src.nodes||[]).length,fold};
-      hubs.push(id);parts.push(hub);
-      nodes.push({id,g:"top",w:fold?.95:.45,orbitHub:info,orbitGroup:group});
+      const hub=nodes.length,id="\u25cc "+name,info={name,count:(src.nodes||[]).length,fold};
+      hubs.push(id);parts[i]=hub;
+      nodes.push({id,g:"top",w:fold?.95:.45,orbitHub:info,orbitGroup:group,orbitVault:name});
       if(!fold){
         let attached=false;
         (src.nodes||[]).forEach((n,j)=>{if(n.g==="top"){links.push([hub,at+j]);attached=true}});
         if(!attached&&at<hub)links.push([hub,at]);
       }
-      if(i)links.push([parts[0],hub]);
     });
+    let center=central>=0?parts[central]:nodes.length;
+    if(central<0){
+      // Visual navigation anchor, never a file or a real vault. Disappears when real Workspace is registered.
+      const id="__workspace_overview__";hubs.push(id);
+      nodes.push({id,g:"top",w:.45,orbitHub:{name:"Workspace overview",count:0,fold:false,neutral:true},orbitGroup:[0,0,0]});
+    }
+    peers.forEach(i=>{if(parts[i]!==center)links.push([center,parts[i]]);});
     return {...home,nodes,links};
   }
   function labels(ctx,byId,w,h,hv){
     ctx.save();ctx.textAlign="center";ctx.textBaseline="middle";ctx.font='11px "Segoe UI",sans-serif';
     const areas=[];
     for(const id of hubs){
-      const n=byId[id];if(!n?.orbitHub||hv===n)continue;
+      const n=byId[id];if(!n?.orbitHub||n.birthVisibility===0||hv===n)continue;
       const {name,count,fold}=n.orbitHub,x=n.sx,y=n.sy;
       const text=name+(fold?"  +"+count:"");
       const width=ctx.measureText(text).width+16;
@@ -357,6 +502,29 @@ window.makeOrbit = function (api) {
     }
   }
   function unread(r,key){return (r.events||[]).filter(e=>e.t>(seen[key]||0)).length}
+  function gitEvent(e){
+    const clean=x=>String(x??"").trim(), subject=clean(e.subject), detail=clean(e.detail);
+    if(e.kind){
+      const kind=e.kind, labels={push:"Push",branch:"New branch",check:"Checks",removed:"Removed branch",pr:"PR",issue:"Issue",comment:"Comment",release:"Release",updated:"Updated"};
+      const thread=e.thread==="pr"?"PR":"Issue", topic=e.number?(kind==="comment"?thread:labels[kind])+" #"+e.number:"";
+      let meta=[kind==="comment"?"Comment":topic||labels[kind]||kind,e.branch,kind==="push"&&Number.isInteger(e.count)&&e.count>0?e.count+(e.count===1?" commit":" commits"):"",e.state].filter(Boolean);
+      if(kind==="comment"&&topic)meta.unshift(topic);
+      return {subject:subject||"Subject unavailable",meta:meta.join(" · "),detail};
+    }
+    // Preserve historic evidence: split only the original recorded event, never infer an old subject from today's tip.
+    const bits=clean(e.text).split(/\s*[·•�]\s*/);
+    if(/^(Push|New branch)$/i.test(bits[0])&&bits.length>=2)return {subject:bits.slice(2).join(" · ")||"Commit subject unavailable",meta:[bits[0],bits[1]].join(" · "),detail:""};
+    if(/^(PR|Issue) #\d+/i.test(bits[0])&&bits.length>=2)return {subject:bits.slice(1).join(" · "),meta:bits[0],detail:""};
+    return {subject:clean(e.text)||"Update",meta:"",detail:""};
+  }
+  function gitEventRow(e,repo,isNew,fn){
+    const v=gitEvent(e),sub=[repo,v.meta,isNew?"New":""].filter(Boolean).join(" \u00b7 ");
+    const body=row(v.subject,sub,stamp(e.eventAt||e.t),fn),line=body.parentElement;line.classList.add("gitEvent");
+    const symbols={push:"\u2197",branch:"+",check:"\u2713",removed:"−",pr:"#",issue:"!",comment:"\u25cf",release:"\u25c7",updated:"\u2022"};
+    const mark=el(line,"span","gitIcon",symbols[e.kind]||(/^(Push|New branch)/i.test(e.text||"")?"\u2197":"\u2022"));line.insertBefore(mark,body);
+    if(v.detail)el(body,"small","gitDetail",v.detail);
+    line.title=[v.subject,sub,v.detail,stamp(e.eventAt||e.t)].filter(Boolean).join("\n");
+  }
   function gitPage(){
     const d=data(),[,k,tab]=path;
     if(!k){
@@ -369,7 +537,7 @@ window.makeOrbit = function (api) {
       title("Recent updates");
       const events=d.repos.flatMap(key=>(d[key].events||[]).map(e=>({...e,key}))).sort((a,b)=>b.t-a.t);
       if(!events.length)hint("Watching for new pushes, checks, pull requests, issues and releases.");
-      for(const e of events.slice(0,8))row(e.text,d[e.key].name+" · "+stamp(e.t),e.t>(seen[e.key]||0)?"New":"",()=>go("git",e.key));
+      for(const e of events.slice(0,8))gitEventRow(e,d[e.key].name,e.t>(seen[e.key]||0),()=>go("git",e.key));
       hint(status(d[d.repos[0]])+" · Checks about once a minute");
       return;
     }
@@ -383,7 +551,7 @@ window.makeOrbit = function (api) {
         sat(g,tabs[key],open?rows.filter(p=>p.state==="OPEN").length:rows.length,open?"open":"",tones[Object.keys(tabs).indexOf(key)],()=>go("git",k,key));
       }
       if(unread(r,k))row("Mark updates as read",null,unread(r,k)+" new",()=>{seen[k]=r.events[0].t;set("seen",seen);tick();render()});
-      for(const e of r.events)row(e.text,stamp(e.t),e.t>(seen[k]||0)?"New":"");
+      for(const e of r.events)gitEventRow(e,r.name,e.t>(seen[k]||0));
       if(!r.events.length&&r.branches.length){
         title("Latest branch activity");
         for(const b of r.branches.slice(0,3))row(b.message,b.name+" · "+stamp(b.date),b.sha.slice(0,7));
@@ -408,7 +576,7 @@ window.makeOrbit = function (api) {
         const claims=work.filter(t=>!t.plain&&t.name===n);
         const count=sessions.filter(s=>mapName(s.tool)===n).length;
         const out=(window.USAGE||[]).find(u=>mapName(u.name)===n);
-        sat(g,n,out?"–":claims.length||count||"·",out?"Out of usage":claims.length?"working":count?"recent":"idle",tones[[0,2,4,3][i]??1],()=>go("ai",n));
+        sat(g,n,out?"–":claims.length||count||"·",out?"Out of usage":claims.length?"working":count?"recent":"idle",agentTone(n),()=>go("ai",n));
       });
       title("In progress");
       const active=work.filter(t=>!t.plain);
@@ -437,14 +605,21 @@ window.makeOrbit = function (api) {
     for(const t of done)row(t.text,t.v+" · "+t.when);
     if(!done.length)hint("No completions in the current handoff.");
   }
+  let needPick="",needHeld=null;
   function needsPage(work){
-    const needs=work.filter(x=>x.type==="needs you");
-    if(!needs.length)hint("No requests are marked “needs you” in any vault.");
-    for(const t of needs)row(t.text,t.by+" · "+t.when,"Answer",()=>{
-      if(api.answer)return api.answer(t.by);
-      const i=api.list().findIndex(v=>v.name===t.v);if(i>=0)openNote(i,"In plain words");
-    });
-    if(needs.length)hint("A click opens the chat that asks. A request stays here until the assistant clears it.");
+    const needs=work.filter(x=>x.type==="needs you"),key=t=>t.when+t.by+t.text;
+    // the open field keeps its own question, also when that one is taken off the list meanwhile: the words go there
+    const held=openBar===sayBar&&needHeld&&!needs.some(t=>key(t)===needHeld.key)?needHeld:null;if(held)sayWant=held;
+    if(!needs.length)return hint("Nothing needs you right now.");
+    const at=held?null:needs.find(t=>key(t)===needPick)||needs[0];
+    for(const t of needs){
+      const body=row(t.text,t.by+" · "+t.when,needs.length<2?"":t===at?"Answering":"Answer",()=>{needPick=key(t);render();sayOpen()});
+      body.parentElement.classList.toggle("picked",t===at);
+    }
+    if(held)return;
+    if(api.answer)row("Open the chat instead",at.by,null,()=>{go();api.answer(at.by)});
+    // the same mark as in the Handoff panel: owner-message.ps1 finds the question by it and sends the answer to who asked
+    sayWant={key:key(at),tab:"answer",mark:at.when.replace(/\D/g,"")+askHash(at.by+at.text),cap:"Answer "+at.by+(needs.length>1?" · "+at.text:""),hint:"Type your answer here, Enter sends it"};
   }
   function outputPage(){
     const all=api.live().outputs||[],files=data().docs?.files||[];
@@ -484,6 +659,19 @@ window.makeOrbit = function (api) {
     }
     row("GPU temperature",status(p),p.temperature==null?"Unavailable":p.temperature+" °C");
   }
+  function gamePage(){
+    const r=data().game;
+    if(!r?.ok)return hint("Waiting for the local Roblox feed.");
+    title(r.name);
+    const g=cluster();
+    for(const [label,k,c] of [["Playing","playing",mint],["Favorites","favoritedCount",amber],["Visits","visits",sky]]){
+      const n=r[k],d=sat(g,label,n>=1000?Intl.NumberFormat([], {notation:"compact"}).format(n):num(n),"",c);
+      d.title=num(n);
+    }
+    row("Experience updated",stamp(r.updated));
+    hint(status(r));
+    if(!seen.game||seen.game!==r.updated){seen.game=r.updated;set("seen",seen)}
+  }
   // Any project folder can be shown beside the vaults: ask an assistant to connect it, or choose the folder in a small box.
   function addPage(){
     row("Message","Ask an AI to connect it",null,()=>{go();api.addProject("message")});
@@ -520,7 +708,7 @@ window.makeOrbit = function (api) {
           for(const id of [...q.r,...q.c])all.add(id);
           counts[n]=(counts[n]||0)+1;
         }
-        const props={cx:90,cy:90,r:radius,fill:"none",stroke:q?tones[i%5]:"#282e39","stroke-width":Math.min(6,29/Math.max(1,names.length)),"stroke-dasharray":(arc-2)+" 600",transform:"rotate("+(h*15-90)+" 90 90)"};
+        const props={cx:90,cy:90,r:radius,fill:"none",stroke:q?agentTone(n):"#282e39","stroke-width":Math.min(6,29/Math.max(1,names.length)),"stroke-dasharray":(arc-2)+" 600",transform:"rotate("+(h*15-90)+" 90 90)"};
         for(const [k,v] of Object.entries(props))c.setAttribute(k,v);
         if(q)c.onclick=()=>go("day",h);
         c.style.pointerEvents=q?"visibleStroke":"none";svg.appendChild(c);
@@ -532,32 +720,111 @@ window.makeOrbit = function (api) {
       title(hour(path[1])+" – "+hour((path[1]+1)%24));
       for(const [name,q] of byHour(path[1]))row(name,q.r.length+" read · "+q.c.length+" changed",[...new Set(q.r.concat(q.c))].length+" notes");
     }else{
-      names.forEach((n,i)=>{const l=row(mapName(n),"",counts[n]+" active hours");l.style.color=tones[i%5]});
+      names.forEach((n,i)=>{const l=row(mapName(n),"",counts[n]+" active hours");l.style.color=agentTone(n)});
       for(let h=23;h>=0;h--)if(byHour(h).length)row(hour(h),byHour(h).map(x=>mapName(x[0])).join(" · "),null,()=>go("day",h));
     }
     hint("Midnight is at the top. Each mark shows an hour with recorded note activity. Earlier hours may be incomplete.");
   }
+  // Channels: one for every project and vault with work in it. foreman_channels.py writes channels-data.js.
+  const ideaTalk=new Map();let channel=get("channel","");
+  const channels=()=>window.CHANNELS?.list||[];
+  const channelOf=s=>window.CHANNELS?.of?.[s.id]||nameAt(0);
+  function suggestionRows(){return Array.isArray(suggestionCatalog?.suggestions)?suggestionCatalog.suggestions:[]}
+  function suggestionKey(s){return s.id+":"+s.content_hash}
+  function suggestionEligible(s){return !!s&&/^(?:r[0-9]{1,12}|d-[0-9a-f]{32})$/.test(s.id)&&/^[0-9a-f]{64}$/.test(s.content_hash)&&s.status==="proposed"&&s.approval_status==="not_approved"&&s.dispatch_status==="not_sent"&&s.scope!=="manual_review"}
+  function suggestionStatus(s){
+    if(suggestionSent.has(suggestionKey(s))&&s.approval_status==="not_approved")return "Approval recorded · awaiting Foreman";
+    const states={proposed:"Ready for review",review_required:"Manual review",approved_pending:"Approved · awaiting assignment",assigned:"Assigned",blocked:"Blocked",stale_approval:"Changed · review again"};
+    return states[s.status]||"Status unavailable";
+  }
+  function requestSuggestions(force=false){
+    if(!inApp)return;const n=Date.now(),wait=path[0]==="suggestions"?12000:60000;
+    if(!force&&n-suggestionLast<wait)return;suggestionLast=n;window.chrome.webview.postMessage("suggestions:get");
+  }
+  if(inApp)window.chrome.webview.addEventListener("message",e=>{
+    const m=e.data;if(!m||typeof m!=="object")return;
+    if(m.kind==="suggestionsCatalog"){suggestionCatalog=m.catalog||null;suggestionLoaded=true;if(path[0]==="suggestions")render();}
+    if(m.kind==="suggestionsApproval"&&m.result){const r=m.result;for(const key of [...suggestionPending])if(key.startsWith(String(r.id)+":")){suggestionPending.delete(key);if(r.ok)suggestionSent.add(key);}suggestionNote=String(r.message||"");if(path[0]==="suggestions")render();requestSuggestions(true);}
+  });
+  function suggestionsPage(){
+    if(!inApp){hint("Open the installed wallpaper to review and approve local suggestions.");return;}
+    if(!suggestionLoaded){hint("Reading the local suggestion catalog…");requestSuggestions();return;}
+    if(!suggestionCatalog){hint("Foreman’s local suggestion catalog is not available yet.");return;}
+    const [,id]=path,rows=suggestionRows();
+    if(id){
+      const s=rows.find(x=>x.id===id);if(!s){hint("This suggestion is no longer available. Return to the list.");return;}
+      const key=suggestionKey(s),card=el(scroll,"div","suggestionDetail");
+      el(card,"b","suggestionTitle",s.title||"Untitled suggestion");el(card,"small","suggestionMeta",[s.author,suggestionStatus(s)].filter(Boolean).join(" · "));
+      el(card,"p","suggestionFull",s.summary||"No summary supplied.");
+      const scope=el(card,"div","suggestionScope");el(scope,"small","","Assign to: "+String(s.role||"Unavailable"));el(scope,"small","","Scope: "+String(s.scope||"Unavailable"));
+      if(Array.isArray(s.source_urls)&&s.source_urls.length){el(card,"small","suggestionLabel","Sources");for(const u of s.source_urls)el(card,"small","suggestionSource",u);}
+      if(s.original_reference)el(card,"small","suggestionHash","Original reference: "+String(s.original_reference));
+      if(Array.isArray(s.responses)&&s.responses.length){
+        el(card,"small","suggestionLabel","Supporting discussion (not separately approved)");
+        for(const n of s.responses){const q=el(card,"div","suggestionResponse");el(q,"b","",String(n.author||"Contributor"));el(q,"p","suggestionFull",String(n.summary||""));for(const u of n.source_urls||[])el(q,"small","suggestionSource",u);}
+      }
+      if(s.blocked_reason)el(card,"p","suggestionBlock",s.blocked_reason);
+      el(card,"small","suggestionHash","Exact version: "+String(s.content_hash||"").slice(0,12));
+      if(suggestionNote)el(card,"small","suggestionNotice",suggestionNote);
+      const approve=el(card,"button","suggestionApprove",suggestionPending.has(key)?"Awaiting native confirmation…":suggestionSent.has(key)?"Approval recorded":"✓ Approve exact proposal");
+      approve.type="button";approve.disabled=!suggestionEligible(s)||suggestionPending.has(key)||suggestionSent.has(key);
+      approve.title="Approve only this exact proposal; Foreman revalidates before assignment. A local confirmation dialog will open.";
+      approve.addEventListener("click",e=>{
+        e.stopPropagation();if(!e.isTrusted||approve.disabled||!suggestionEligible(s)||suggestionPending.has(key)||suggestionSent.has(key))return;
+        suggestionPending.add(key);suggestionNote="Confirm the exact scope in the local owner dialog.";lastAction=Date.now();render();
+        window.chrome.webview.postMessage("suggestions:approve:"+s.id+":"+s.content_hash);
+      });
+      if(!suggestionEligible(s)&&!suggestionSent.has(key))hint("This suggestion is not eligible for automatic assignment. Review only.");
+      for(const x of ideaTalk.get(s.content_hash)||[]){
+        if(x.asked){const q=el(scroll,"div","ideaSaid you");el(q,"b","","You");el(q,"p","",x.asked)}
+        const a=el(scroll,"div","ideaSaid");el(a,"b","","Foreman");el(a,"p",x.said?"":"wait",x.said||"is thinking…");
+      }
+      sayWant={tab:"foreman",mark:askMark(5,s.content_hash),cap:"Only Foreman · talking approves nothing",hint:"Ask Foreman about this idea"};
+      return;
+    }
+    const now1=channels().find(c=>c.name===channel),mine=now1?rows.filter(s=>channelOf(s)===now1.name):rows;
+    if(channels().length){
+      const tabs=el(scroll,"div","channels"),ready=list=>list.filter(s=>suggestionEligible(s)&&!suggestionSent.has(suggestionKey(s))).length;
+      for(const c of [null,...channels()]){
+        const n=ready(c?rows.filter(s=>channelOf(s)===c.name):rows),b=action(el(tabs,"button",(c?.name||"")===(now1?.name||"")?"on":"",c?c.label:"All"),()=>{channel=c?c.name:"";set("channel",channel);scroll.scrollTop=0;render()});
+        if(n)el(b,"i","",n);
+      }
+    }
+    if(now1)sayWant={tab:"channel",mark:askMark(3,now1.name),cap:now1.label+" channel",hint:"Write about "+now1.label};
+    title(now1?"Ideas for "+now1.label:"All ideas");
+    const ordered=mine.slice().sort((a,b)=>Number(suggestionEligible(b))-Number(suggestionEligible(a)));
+    if(!ordered.length)hint(now1?"No ideas here yet. The assistants take turns through the channels.":"No suggestions have been recorded yet.");
+    for(const s of ordered){
+      const body=row(s.title||"Untitled suggestion",[s.author,s.role,suggestionStatus(s)].filter(Boolean).join(" · "),suggestionEligible(s)&&!suggestionSent.has(suggestionKey(s))?"Review":"",()=>{suggestionNote="";go("suggestions",s.id)});
+      body.parentElement.classList.add("suggestionRow");el(body,"small","suggestionExcerpt",s.summary||"No summary supplied");
+    }
+    // what was said besides the ideas above
+    const said=(now1?.talk||[]).filter(x=>!/^(NEW\b|R\d+\s*[-–—])/i.test(x.text)).slice(-5).reverse();
+    if(said.length){title("Said here");for(const x of said)row(x.text,x.who+" · "+x.t)}
+    if(ordered.length)hint("Open an idea to read it, ask Foreman about it or approve it.");
+  }
   function render(){
     if(!path.length)return;
     const keep=scroll.scrollTop,[k,sub,tab]=path,work=tasks();
-    header.replaceChildren();scroll.replaceChildren();
+    header.replaceChildren();scroll.replaceChildren();sayWant=null;
     panel.style.setProperty("--ink",services[k][1]);
     if(path.length>1)icon(action(el(header,"button"),()=>go(...(k==="outputs"?["outputs"]:path.slice(0,-1))),"Back"),"back");else icon(header,k);
-    const label=k==="git"&&sub?(tab?({pulls:"Pull requests",branches:"Branches",checks:"Checks",issues:"Issues",releases:"Releases"})[tab]:data()[sub]?.name):k==="day"?"Today":k==="outputs"&&sub?"Document":tab||sub||services[k][0];
+    const label=k==="git"&&sub?(tab?({pulls:"Pull requests",branches:"Branches",checks:"Checks",issues:"Issues",releases:"Releases"})[tab]:data()[sub]?.name):k==="day"?"Today":k==="suggestions"&&sub?"Suggestion":k==="outputs"&&sub?"Document":tab||sub||services[k][0];
     el(header,"strong","",label);
     icon(action(el(header,"button"),()=>go(),"Close"),"close");
-    ({git:gitPage,vault:vaultPage,ai:aiPage,needs:needsPage,day:dayPage,outputs:sub?documentPage:outputPage,pc:pcPage,add:addPage})[k](work);
-    scroll.scrollTop=keep;
+    ({git:gitPage,vault:vaultPage,ai:aiPage,needs:needsPage,suggestions:suggestionsPage,day:dayPage,outputs:sub?documentPage:outputPage,pc:pcPage,game:gamePage,add:addPage})[k](work);
+    sayFor(sayWant);
+    scroll.scrollTop=keep;if(keep)setTimeout(()=>scroll.scrollTop=keep); // foreman-help.js adds to the page right after this
   }
   let loading=false;
   function load(){
     if(loading)return;loading=true;
     const s=document.createElement("script");s.src="orbit-data.js?t="+Date.now();
     s.onload=s.onerror=()=>{s.remove();loading=false;tick()};document.head.appendChild(s);
+    const c=document.createElement("script");c.src="channels-data.js?t="+Date.now();c.onload=c.onerror=()=>c.remove();document.head.appendChild(c);
   }
   function tick(){
-    const work=tasks(),d=data(),live=api.live();
-    if(!folded){btn.git.hidden=!d.repos?.length}observe(work);arrange(work);
+    const work=tasks(),d=data(),live=api.live();observe(work);arrange(work);
     const gh=(d.repos||[]).reduce((s,k)=>s+unread(d[k],k),0);
     badge("git",gh,"GitHub · "+(gh?gh+" unread":d.repos?.length?d.repos.length+" repositories":"waiting"),!!gh);
     for(const key of d.repos||[]){
@@ -577,12 +844,22 @@ window.makeOrbit = function (api) {
     badge("ai",working.size,"Assistants · "+working.size+" recently active");
     const signature=claims.map(t=>t.name+t.v+t.when).join("|");
     if(last.claims&&signature!==last.claims)flash("ai");last.claims=signature;
+    requestSuggestions();const sc=suggestionRows().filter(x=>suggestionEligible(x)&&!suggestionSent.has(suggestionKey(x))).length;badge("suggestions",sc,"Suggestions"+(sc?" · "+sc+" ready for review":""));
     badge("needs",needs.length,"Needs you · "+needs.length,needs.length>0);
     if(last.needs!=null&&last.needs<needs.length)flash("needs");last.needs=needs.length;
     const latest=Math.max(0,...(live.outputs||[]).map(q=>q.t),...(d.docs?.files||[]).map(q=>q.t));
     if(latest&&last.output&&latest>last.output&&latest>=started)flash("outputs");
     if(latest){last.output=latest;if(!seen.output||latest<started)seen.output=Math.max(seen.output||0,latest);if(path[0]==="outputs"&&seen.output!==latest){seen.output=latest;set("seen",seen)}}
     badge("outputs",latest>seen.output?"•":0,"Outputs"+(latest?" · "+stamp(latest):""),latest>seen.output);
+    const game=d.game;
+    if(game?.ok){
+      if(!seen.game){seen.game=game.updated;set("seen",seen)}
+      const changed=seen.game!==game.updated;
+      if(last.game&&(last.game!==game.updated||last.favorites!==game.favoritedCount||last.playing!==game.playing))flash("game");
+      last.favorites=game.favoritedCount;last.playing=game.playing;
+      last.game=game.updated;
+      badge("game",changed?"•":game.playing,"Roblox · "+game.playing+" playing · "+game.favoritedCount+" favorites",changed);
+    }
     const pc=d.pc||{};
     badge("pc",0,"System"+(pc.temperature!=null?" · GPU "+pc.temperature+" °C":""));
     const idle=Date.now()-lastAction;
@@ -614,5 +891,6 @@ window.makeOrbit = function (api) {
   }
   setTimeout(()=>{tick();load()},150);
   setInterval(tick,2000);setInterval(load,10000);
-  return {graph,labels,openVault};
+  window.orbitIdea={open:id=>{if(path[1]!==id)go("suggestions",id)},chat:()=>sayOpen()}; // for foreman-help.js
+  return {graph,labels,openVault,askForeman,askOffer};
 };

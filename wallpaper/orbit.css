@@ -1,4 +1,4 @@
-/* VACANT | Codex */
+/* VACANT | Claude */
 /* Orbit stays inside the wallpaper. All pointer targets are limited to the visible controls. */
 #orbit{position:fixed;z-index:8;left:50%;bottom:18px;transform:translateX(-50%);font:13px/1.45 "Segoe UI",system-ui,sans-serif;color:#dce0ea;pointer-events:none;--ink:#c5b8f4;--muted:#959eae;--edge:#ffffff16}
 #orbit *{box-sizing:border-box}
@@ -69,10 +69,74 @@ body.light #orbit .dot img,body.light #orbit .dot video{filter:invert(1) hue-rot
 .panel[data-rest]:not(.min)>.orbitRest{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;border:1px solid #343945;background:#14171ef5;color:#a7afc0;cursor:pointer;pointer-events:auto}
 .orbitRest svg{width:18px;height:18px}
 #orbit .cluster:has(>.sat:nth-child(5):last-child) .sat{flex-basis:28%;max-width:31%}
+
+/* GitHub update rows keep the actual subject in the first, most readable line. */
+#orbit .gitEvent{align-items:flex-start}#orbit .gitEvent b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.28}#orbit .gitEvent small{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.3}#orbit .gitEvent .gitTime{color:var(--ink);font-size:10px}#orbit .gitEvent .gitDetail{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#9aa1ad;margin-top:2px}
+
+#orbit .gitEvent .gitIcon{flex:none;width:14px;line-height:1.4;color:#b9a6f5;text-align:center}#orbit .gitEvent em{font-size:10px;text-align:right;color:#858b96}
+
+/* Read-only proposal details; native confirmation is the only approval-write boundary. */
+#orbit .suggestionRow b{white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+#orbit .suggestionExcerpt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;color:#a2a9b7;margin-top:3px}
+#orbit .suggestionDetail{padding:8px 5px 12px;color:#dce0e8;overflow-wrap:anywhere}
+#orbit .suggestionTitle{display:block;font-size:14px;font-weight:600;line-height:1.3}
+#orbit .suggestionMeta,#orbit .suggestionLabel,#orbit .suggestionHash,#orbit .suggestionScope small,#orbit .suggestionSource,#orbit .suggestionNotice{display:block;font-size:11px;line-height:1.4}
+#orbit .suggestionMeta,#orbit .suggestionHash,#orbit .suggestionLabel{color:#8993a3;margin-top:5px}
+#orbit .suggestionFull{white-space:pre-wrap;font-size:12px;line-height:1.5;margin:10px 0}
+#orbit .suggestionScope{margin:8px 0;padding:7px;border-left:2px solid #b9a6f5;background:#ffffff05}
+#orbit .suggestionSource{color:#9ebdf7;margin:3px 0}
+#orbit .suggestionBlock,#orbit .suggestionNotice{color:#efbb7a;margin:7px 0}
+#orbit .suggestionApprove{padding:8px 11px;margin-top:12px;border:1px solid #6f9d83;border-radius:6px;color:#9be0bb;background:#1d2c25;font-size:12px;cursor:pointer}
+#orbit .suggestionApprove:hover:not(:disabled){border-color:#b2eac9;background:#26362d}
+#orbit .suggestionApprove:disabled{opacity:.5;cursor:default}
+
+#orbit .suggestionResponse{border:1px solid #353945;border-radius:5px;padding:7px;margin:5px 0}#orbit .suggestionResponse b{font-size:11px;color:#b9a6f5}#orbit .suggestionResponse .suggestionFull{margin:3px 0}
 /* The bubble above the middle of the bar, and the small bar it opens for a message to every assistant. */
-#orbit #quickSay{position:absolute;left:50%;bottom:calc(100% + 5px);transform:translateX(-50%);width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#a79ccb;background:#14171ef5;border:1px solid #424754;transition:color .2s,border-color .2s,background .2s}
+#orbit #quickSay{position:absolute;left:50%;bottom:calc(100% + 16px);transform:translateX(-50%);width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#a79ccb;background:#14171ef5;border:1px solid #424754;transition:color .2s,border-color .2s,background .2s}
 #orbit #quickSay:before{content:"";position:absolute;inset:-5px;border-radius:50%}
 #orbit #quickSay:is(:hover,.hov){color:var(--ink);border-color:var(--ink);background:#242833}
 #orbit #quickSay svg{width:14px;height:14px}
-#quickBar{position:absolute;left:50%;bottom:calc(100% + 5px);transform:translateX(-50%);z-index:3;width:min(380px,calc(100vw - 32px));height:34px;padding:0 14px;line-height:32px;color:#565b63;background:#0b0c0f;border:1px solid #6f757e;border-radius:17px;pointer-events:auto}
+#quickBar{position:absolute;left:50%;bottom:calc(100% + 16px);transform:translateX(-50%);z-index:3;width:min(380px,calc(100vw - 32px));height:34px;padding:0 14px;line-height:32px;color:#565b63;background:#0b0c0f;border:1px solid #6f757e;border-radius:17px;pointer-events:auto}
 #quickBar.on span{visibility:hidden}
+/* Foreman's short answer to a message to everybody. It floats beside Foreman's icon in the graph (replyPlace in orbit.js). */
+#foremanBox{position:fixed;left:0;top:0;z-index:7;pointer-events:none}
+#foremanReply{position:absolute;left:0;top:0;width:max-content;max-width:min(300px,calc(100vw - 32px));margin:0;padding:7px 12px;text-align:left;font:12px/1.45 "Segoe UI",system-ui,sans-serif;color:#dfe6f1;background:#14171ef5;border:1px solid #53b9d159;border-radius:12px;cursor:pointer;pointer-events:auto;opacity:1;transition:opacity .8s;animation:foremanIn .25s ease-out}
+#foremanReply.gone{opacity:0}
+#foremanReply[hidden]{display:none!important}
+#foremanReply b{color:#7fd0e2;font-weight:600;margin-right:6px}
+#foremanReply.reading{color:#8b93a1;border-color:#424754;padding:4px 11px}
+#foremanReply:is(:hover,.hov){border-color:#7fd0e2}
+/* Foreman alone: the bar to type in, and the offer beside a dot that was clicked */
+#foremanBar{position:absolute;box-sizing:border-box;height:34px;padding:0 14px;line-height:32px;font:12px/32px "Segoe UI",system-ui,sans-serif;color:#565b63;background:#0b0c0f;border:1px solid #53b9d1;border-radius:17px;pointer-events:auto}
+#foremanBar[hidden],#foremanChip[hidden]{display:none!important}
+#foremanBar.on span{visibility:hidden}
+#foremanBar b{position:absolute;left:14px;bottom:calc(100% + 4px);padding:1px 8px;line-height:17px;font-size:11px;font-weight:600;white-space:nowrap;color:#7fd0e2;background:#14171ee6;border-radius:9px}
+#foremanChip{position:absolute;margin:0;padding:5px 12px;font:600 12px/1.3 "Segoe UI",system-ui,sans-serif;color:#7fd0e2;background:#14171ef5;border:1px solid #53b9d1;border-radius:14px;cursor:pointer;pointer-events:auto;white-space:nowrap;animation:foremanIn .2s ease-out}
+#foremanChip:is(:hover,.hov){color:#dfe6f1;background:#1d2b33}
+@keyframes foremanIn{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){#foremanReply,#foremanChip{animation:none}}
+/* The place to type at the foot of the panel, and what it is for */
+#orbitSay{padding:8px 15px 13px;border-top:1px solid var(--edge)}
+#orbitSay b{display:block;margin:0 4px 5px;font-size:11px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#orbit #orbitSay button{display:block;width:100%;height:34px;padding:0 14px;text-align:left;font-size:12px;line-height:32px;color:#7c838e;background:#0b0c0f;border:1px solid #6f757e;border-radius:17px}
+#orbit #orbitSay button:is(:hover,.hov,.on){border-color:var(--ink)}
+#orbitSay button.on span{visibility:hidden}
+#orbit .line.picked{background:#ffffff08;box-shadow:inset 2px 0 var(--ink)}
+/* Channels of the suggestions, and the talk with Foreman under an idea */
+#orbit .channels{display:flex;flex-wrap:wrap;gap:6px;padding:9px 4px 2px}
+#orbit .channels button{padding:4px 11px;font-size:12px;color:#a7afbd;border:1px solid #363c49;border-radius:13px}
+#orbit .channels button:is(:hover,.hov){color:#dce0ea;border-color:#596173}
+#orbit .channels button.on{color:var(--ink);border-color:var(--ink);background:#c4aff614}
+#orbit .channels i{margin-left:6px;font-style:normal;font-size:10.5px;opacity:.75}
+#orbit .ideaSaid{margin:6px 5px;padding:8px 11px;border-radius:10px;background:#53b9d10f;overflow-wrap:anywhere}
+#orbit .ideaSaid b{font-size:11px;font-weight:600;color:#7fd0e2}
+#orbit .ideaSaid p{margin:2px 0 0;font-size:12.5px;line-height:1.45}
+#orbit .ideaSaid p.wait{color:#8b93a1}
+#orbit .ideaSaid.you{margin-left:36px;background:#c4aff60f}
+#orbit .ideaSaid.you b{color:#c4aff6}
+
+#foremanVoice{position:fixed;z-index:15;pointer-events:auto;display:flex;align-items:center;flex-wrap:wrap;gap:5px;width:230px;padding:5px 8px;border:1px solid #53b9d144;background:#0b1017ed;border-radius:9px;color:#8bb3bc;font:11px system-ui}
+#foremanVoice[hidden],#foremanVoice [hidden]{display:none!important}
+#foremanVoice button{background:none;border:1px solid #35505a;border-radius:6px;color:#7fd0e2;cursor:pointer;font:inherit;padding:3px 6px}
+#foremanVoice button:disabled{opacity:.28;cursor:default} #foremanVoice button[aria-pressed=true]{color:#8ff4ff;box-shadow:0 0 7px #53b9d1}
+#foremanVoice .foremanVoiceReview{width:100%;max-height:90px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#c6e4ed}

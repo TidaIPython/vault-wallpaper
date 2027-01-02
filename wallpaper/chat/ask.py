@@ -100,10 +100,19 @@ def answer_note(who, item):
 def group_note(who, item):
     """What an assistant is told about a message that went to everybody."""
     group, lead = item.get('group') or [], item.get('lead')
+    if item.get('via') == 'foreman':
+        if lead != who: return ''
+        s = '\n\n(Added by the message box, not by the owner: the owner wrote this to Foreman, who passed it on to you, word for word. You are the lead: if it asks for work, claim it in Handoff/Active work.md first. You may hand a part to another assistant with a line in Handoff/Messages.md.'
+        if item.get('over'): s += f' {item["over"]} had it before you and stopped with an error, so look first at what is already done.'
+        return s + ')'
     if lead not in NAMES or (len(group) < 2 and not item.get('over')): return ''
     if lead == who:
         s = '\n\n(Added by the message box, not by the owner: this went to everybody and you are the lead. If it asks for work, only you do it; the others were told to leave it to you. Claim it in Handoff/Active work.md first. You may hand a part to another assistant with a line in Handoff/Messages.md.'
         if item.get('over'): s += f' {item["over"]} had it before you and stopped with an error, so look first at what is already done.'
+        if who == 'claude' and 'codex' in group: s += ' Projects are yours first; give Codex a part only where it is needed, such as a second look at something hard.'
+        board = Path.home() / 'Documents' / 'Workspace' / 'task_mark.py'
+        if board.is_file(): s += (f' A small piece that is only writing (names, a short text, a list of ideas; all it needs said in under 180 characters) can go to Foreman: python "{board}" <short-id> "<Label>" queued --agent Foreman --detail "Write ...". '
+                                  'It writes a draft, Claude checks and polishes it, and the result comes in Foreman/output/_artifacts/Small tasks.')
         return s + ')'
     return (f'\n\n(Added by the message box, not by the owner: this went to everybody and {NAMES[lead]} is the lead. If it asks for work of any kind, {NAMES[lead]} does it: '
             'use no tools, change nothing and make your whole reply the one word PASS. This goes before the rule about your first message. '
@@ -116,7 +125,7 @@ def handoff_news(who, text, last):
     lines = [l.strip() for l in text.splitlines() if re.match(r'- \d{4}-\d\d-\d\d \d\d:\d\d ', l)]
     at = next((i for i in range(len(lines) - 1, -1, -1) if lines[i] == last), None)
     new = lines[at + 1:] if at is not None else lines[-20:]
-    me = (NAMES[who],); got = []
+    me = ('Dots', 'Annex') if who == 'dots' else (NAMES[who],); got = []
     for l in new:
         m = re.match(r'- \S+ \S+ ([^:]{1,40}?) to ([^:]{1,120}):', l)
         if not m or m.group(1) in me: continue
@@ -323,6 +332,7 @@ class Ask:
         if i.get('lead') != self.who or not rest: return ''
         n = rest[0]; box = ROOT / n / 'in'; box.mkdir(parents=True, exist_ok=True); f = box / f'{time.time_ns():020d}'
         new = {'text': i['text'], 'kind': 'message', 'group': rest, 'lead': n, 'over': self.name}
+        if i.get('via'): new['via'] = i['via']
         if n != 'dots' and self.who != 'dots': new['dir'] = self.state.get('dir')
         f.with_suffix('.tmp').write_text(json.dumps(new), encoding='utf-8'); os.replace(f.with_suffix('.tmp'), f.with_suffix('.json'))
         open_window(n)

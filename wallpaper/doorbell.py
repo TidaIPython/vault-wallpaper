@@ -1,6 +1,6 @@
 """Rings for the online assistant when this PC has sent it a message.
 
-Started by vault-sync.py each time that starts, and runs on by itself when the wallpaper is closed or starts anew; exits if
+Started by vault-sync.py, which looks after it every minute, and runs on by itself when the wallpaper is closed or starts anew; exits if
 it runs already, if sync-off.txt lies beside it, or if vault-sync.json has no "bell": the number of a draft pull request in the private copy that stays open.
 Once vault-sync.py has sent this PC's changes to GitHub, it looks at the lines added to any Handoff/Messages.md. A line for
 the online assistant or for All gets one comment on that pull request: "ring: <vaults>, <time>", never the message itself.
@@ -22,9 +22,9 @@ LINE = re.compile(r'^\s*[-*] (\d{4}-\d\d-\d\d \d\d:\d\d)(?::\d\d)?\s+(.+?)\s+to\
 def calls(line, me):
     """None, or (whether the owner wrote it, a mark for the line), for a line that should ring for `me`."""
     m = LINE.match(line)
-    if not m or '[discussion:' in line: return None
+    if not m or '[discussion:' in line or '[foreman:' in line: return None      # Foreman's lines only repeat another one
     who = re.sub(r'\s*\(.*', '', m[2]).strip(' @*').lower()
-    to = {re.sub(r'\s*\(.*', '', t).strip(' @*').lower() for t in re.split(r',|&|\s+and\s+', m[3], flags=re.I)}
+    to = {re.sub(r'\s*\(.*', '', t).strip(' @*').lower() for t in re.split(r',|&|\s+and\s+', re.split(r'\s[-\u2013\u2014]+\s', m[3])[0], flags=re.I)}
     if who == me or not to & {me, 'all', 'everyone'}: return None
     return who == 'owner', hashlib.sha256(line.strip().encode()).hexdigest()[:16]
 
@@ -47,6 +47,7 @@ def added(old, new):
 
 def look(st, me, new):
     """Takes what was sent since the last look into st['wait']."""
+    if st.get('commit') and sync.run('git', 'cat-file', '-e', st['commit'] + '^{commit}', ok=False)[0]: sync.log('bell: the last commit is gone, going on from the newest'); st['commit'] = ''
     if not st.get('commit'): st['commit'] = new; return
     for vault, line in added(st['commit'], new):
         c = calls(line, me)
