@@ -305,6 +305,14 @@
   var SHADES = [[150, 110, 248], [118, 126, 250], [184, 108, 236], [136, 150, 252]];   // for what is no chat on this PC; those have CARD_HUES
   // Something new (a note that has just appeared, or a chat that has just started) comes in white and passes through pink
   // and purple to its own colour over about five seconds (BORN_MS).
+  var NOTE_GLOW_MS = 300000; // new-file presence, distinct from live assistant activity
+  function noteGlow(age) { return age >= 0 && age < NOTE_GLOW_MS ? Math.min(1, (NOTE_GLOW_MS - age) / 60000) : 0; }
+  // Only a real write near first observation can attribute a new note; a read is never authorship.
+  function noteCreator(bornEpoch, candidates) {
+    var a = candidates.filter(function (q) { return q.kind === "changed" && Number.isFinite(q.t) && q.t >= bornEpoch - 90 && q.t <= bornEpoch + 5 && q.key && Array.isArray(q.shade) && q.shade.length === 3 && q.shade.every(function (n) { return Number.isFinite(n) && n >= 0 && n <= 255; }); }).sort(function (p,q) { return p.t-q.t; });
+    if (!a.length || a.some(function (q) { return q.key !== a[0].key && q.t-a[0].t <= .5; })) return null;
+    return {key:a[0].key, shade:a[0].shade.slice(), t:a[0].t};
+  }
   var BORN_MS = 5000, BORN_STOPS = [[0, [246, 246, 250]], [0.3, [236, 150, 220]], [0.62, [150, 104, 245]]];
   var BORN_GREEN = [[0, [246, 246, 250]], [0.3, [150, 236, 200]], [0.62, [64, 200, 160]]];      // the same for Codex and the notes it makes
   function bornColor(f, own, green) {
@@ -374,7 +382,7 @@
       var v = { id: n.id, g: n.g, orbitHub: n.orbitHub, orbitGroup: n.orbitGroup, size: n.s || 0, color: TINT[n.g] || BASE, comp: idx,
                 x: o ? o.x : Math.cos(a) * q * r, y: o ? o.y : u * r, z: o ? o.z : Math.sin(a) * q * r, vx: 0, vy: 0, vz: 0,
                 w: n.w, deg: 0, adj: [], lk: [], loose: false, e: 0, ev: 0, useUntil: 0, anchor: null, landed: true, kind: SHADES[0], ph: Math.random() * 6.283,
-                kx: 0, ky: 0, kz: 0, sx: 0, sy: 0, ss: 1, zc: 0, df: 0.5, r: 3, born: o ? o.born : bornAt };
+                kx: 0, ky: 0, kz: 0, sx: 0, sy: 0, ss: 1, zc: 0, df: 0.5, r: 3, born: o ? o.born : bornAt, bornEpoch: o ? o.bornEpoch : (bornAt ? Date.now()/1000 : 0), bornCreator: o ? o.bornCreator : null };
       byId[n.id] = v; return v;
     });
     // connected parts, to tell the main network from detached notes and small islands
@@ -559,7 +567,7 @@
       setChat((liveData && liveData.sessions && liveData.sessions[0]) || null, now); setTokens(liveData && liveData.tokens); setOutputs(liveData);
       return;
     }
-    var LH = liveHere();
+    var LH = liveHere(), newCreators = {};
     LH.sessions.forEach(function (ls) { if (!/^online:/.test(ls.id)) chatHue(ls.id, ls.tool); });
     LH.sessions.forEach(function (ls) {
       // A chat that has gone quiet is not cut off: from its last activity its core, strings and glow dim steadily
@@ -571,6 +579,7 @@
       var c = { kind: "live", key: ls.id, tool: tool, name: ls.title, short: online ? ls.short || ls.title : chatName(ls, LH.sessions), shade: hexRgb(ls.own || (online ? "#a78bfa" : chatHue(ls.id, tool))), own: !!ls.own, online: online, rest: resting, str: str, items: [], cur: null, prev: null, phase: "", spark: true, tok: ls.tok || null };
       var notes = (ls.notes || []).slice(), evs = ls.events || [];
       evs.forEach(function (ev) { var sn = !ev.n && ev.f ? scriptNote(ev.f) : null; if (sn) notes.push({ id: sn, k: ev.k === "edit" ? "changed" : "read", t: ev.t }); });
+      evs.forEach(function (ev) { var bn=ev.n && byId[ev.n]; if(bn && bn.born && !bn.bornCreator && ev.k==="edit") (newCreators[ev.n] || (newCreators[ev.n]=[])).push({kind:"changed",t:ev.t,key:c.key,shade:c.shade}); });
       notes.sort(function (p, q) { return p.t - q.t; });
       var cnt = notes.length, lastOf = {};
       notes.forEach(function (e, k) { lastOf[e.id] = k; });
@@ -579,6 +588,8 @@
       var rest = tool === "codex" ? 0.42 : 0.2;      // Codex's notes stay clearly green
       notes.forEach(function (e, k) {
         localNotes[e.id] = 1;
+        var bn = byId[e.id];
+        if (bn && bn.born && !bn.bornCreator && e.k === "changed") (newCreators[e.id] || (newCreators[e.id]=[])).push({kind:e.k,t:e.t,key:c.key,shade:c.shade});
         if (!byId[e.id] || lastOf[e.id] !== k) return;
         var age = now - e.t;
         c.items.push({ n: byId[e.id], k: e.k, t: e.t, s: age < 2 ? 1 : age < 4.5 ? 1 - (1 - rest) * (age - 2) / 2.5 : rest });
@@ -600,6 +611,7 @@
       c.stamp = cnt ? notes[cnt - 1].id + "|" + notes[cnt - 1].t + "|" + cnt : "";
       chats.push(c);
     });
+    Object.keys(newCreators).forEach(function (id) { var n=byId[id], chosen=n && noteCreator(n.bornEpoch,newCreators[id]); if(chosen && !n.bornCreator) n.bornCreator=chosen; });
     recent.forEach(function (r) {
       var age = now - r.t;
       if (age >= CLOUD_WINDOW || age < 0 || localNotes[r.name]) return;       // a local session that wrote this note is already shown
@@ -1685,9 +1697,18 @@
       n = order[i];
       if (n.sx < -40 || n.sy < -40 || n.sx > W + 40 || n.sy > H + 40) continue;
       var hh = hl[n.id], col = n.color, r = n.r, f = 0.5 + 0.5 * n.df, faded = hv && !isNear[n.id] ? 1 - 0.85 * hAmt : 1;
-      if (n.born) {                                              // a new note: white, pink, purple, then its own grey
-        if (hh && hh.cur) n.born = Math.max(n.born, performance.now() - 800);   // held near white while it is still being opened
-        var bf = (performance.now() - n.born) / BORN_MS; if (bf >= 1) n.born = 0; else { col = bornColor(bf, n.color, !!(hh && hh.chat && hh.chat.tool === "codex")); f = Math.max(f, 1 - 0.5 * bf); }
+      if (n.born) { // five-second arrival color; a five-minute new-file glow, never activity
+        var bornAge = performance.now() - n.born, bf = bornAge / BORN_MS, ng = noteGlow(bornAge);
+        if (bornAge >= NOTE_GLOW_MS) n.born = 0;
+        else if (!n.ghost && ng > 0) {
+          var nc = n.bornCreator ? n.bornCreator.shade : [214, 198, 246];
+          if (bf < 1) { col = n.bornCreator ? mixc([246,246,250],nc,bf) : bornColor(bf,n.color,false); f = Math.max(f, 1 - 0.5 * bf); }
+          var nr = Math.min(32, r + 14), na = .36 * ng * faded * (winOpen ? .8 : 1);
+          var ngl = ctx.createRadialGradient(n.sx, n.sy, r * .4, n.sx, n.sy, nr);
+          ngl.addColorStop(0, rgba(nc, na)); ngl.addColorStop(.45, rgba(nc, na * .42)); ngl.addColorStop(1, rgba(nc, 0));
+          ctx.fillStyle = ngl; ctx.beginPath(); ctx.arc(n.sx, n.sy, nr, 0, 6.283); ctx.fill();
+          col = mixc(col, nc, .3 * ng); f = Math.max(f, .7 * ng);
+        }
       }
       var ou = n.loose && !n.ghost && !hh ? n.orbit.u : 0;                       // an orbiting note keeps a glow for the tokens spent on it
       if (hh || ou > 0.02) {
